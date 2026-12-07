@@ -5,11 +5,11 @@ const form = $('playlist-form');
 const status = $('status');
 const say = text => { status.textContent = text; };
 let songs = [];
-let monochrome = true;
+let monochrome = false;
 let duplex = false;
 let singleArtist = false;
 let cardSpacing = false;
-let yearOnly = false;
+let yearOnly = true;
 let selectedYearFilter = null;
 let musicBrainzLastRequest = 0;
 const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
@@ -83,26 +83,32 @@ function releaseYear(releaseDate) {
   return match ? match[1] || match[2] : '';
 }
 
-function aiReleaseYearPrompt() {
+function aiReleaseDatePrompt() {
+  const dateField = yearOnly ? 'year' : 'release_date';
+  const dateDescription = yearOnly
+    ? 'the original release year'
+    : 'the original release month and year';
+  const reissueDescription = yearOnly ? 'year' : 'month and year';
+  const dateFormat = yearOnly ? 'a four-digit string' : 'a zero-padded MM/YYYY string';
   const tracks = songs.map((song, index) => ({
     index: index + 1,
     title: song.title,
     artist: song.artist,
     current_release_date: song.releaseDate || null
   }));
-  return `Find the original release year for each song below. Prefer the song's original release year, not a later album reissue year. Do not guess: use null if you cannot identify a year confidently. Return only a JSON array, with one object per song, preserving its index, title, and artist exactly, in this format: [{"index":1,"title":"Song title","artist":"Artist","year":"1984"}]. The year must be a four-digit string or null.\n\nSongs:\n${JSON.stringify(tracks, null, 2)}`;
+  return `Find ${dateDescription} for each song below. Prefer the song's original release ${reissueDescription}, not a later album reissue ${reissueDescription}. Do not guess: use null if you cannot identify it confidently. Return only a JSON array, with one object per song, preserving its index, title, and artist exactly, in this format: [{"index":1,"title":"Song title","artist":"Artist","${dateField}":"${yearOnly ? '1984' : '06/1984'}"}]. The "${dateField}" value must be ${dateFormat} or null.\n\nSongs:\n${JSON.stringify(tracks, null, 2)}`;
 }
 
-async function copyAiReleaseYearPrompt() {
+async function copyAiReleaseDatePrompt() {
   try {
-    await navigator.clipboard.writeText(aiReleaseYearPrompt());
+    await navigator.clipboard.writeText(aiReleaseDatePrompt());
     say('AI prompt copied. Paste it into an LLM, then paste its JSON response below.');
   } catch {
     say('Could not access the clipboard. Allow clipboard access and try again.');
   }
 }
 
-function importAiReleaseYears() {
+function importAiReleaseDates() {
   let records;
   try {
     const response = $('ai-years').value.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '');
@@ -122,22 +128,26 @@ function importAiReleaseYears() {
   for (const record of records) {
     const index = Number(record?.index) - 1;
     const song = songs[index];
+    const date = yearOnly ? record?.year : record?.release_date;
+    const validDate = date === null || (typeof date === 'string' && (yearOnly
+      ? /^\d{4}$/.test(date)
+      : /^(0[1-9]|1[0-2])\/\d{4}$/.test(date)));
     if (!Number.isInteger(index) || !song || seen.has(index) ||
-        record.title !== song.title || record.artist !== song.artist ||
-        !(record.year === null || (typeof record.year === 'string' && /^\d{4}$/.test(record.year)))) {
-      say('Import stopped: each record must have a matching index, title, artist, and four-digit year (or null). No songs were changed.');
+        record?.title !== song.title || record?.artist !== song.artist || !validDate) {
+      say(`Import stopped: each record must have a matching index, title, artist, and ${yearOnly ? 'four-digit year' : 'MM/YYYY release date'} (or null). No songs were changed.`);
       return;
     }
     seen.add(index);
-    if (record.year !== null) updates.push({ song, year: record.year });
+    if (date !== null) updates.push({ song, date });
   }
 
-  updates.forEach(({ song, year }) => {
-    song.releaseDate = year;
+  updates.forEach(({ song, date }) => {
+    song.releaseDate = date;
     song.dateEdited = true;
   });
   renderSongList();
-  say(`Imported ${updates.length} release ${updates.length === 1 ? 'year' : 'years'}; ${records.length - updates.length} ${records.length - updates.length === 1 ? 'song was' : 'songs were'} left unchanged.`);
+  const dateLabel = yearOnly ? 'release year' : 'release date';
+  say(`Imported ${updates.length} ${dateLabel}${updates.length === 1 ? '' : 's'}; ${records.length - updates.length} ${records.length - updates.length === 1 ? 'song was' : 'songs were'} left unchanged.`);
 }
 
 function renderYearDistribution() {
@@ -462,7 +472,7 @@ function buildPrintPages() {
   }
 
   const margin = cardSpacing ? 3 : 0;
-  const gap = 16 * 25.4 / 96 + (cardSpacing ? 2 : 0);
+  const gap = cardSpacing ? 16 * 25.4 / 96 + 2 : 0;
   const cardSize = (210 - 2 * margin - 3 * gap) / 4;
   const rowsPerPage = Math.floor((297 - 2 * margin + gap) / (cardSize + gap));
   const cardsPerRow = 4;
@@ -506,7 +516,7 @@ function buildPrintPages() {
 
   const cards = $('cards');
   cards.style.setProperty('--print-margin', `${margin}mm`);
-  cards.style.setProperty('--grid-gap', `calc(16px + ${cardSpacing ? 2 : 0}mm)`);
+  cards.style.setProperty('--grid-gap', cardSpacing ? 'calc(16px + 2mm)' : '0mm');
   cards.style.setProperty('--card-size', `${cardSize}mm`);
   cards.style.setProperty('--rows-per-page', rowsPerPage);
   cards.replaceChildren(...pages);
@@ -575,8 +585,8 @@ $('year-only-mode').addEventListener('click', event => {
   event.currentTarget.setAttribute('aria-pressed', String(yearOnly));
   event.currentTarget.textContent = `Card date: ${yearOnly ? 'year' : 'month/year'}`;
 });
-$('copy-ai-prompt').addEventListener('click', copyAiReleaseYearPrompt);
-$('import-ai-years').addEventListener('click', importAiReleaseYears);
+$('copy-ai-prompt').addEventListener('click', copyAiReleaseDatePrompt);
+$('import-ai-years').addEventListener('click', importAiReleaseDates);
 $('download').addEventListener('click', () => {
   if (buildPrintPages()) window.setTimeout(() => window.print(), 0);
 });

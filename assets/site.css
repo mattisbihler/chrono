@@ -54,7 +54,6 @@
   --font-size-card-title: 11pt;
   --font-size-card-artist: 10pt;
   --font-size-card-year: 22pt;
-  --font-size-play-icon: 2.5rem;
   --font-weight-medium: 600;
   --font-weight-bold: 700;
   --line-height-body: 1.5;
@@ -328,7 +327,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   grid-template-columns: 24px minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--space-2);
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -357,20 +356,18 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   content: "";
   transform: rotate(45deg);
 }
-.song-fields { min-width: 0; display: grid; gap: var(--space-1); }
+.song-fields { min-width: 0; display: grid; gap: 0; }
 .song-fields input {
   width: var(--full-size);
   min-width: 0;
-  padding: var(--space-1) var(--space-2);
+  padding: 2px var(--space-2);
   border: var(--line-width) solid transparent;
   border-radius: var(--radius);
   background: transparent;
   color: var(--text);
+  line-height: 1.2;
 }
 .song-fields input:focus { border-color: var(--border-hover); }
-.song-fields input:first-child { font-weight: var(--font-weight-medium); }
-.song-date { padding: 0 var(--space-2); color: var(--text-muted); font-size: var(--font-size-small); }
-.song-fields input.song-date { border-color: var(--border); }
 
 .output { display: none; padding-bottom: calc(var(--control-height) + var(--space-12)); }
 .card-pages {
@@ -485,7 +482,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   height: var(--line-width);
   background: var(--card-foreground);
   content: "";
-  opacity: 0.6;
+  opacity: 1;
   transform: translateY(-50%);
 }
 .card-divider::after {
@@ -580,9 +577,23 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   place-items: center;
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
-  font-size: var(--font-size-play-icon);
+  font-size: 0;
   background: var(--surface);
   color: var(--text);
+}
+.play-control::before {
+  width: 0;
+  height: 0;
+  border-top: 12px solid transparent;
+  border-bottom: 12px solid transparent;
+  border-left: 20px solid currentColor;
+  content: "";
+}
+.play-control[data-playing="true"]::before {
+  width: 18px;
+  height: 24px;
+  border: 0;
+  background: linear-gradient(to right, currentColor 0 5px, transparent 5px 13px, currentColor 13px 18px);
 }
 .next-control {
   width: var(--full-size);

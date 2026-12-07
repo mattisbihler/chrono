@@ -224,6 +224,7 @@ function showError(error) {
 function setPauseUi() {
   $('btn-pause').textContent = paused ? '▶' : 'Ⅱ';
   $('btn-pause').setAttribute('aria-label', paused ? 'Play' : 'Pause');
+  $('btn-pause').dataset.playing = String(!paused);
   $('equalizer').classList.toggle('playing', !paused);
 }
 

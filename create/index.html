@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
-  <main class="app-shell" data-view="create" data-color="monochrome">
+  <main class="app-shell" data-view="create" data-color="color">
     <header class="create-toolbar" aria-label="Create controls">
       <button class="back" id="back" type="button" aria-label="Back">←</button>
-      <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white" aria-pressed="true">B/W</button>
+      <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white" aria-pressed="false">B/W</button>
       <button class="toolbar-toggle" id="duplex-mode" type="button" aria-label="Double-sided printing" aria-pressed="false">2-sided</button>
       <button class="toolbar-toggle" id="artist-mode" type="button" aria-label="Show one artist" aria-pressed="false">1 artist</button>
       <button class="toolbar-toggle" id="spacing-mode" type="button" aria-label="Card spacing" aria-pressed="false">Spacing</button>
@@ -32,12 +32,12 @@
           <div class="ai-tools-actions">
             <button id="copy-ai-prompt" type="button">Copy AI prompt</button>
             <button id="year-only-mode" class="year-only-toggle" type="button"
-              aria-label="Show only the release year on cards" aria-pressed="false">Card date: month/year</button>
+              aria-label="Show only the release year on cards" aria-pressed="true">Card date: year</button>
           </div>
           <textarea id="ai-years" rows="5"
             placeholder="Paste the AI's JSON response here..."
-            aria-label="AI release year results"></textarea>
-          <button id="import-ai-years" type="button">Import release years</button>
+            aria-label="AI release date results"></textarea>
+          <button id="import-ai-years" type="button">Import release dates</button>
         </div>
         <input class="song-search" id="song-search" type="search"
           placeholder="Search songs or artists..." aria-label="Search songs or artists">
