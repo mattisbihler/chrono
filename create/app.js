@@ -137,6 +137,10 @@ function makeCard(song) {
   card.className = 'card';
   card.dataset.songColor = String(songs.indexOf(song) % 5);
 
+  const wordmark = document.createElement('div');
+  wordmark.className = 'card-wordmark';
+  wordmark.textContent = 'CHRONO';
+
   const title = document.createElement('div');
   title.className = 'card-title';
   title.textContent = song.title;
@@ -149,7 +153,11 @@ function makeCard(song) {
   year.className = 'card-year';
   year.textContent = song.releaseDate;
 
-  card.append(title, artist, year);
+  const divider = document.createElement('div');
+  divider.className = 'card-divider';
+  divider.setAttribute('aria-hidden', 'true');
+
+  card.append(wordmark, title, artist, divider, year);
   return card;
 }
 
