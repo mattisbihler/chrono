@@ -1,4 +1,4 @@
-# Hitster
+# Chrono
 
 A small static site for creating Spotify song QR cards and playing them with a
 phone scanner. The interface is available in German and English.
