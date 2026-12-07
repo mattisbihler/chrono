@@ -536,7 +536,6 @@ function buildPrintPages() {
   cards.style.setProperty('--rows-per-page', rowsPerPage);
   cards.replaceChildren(...pages);
   $('output').hidden = false;
-  status.hidden = true;
   return true;
 }
 
