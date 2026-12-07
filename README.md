@@ -15,7 +15,7 @@ phone scanner. The interface uses a minimal monochrome dark theme.
 │   └── app.js          # Scanner and Spotify playback
 └── create/
     ├── index.html      # Playlist input and printable QR-card generation
-    └── app.js          # Spotify playlist and QR-card generation
+    └── app.js          # Spotify playlist editing, card options, and QR generation
 ```
 
 The scanner shows only playback controls and a subtle indicator, never the

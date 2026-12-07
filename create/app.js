@@ -4,6 +4,11 @@ const $ = id => document.getElementById(id);
 const form = $('playlist-form');
 const status = $('status');
 const say = text => { status.textContent = text; };
+let songs = [];
+let monochrome = true;
+let duplex = false;
+let singleArtist = false;
+let previewVisible = false;
 const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = size => encode(crypto.getRandomValues(new Uint8Array(size)));
@@ -62,56 +67,150 @@ async function create() {
   render(songs);
 }
 
-function makeCard(song) {
-  const card = document.createElement('article');
-  card.className = 'card';
+function formatReleaseDate(releaseDate) {
+  const match = releaseDate?.match(/^(\d{4})(?:-(\d{2}))?/);
+  if (!match) return '';
+  return match[2] ? `${Number(match[2])}/${match[1]}` : match[1];
+}
 
+function renderSongList() {
+  const list = $('song-list');
+  const rows = songs.map((song, index) => {
+    const row = document.createElement('article');
+    row.className = 'song-row';
+
+    const selected = document.createElement('input');
+    selected.type = 'checkbox';
+    selected.checked = song.selected;
+    selected.setAttribute('aria-label', `Include ${song.title}`);
+    selected.addEventListener('change', () => { song.selected = selected.checked; });
+
+    const details = document.createElement('div');
+    details.className = 'song-fields';
+
+    const title = document.createElement('input');
+    title.type = 'text';
+    title.value = song.title;
+    title.setAttribute('aria-label', `Song ${index + 1} name`);
+    title.addEventListener('input', () => { song.title = title.value; });
+
+    const artist = document.createElement('input');
+    artist.type = 'text';
+    artist.value = song.artist;
+    artist.setAttribute('aria-label', `Song ${index + 1} artist`);
+    artist.addEventListener('input', () => {
+      song.artist = artist.value;
+      song.primaryArtist = artist.value.split(',')[0].trim();
+    });
+
+    const date = document.createElement('span');
+    date.className = 'song-date';
+    date.textContent = song.releaseDate;
+
+    details.append(title, artist, date);
+    row.append(selected, details);
+    return row;
+  });
+  list.replaceChildren(...rows);
+}
+
+function makeQr(song) {
   const qr = document.createElement('div');
   qr.className = 'card-qr';
   const code = qrcode(0, 'M');
-  code.addData(song.external_urls.spotify);
+  code.addData(song.url);
   code.make();
   qr.innerHTML = code.createSvgTag({ scalable: true, margin: 0 });
+  return qr;
+}
 
-  const year = document.createElement('div');
-  year.className = 'card-year';
-  year.textContent = song.album?.release_date?.slice(0, 4) || '';
+function makeCard(song, showQr) {
+  const card = document.createElement('article');
+  card.className = 'card';
+  if (showQr) card.append(makeQr(song));
 
   const title = document.createElement('div');
   title.className = 'card-title';
-  title.textContent = song.name;
+  title.textContent = song.title;
 
   const artist = document.createElement('div');
   artist.className = 'card-artist';
-  artist.textContent = song.artists.map(item => item.name).join(', ');
+  artist.textContent = singleArtist ? song.primaryArtist : song.artist;
 
-  card.append(qr, year, title, artist);
+  const year = document.createElement('div');
+  year.className = 'card-year';
+  year.textContent = song.releaseDate;
+
+  card.append(title, artist, year);
   return card;
 }
 
 function render(allSongs) {
-  const songs = allSongs.filter(song => song?.type === 'track' && !song.is_local && song.external_urls?.spotify);
+  songs = allSongs
+    .filter(song => song?.type === 'track' && !song.is_local && song.external_urls?.spotify)
+    .map(song => {
+      const artists = (song.artists || []).map(item => item.name).filter(Boolean);
+      return {
+        url: song.external_urls.spotify,
+        title: song.name || '',
+        artist: artists.join(', '),
+        primaryArtist: artists[0] || '',
+        releaseDate: formatReleaseDate(song.album?.release_date),
+        selected: true
+      };
+    });
   if (!songs.length) {
     $('generate').disabled = false;
     say('No playable tracks found.');
     return;
   }
-  const pages = [];
-  songs.forEach((song, index) => {
-    if (index % 12 === 0) {
-      const page = document.createElement('section');
-      page.className = 'card-page';
-      page.setAttribute('aria-label', 'Printable QR cards');
-      pages.push(page);
-    }
-    pages[pages.length - 1].append(makeCard(song));
-  });
-  $('cards').replaceChildren(...pages);
+  renderSongList();
   form.hidden = true;
+  $('generate').disabled = false;
+  $('download').disabled = false;
   status.hidden = true;
+  $('song-list').hidden = false;
+  document.querySelector('main').dataset.view = 'list';
+}
+
+function buildPreview() {
+  const selectedSongs = songs.filter(song => song.selected);
+  if (!selectedSongs.length) {
+    say('Select at least one song to download.');
+    status.hidden = false;
+    return false;
+  }
+
+  const pages = [];
+  for (let start = 0; start < selectedSongs.length; start += 12) {
+    const batch = selectedSongs.slice(start, start + 12);
+    const front = document.createElement('section');
+    front.className = 'card-page';
+    front.setAttribute('aria-label', 'Printable song cards');
+    batch.forEach(song => front.append(makeCard(song, !duplex)));
+    pages.push(front);
+
+    if (duplex) {
+      const back = document.createElement('section');
+      back.className = 'card-page back-page';
+      back.setAttribute('aria-label', 'QR code backs');
+      batch.forEach(song => {
+        const card = document.createElement('article');
+        card.className = 'card qr-back';
+        card.append(makeQr(song));
+        back.append(card);
+      });
+      pages.push(back);
+    }
+  }
+
+  $('cards').replaceChildren(...pages);
+  $('song-list').hidden = true;
   $('output').hidden = false;
-  $('print').hidden = false;
-  document.querySelector('main').dataset.view = 'output';
+  status.hidden = true;
+  previewVisible = true;
+  document.querySelector('main').dataset.view = 'preview';
+  return true;
 }
 
 async function finishLogin() {
@@ -152,7 +251,32 @@ form.addEventListener('submit', event => {
     say(error.message);
   });
 });
-$('print').addEventListener('click', () => window.print());
+$('color-mode').addEventListener('click', event => {
+  monochrome = !monochrome;
+  event.currentTarget.setAttribute('aria-pressed', String(monochrome));
+  document.querySelector('main').dataset.color = monochrome ? 'monochrome' : 'color';
+});
+$('duplex-mode').addEventListener('click', event => {
+  duplex = !duplex;
+  event.currentTarget.setAttribute('aria-pressed', String(duplex));
+});
+$('artist-mode').addEventListener('click', event => {
+  singleArtist = !singleArtist;
+  event.currentTarget.setAttribute('aria-pressed', String(singleArtist));
+});
+$('download').addEventListener('click', () => {
+  if (buildPreview()) window.setTimeout(() => window.print(), 0);
+});
+$('back').addEventListener('click', () => {
+  if (previewVisible) {
+    previewVisible = false;
+    $('output').hidden = true;
+    $('song-list').hidden = false;
+    document.querySelector('main').dataset.view = 'list';
+    return;
+  }
+  location.href = '../';
+});
 
 (async () => {
   try {
