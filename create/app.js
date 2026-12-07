@@ -297,34 +297,52 @@ function makeCircuit() {
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.setAttribute('aria-hidden', 'true');
 
-  [
-    'M17 50 H11 V37 H6',
-    'M83 50 H89 V63 H94',
-    // Top line removed
-    'M50 83 V86 H20 V94'
-  ].forEach(d => {
+  const CX = 50, CY = 50, R = 33;
+
+  // Each trace is a list of points. Steps are multiples of 6.
+  const traces = [
+    // left: out, up, out (point-symmetric to right)
+    [[17, 50], [11, 50], [11, 38], [5, 38]],
+    // right: out, down, out
+    [[83, 50], [89, 50], [89, 62], [95, 62]],
+    // bottom: stem, then a symmetric fork
+    [[50, 83], [50, 89]],
+    [[38, 95], [38, 89], [62, 89], [62, 95]]
+  ];
+
+  traces.forEach(points => {
     const path = document.createElementNS(namespace, 'path');
-    path.setAttribute('d', d);
+    path.setAttribute(
+      'd',
+      points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')
+    );
     svg.append(path);
   });
 
   const ring = document.createElementNS(namespace, 'circle');
   ring.classList.add('card-circuit-ring');
-  ring.setAttribute('cx', '50');
-  ring.setAttribute('cy', '50');
-  ring.setAttribute('r', '33');
+  ring.setAttribute('cx', String(CX));
+  ring.setAttribute('cy', String(CY));
+  ring.setAttribute('r', String(R));
   svg.append(ring);
 
-  [[11, 50], [11, 37], [6, 37], [89, 50], [89, 63], [94, 63],
-    [50, 14], [80, 14], [80, 22], [50, 86], [20, 86], [20, 94]]
-    .forEach(([cx, cy]) => {
-      const node = document.createElementNS(namespace, 'circle');
-      node.classList.add('card-circuit-node');
-      node.setAttribute('cx', String(cx));
-      node.setAttribute('cy', String(cy));
-      node.setAttribute('r', '1.6');
-      svg.append(node);
-    });
+  // Nodes at every corner and end, except where a trace meets the ring.
+  // Duplicates (like the fork junction) are drawn only once.
+  const seen = new Set();
+  traces.flat().forEach(([x, y]) => {
+    const onRing = Math.abs(Math.hypot(x - CX, y - CY) - R) < 0.01;
+    const key = `${x},${y}`;
+    if (onRing || seen.has(key)) return;
+    seen.add(key);
+
+    const node = document.createElementNS(namespace, 'circle');
+    node.classList.add('card-circuit-node');
+    node.setAttribute('cx', String(x));
+    node.setAttribute('cy', String(y));
+    node.setAttribute('r', '1.6');
+    svg.append(node);
+  });
+
   return svg;
 }
 
