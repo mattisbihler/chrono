@@ -319,67 +319,11 @@ function makeWordmark() {
   return wordmark;
 }
 
-function makeCircuit() {
-  const namespace = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(namespace, 'svg');
-  svg.classList.add('card-circuit');
-  svg.setAttribute('viewBox', '0 0 100 100');
-  svg.setAttribute('aria-hidden', 'true');
-
-  const CX = 50, CY = 50, R = 33;
-
-  // Each trace is a list of points. Steps are multiples of 6.
-  const traces = [
-    // left: out, up, out (point-symmetric to right)
-    [[17, 50], [11, 50], [11, 38], [5, 38]],
-    // right: out, down, out
-    [[83, 50], [89, 50], [89, 62], [95, 62]],
-    // bottom: stem, then a symmetric fork
-    [[50, 83], [50, 89]],
-    [[38, 95], [38, 89], [62, 89], [62, 95]]
-  ];
-
-  traces.forEach(points => {
-    const path = document.createElementNS(namespace, 'path');
-    path.setAttribute(
-      'd',
-      points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')
-    );
-    svg.append(path);
-  });
-
-  const ring = document.createElementNS(namespace, 'circle');
-  ring.classList.add('card-circuit-ring');
-  ring.setAttribute('cx', String(CX));
-  ring.setAttribute('cy', String(CY));
-  ring.setAttribute('r', String(R));
-  svg.append(ring);
-
-  // Nodes at every corner and end, except where a trace meets the ring.
-  // Duplicates (like the fork junction) are drawn only once.
-  const seen = new Set();
-  traces.flat().forEach(([x, y]) => {
-    const onRing = Math.abs(Math.hypot(x - CX, y - CY) - R) < 0.01;
-    const key = `${x},${y}`;
-    if (onRing || seen.has(key)) return;
-    seen.add(key);
-
-    const node = document.createElementNS(namespace, 'circle');
-    node.classList.add('card-circuit-node');
-    node.setAttribute('cx', String(x));
-    node.setAttribute('cy', String(y));
-    node.setAttribute('r', '1.6');
-    svg.append(node);
-  });
-
-  return svg;
-}
-
 function makeQrCard(song, className = '') {
   const card = document.createElement('article');
   card.className = `card ${className}`.trim();
   card.dataset.songColor = String(songs.indexOf(song) % 5);
-  card.append(makeCircuit(), makeWordmark(), makeQr(song));
+  card.append(makeWordmark(), makeQr(song));
   return card;
 }
 
