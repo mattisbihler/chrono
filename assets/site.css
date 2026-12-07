@@ -29,7 +29,7 @@
   --icon-size: 24px;
   --play-control-size: 120px;
   --viewfinder-size: min(80vw, 360px);
-  --card-size: 45.5mm;
+  --card-size: 52.5mm;
   --card-padding: 3mm;
   --qr-size: 45%;
   --line-width: 1px;
@@ -47,8 +47,8 @@
   --line-height-body: 1.5;
   --line-height-card: 1.2;
   --transition-short: 150ms;
-  --print-margin: 10mm;
-  --paper-width: 190mm;
+  --print-margin: 0mm;
+  --paper-width: 210mm;
   --grid-gap: 0;
   --focus-outline-width: 2px;
   --full-size: 100%;
@@ -227,6 +227,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: grid;
   gap: var(--space-2);
   padding-bottom: var(--space-8);
+  border-radius: 0;
 }
 .song-row {
   display: grid;
@@ -235,7 +236,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   gap: var(--space-3);
   padding: var(--space-3);
   border: var(--line-width) solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: 0;
   background: var(--bg-surface);
 }
 .song-row > input[type="checkbox"] {
@@ -249,7 +250,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   min-width: 0;
   padding: var(--space-1) var(--space-2);
   border: var(--line-width) solid transparent;
-  border-radius: var(--space-1);
+  border-radius: 0;
   background: transparent;
   color: var(--text-primary);
 }
@@ -257,18 +258,15 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .song-fields input:first-child { font-weight: var(--font-weight-medium); }
 .song-date { padding: 0 var(--space-2); color: var(--text-muted); font-size: var(--font-size-small); }
 
-.output { padding-bottom: calc(var(--control-height) + var(--space-12)); }
+.output { display: none; padding-bottom: calc(var(--control-height) + var(--space-12)); }
 .card-pages {
-  display: grid;
-  gap: var(--space-3);
+  display: none;
 }
 .card-page {
   display: grid;
-  grid-template-columns: repeat(2, minmax(var(--space-0), 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(4, minmax(var(--space-0), 1fr));
+  gap: var(--space-0);
 }
-.back-page { direction: rtl; }
-.card { direction: ltr; }
 .card {
   aspect-ratio: var(--aspect-square);
   min-width: var(--space-0);
@@ -280,7 +278,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   gap: var(--space-1);
   overflow: hidden;
   border: var(--line-width) solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: 0;
   background: var(--bg-surface);
   text-align: center;
   overflow-wrap: anywhere;
@@ -288,6 +286,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .card-qr { width: var(--qr-size); aspect-ratio: var(--aspect-square); }
 .card-qr svg { display: block; width: var(--full-size); height: var(--full-size); }
 .qr-back .card-qr { width: 70%; }
+.card-placeholder { visibility: hidden; }
 .card-title { font-size: var(--font-size-small); font-weight: var(--font-weight-bold); line-height: var(--line-height-card); }
 .card-artist { color: var(--text-muted); font-size: var(--font-size-small); line-height: var(--line-height-card); }
 .card-year { font-size: var(--font-size-title); font-weight: var(--font-weight-bold); line-height: var(--line-height-tight); }
@@ -387,22 +386,26 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 
 @media print {
-  @page { size: auto; margin: 0; }
+  @page { size: A4 portrait; margin: 0; }
   :root { color-scheme: light; }
-  body { min-height: auto; background: var(--print-bg); color: var(--print-fg); }
-  .app-shell:not([data-view="preview"]) { display: none !important; }
+  html, body { width: 210mm; min-height: 297mm; margin: 0; background: var(--print-bg); color: var(--print-fg); }
   .app-header, .create-toolbar, .playlist-form, .status, .song-list, .sticky-action { display: none !important; }
-  .app-shell { display: block; max-width: none; min-height: auto; padding: var(--space-0); }
-  .page-content, .output { display: block; padding: var(--space-0); }
-  .card-pages { gap: var(--space-0); }
+  .app-shell { display: block; width: 210mm; max-width: none; min-height: 0; margin: 0; padding: 0; }
+  .page-content, .output { display: block !important; width: 210mm; margin: 0; padding: 0; }
+  .card-pages { display: block; }
   .card-page {
     grid-template-columns: repeat(var(--cards-per-row), var(--card-size));
+    grid-template-rows: repeat(var(--rows-per-page), var(--card-size));
     gap: var(--grid-gap);
-    width: var(--paper-width);
-    margin: var(--print-margin) auto;
+    align-content: start;
+    width: 210mm;
+    height: 297mm;
+    margin: 0;
+    padding: var(--print-margin);
     break-inside: avoid;
+    page-break-inside: avoid;
   }
-  .card-page + .card-page { break-before: page; }
+  .card-page:not(:last-child) { break-after: page; page-break-after: always; }
   .card {
     width: var(--card-size);
     height: var(--card-size);
@@ -410,12 +413,14 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
     padding: var(--card-padding);
     gap: var(--space-1);
     border: var(--print-border-width) solid var(--print-fg);
-    border-radius: var(--space-0);
+    border-radius: 0;
     background: var(--print-bg);
     color: var(--print-fg);
     break-inside: avoid;
   }
   .card-qr { width: var(--qr-size); }
+  .qr-only .card-qr, .qr-back .card-qr { width: 70%; }
+  .card-placeholder { visibility: hidden; }
   .card-artist { color: var(--print-fg); }
   .card-title { font-size: var(--font-size-card-title); }
   .card-artist { font-size: var(--font-size-card-artist); }

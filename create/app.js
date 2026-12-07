@@ -8,7 +8,7 @@ let songs = [];
 let monochrome = true;
 let duplex = false;
 let singleArtist = false;
-let previewVisible = false;
+let cardSpacing = false;
 const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = size => encode(crypto.getRandomValues(new Uint8Array(size)));
@@ -124,10 +124,16 @@ function makeQr(song) {
   return qr;
 }
 
-function makeCard(song, showQr) {
+function makeQrCard(song, className = '') {
+  const card = document.createElement('article');
+  card.className = `card ${className}`.trim();
+  card.append(makeQr(song));
+  return card;
+}
+
+function makeCard(song) {
   const card = document.createElement('article');
   card.className = 'card';
-  if (showQr) card.append(makeQr(song));
 
   const title = document.createElement('div');
   title.className = 'card-title';
@@ -173,7 +179,7 @@ function render(allSongs) {
   document.querySelector('main').dataset.view = 'list';
 }
 
-function buildPreview() {
+function buildPrintPages() {
   const selectedSongs = songs.filter(song => song.selected);
   if (!selectedSongs.length) {
     say('Select at least one song to download.');
@@ -181,35 +187,57 @@ function buildPreview() {
     return false;
   }
 
+  const margin = cardSpacing ? 3 : 0;
+  const gap = cardSpacing ? 2 : 0;
+  const cardSize = (210 - 2 * margin - 3 * gap) / 4;
+  const rowsPerPage = Math.floor((297 - 2 * margin + gap) / (cardSize + gap));
+  const cardsPerRow = 4;
+  const slotsPerPage = rowsPerPage * cardsPerRow;
+  const songsPerPage = duplex ? slotsPerPage : rowsPerPage * 2;
   const pages = [];
-  for (let start = 0; start < selectedSongs.length; start += 12) {
-    const batch = selectedSongs.slice(start, start + 12);
+  for (let start = 0; start < selectedSongs.length; start += songsPerPage) {
+    const batch = selectedSongs.slice(start, start + songsPerPage);
     const front = document.createElement('section');
     front.className = 'card-page';
     front.setAttribute('aria-label', 'Printable song cards');
-    batch.forEach(song => front.append(makeCard(song, !duplex)));
+    if (duplex) {
+      batch.forEach(song => front.append(makeCard(song)));
+    } else {
+      batch.forEach(song => {
+        front.append(makeCard(song), makeQrCard(song, 'qr-only'));
+      });
+    }
     pages.push(front);
 
     if (duplex) {
       const back = document.createElement('section');
       back.className = 'card-page back-page';
       back.setAttribute('aria-label', 'QR code backs');
-      batch.forEach(song => {
-        const card = document.createElement('article');
-        card.className = 'card qr-back';
-        card.append(makeQr(song));
-        back.append(card);
-      });
+      for (let rowStart = 0; rowStart < batch.length; rowStart += cardsPerRow) {
+        const row = batch.slice(rowStart, rowStart + cardsPerRow);
+        for (let column = cardsPerRow - 1; column >= 0; column -= 1) {
+          const song = row[column];
+          if (song) back.append(makeQrCard(song, 'qr-back'));
+          else {
+            const placeholder = document.createElement('article');
+            placeholder.className = 'card card-placeholder';
+            placeholder.setAttribute('aria-hidden', 'true');
+            back.append(placeholder);
+          }
+        }
+      }
       pages.push(back);
     }
   }
 
-  $('cards').replaceChildren(...pages);
-  $('song-list').hidden = true;
+  const cards = $('cards');
+  cards.style.setProperty('--print-margin', `${margin}mm`);
+  cards.style.setProperty('--grid-gap', `${gap}mm`);
+  cards.style.setProperty('--card-size', `${cardSize}mm`);
+  cards.style.setProperty('--rows-per-page', rowsPerPage);
+  cards.replaceChildren(...pages);
   $('output').hidden = false;
   status.hidden = true;
-  previewVisible = true;
-  document.querySelector('main').dataset.view = 'preview';
   return true;
 }
 
@@ -264,17 +292,14 @@ $('artist-mode').addEventListener('click', event => {
   singleArtist = !singleArtist;
   event.currentTarget.setAttribute('aria-pressed', String(singleArtist));
 });
+$('spacing-mode').addEventListener('click', event => {
+  cardSpacing = !cardSpacing;
+  event.currentTarget.setAttribute('aria-pressed', String(cardSpacing));
+});
 $('download').addEventListener('click', () => {
-  if (buildPreview()) window.setTimeout(() => window.print(), 0);
+  if (buildPrintPages()) window.setTimeout(() => window.print(), 0);
 });
 $('back').addEventListener('click', () => {
-  if (previewVisible) {
-    previewVisible = false;
-    $('output').hidden = true;
-    $('song-list').hidden = false;
-    document.querySelector('main').dataset.view = 'list';
-    return;
-  }
   location.href = '../';
 });
 
