@@ -3,74 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#121212">
+<meta name="theme-color" content="#f5f7f5">
 <meta name="robots" content="noindex">
 <title>Song-Scanner</title>
+<link rel="stylesheet" href="../assets/site.css">
 <style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: #121212; color: #fff;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom); text-align: center; }
-  section { display: none; width: 100%; max-width: 420px; flex-direction: column; gap: 16px; align-items: center; }
+    padding: max(72px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom)); text-align: center; }
+  section { display: none; width: 100%; max-width: 420px; flex-direction: column; gap: 18px; align-items: center; }
   section.on { display: flex; }
-  h1 { font-size: 1.5rem; margin: 0; }
-  p { margin: 0; color: #b3b3b3; line-height: 1.4; }
-  button, .btn { width: 100%; padding: 18px; border: 0; border-radius: 999px; font-size: 1.1rem; font-weight: 700;
-    background: #1db954; color: #000; cursor: pointer; text-decoration: none; display: block; }
-  button.alt, .btn.alt { background: #2a2a2a; color: #fff; }
-  button:active { transform: scale(.98); }
-  #msg { min-height: 1.4em; color: #ff8a80; margin-top: 12px; max-width: 420px; line-height: 1.4; }
-  #msg a { color: #1db954; }
-  .view { position: relative; width: 100%; aspect-ratio: 1; border-radius: 24px; overflow: hidden; background: #000; }
+  h1 { font-size: clamp(1.5rem, 6vw, 1.9rem); margin: 0; letter-spacing: -.03em; }
+  p { margin: 0; color: var(--muted); line-height: 1.5; }
+  section > button { width: 100%; padding: 15px 20px; }
+  button.alt { background: var(--soft); color: var(--text); }
+  button.alt:hover { background: var(--line); }
+  #msg { min-height: 1.5em; color: var(--danger); margin-top: 16px; max-width: 420px; line-height: 1.45; }
+  .view { position: relative; width: 100%; aspect-ratio: 1; border-radius: 24px; overflow: hidden; background: #101713; box-shadow: 0 16px 40px #17211b18; }
   video { width: 100%; height: 100%; object-fit: cover; }
-  .frame { position: absolute; inset: 15%; border: 3px solid #1db954; border-radius: 20px; pointer-events: none; }
-  .orb { width: 140px; height: 140px; border-radius: 50%; background: #1db954; color: #000; font-size: 3.5rem;
-    display: flex; align-items: center; justify-content: center; animation: pulse 1.6s ease-in-out infinite; }
-  .orb.paused { animation: none; background: #333; color: #777; }
-  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+  .frame { position: absolute; inset: 15%; border: 2px solid #fff; border-radius: 20px; pointer-events: none; box-shadow: 0 0 0 100vmax #0004; }
+  .orb { width: 144px; height: 144px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 3.5rem;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 16px 40px #147a4a30; }
+  .orb.playing { animation: pulse .6s ease-in-out infinite alternate; }
+  @keyframes pulse { to { transform: scale(1.09); box-shadow: 0 20px 48px #147a4a52; } }
   @media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
-  .small { background: none; color: #777; font-size: .85rem; font-weight: 400; padding: 8px; width: auto; margin-top: 8px; }
+  details { width: 100%; text-align: left; color: var(--muted); font-size: .9rem; }
+  details p { margin-top: 10px; }
+  code { display: block; overflow-wrap: anywhere; margin-top: 8px; padding: 10px; border-radius: 8px; background: var(--soft); color: var(--text); }
   canvas { display: none; }
 </style>
 </head>
 <body>
 
+<label class="language"><span data-i18n="language">Sprache</span>
+  <select data-language data-i18n-aria-label="language_label" aria-label="Sprache auswählen"><option value="de">Deutsch</option><option value="en">English</option></select>
+</label>
+
 <section id="login">
-  <h1>Song-Scanner</h1>
-  <p>Einmalig mit Spotify verbinden. Danach QR-Code scannen und der Song startet.</p>
-  <button id="btnLogin">Mit Spotify verbinden</button>
+  <h1 data-i18n="scanner_title">Song-Scanner</h1>
+  <p data-i18n="scanner_login_intro">Einmalig mit Spotify verbinden. Danach QR-Code scannen und der Song startet.</p>
+  <button id="btnLogin" data-i18n="spotify_connect">Mit Spotify verbinden</button>
   <details>
-    <summary>Spotify-Weiterleitungsadresse</summary>
-    <p>Diese Adresse muss in den Spotify-App-Einstellungen unter „Redirect URIs“ eingetragen sein:</p>
+    <summary data-i18n="redirect_title">Spotify-Weiterleitungsadresse</summary>
+    <p data-i18n="redirect_help">Diese Adresse muss in den Spotify-App-Einstellungen unter „Redirect URIs“ eingetragen sein:</p>
     <code id="redirect"></code>
   </details>
 </section>
 
 <section id="ready">
-  <h1>Bereit</h1>
-  <button id="btnScan">QR-Code scannen</button>
+  <h1 data-i18n="ready">Bereit</h1>
+  <button id="btnScan" data-i18n="scan">QR-Code scannen</button>
 </section>
 
 <section id="scan">
   <div class="view"><video id="video" playsinline muted></video><div class="frame"></div></div>
-  <p>Halte die Kamera auf den QR-Code</p>
-  <button class="alt" id="btnCancel">Abbrechen</button>
+  <p data-i18n="scan_help">Halte die Kamera auf den QR-Code</p>
+  <button class="alt" id="btnCancel" data-i18n="cancel">Abbrechen</button>
 </section>
 
 <section id="play">
   <div class="orb" id="orb">♪</div>
-  <button id="btnPause">Pause</button>
-  <button class="alt" id="btnAgain">Nochmal von vorn</button>
-  <button class="alt" id="btnNext">Nächsten scannen</button>
+  <button id="btnPause" data-i18n="pause">Pause</button>
+  <button class="alt" id="btnNext" data-i18n="next_scan">Nächsten scannen</button>
 </section>
 
 <div id="msg" role="status"></div>
-<button class="small" id="btnLogout">Abmelden</button>
 <canvas id="canvas"></canvas>
 
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="../assets/i18n.js"></script>
 <script>
 /* ============ EINSTELLUNG ============ */
 const CLIENT_ID = '0fdf3004865545cbbe13d06debb4d77c';
@@ -85,13 +85,16 @@ const store = {
   del: k => { try { localStorage.removeItem(k); } catch (e) {} }
 };
 
-let stream = null, lastUri = null, lastDevice = null, paused = false;
+let stream = null, lastDevice = null, paused = true, playbackTimer = null;
 
 function show(id) {
   document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === id));
-  $('btnLogout').style.display = id === 'login' ? 'none' : 'block';
+  if (id !== 'play' && playbackTimer) {
+    clearInterval(playbackTimer);
+    playbackTimer = null;
+  }
 }
-function msg(text, html) { $('msg')[html ? 'innerHTML' : 'textContent'] = text || ''; }
+function msg(text) { $('msg').textContent = text || ''; }
 
 /* ---------- Login (PKCE, kein Client Secret nötig) ---------- */
 const rand = n => Array.from(crypto.getRandomValues(new Uint8Array(n)),
@@ -100,13 +103,15 @@ const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 async function login() {
-  if (CLIENT_ID.startsWith('DEINE_')) return msg('Bitte zuerst die Client ID im Quellcode eintragen.');
+  if (CLIENT_ID.startsWith('DEINE_')) return msg(t('login_config_error'));
   const verifier = rand(64);
+  const state = rand(32);
   store.set('verifier', verifier);
+  store.set('state', state);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
     client_id: CLIENT_ID, response_type: 'code', redirect_uri: REDIRECT_URI,
-    code_challenge_method: 'S256', code_challenge: challenge, scope: SCOPE
+    code_challenge_method: 'S256', code_challenge: challenge, scope: SCOPE, state
   });
 }
 
@@ -133,7 +138,7 @@ async function getToken() {
 }
 
 function logout() {
-  ['access', 'refresh', 'exp', 'verifier'].forEach(store.del);
+  ['access', 'refresh', 'exp', 'verifier', 'state'].forEach(store.del);
   stopScan(); show('login'); msg('');
 }
 
@@ -169,26 +174,28 @@ function parseTrack(text) {
 }
 
 async function startTrack(id) {
-  lastUri = 'spotify:track:' + id;
+  const uri = 'spotify:track:' + id;
   try {
-    await playUri(lastUri);
+    await playUri(uri);
     paused = false; setPauseUi();
     show('play'); msg('');
+    syncPlayback();
+    playbackTimer = setInterval(syncPlayback, 2500);
   } catch (e) { showError(e); show('ready'); }
 }
 
 function showError(e) {
   const m = e && e.message;
-  if (m === 'auth') { logout(); return msg('Bitte neu anmelden.'); }
-  if (m === 'nodevice') return msg('Kein Spotify-Gerät gefunden. <a href="spotify:">Spotify öffnen</a>, irgendeinen Song kurz abspielen, dann zurückkommen und nochmal scannen.', true);
-  if (m === 'premium') return msg('Wiedergabe nicht möglich: Dafür braucht der Account Spotify Premium.');
-  if (m === 'rate') return msg('Spotify bremst gerade. Kurz warten und nochmal versuchen.');
-  msg('Das hat nicht geklappt. Läuft die Spotify-App und ist sie geöffnet?');
+  if (m === 'auth') { logout(); return msg(t('login_again')); }
+  if (m === 'nodevice') return msg(t('no_device'));
+  if (m === 'premium') return msg(t('premium_error'));
+  if (m === 'rate') return msg(t('rate_error'));
+  msg(t('playback_error'));
 }
 
 function setPauseUi() {
-  $('btnPause').textContent = paused ? 'Weiter' : 'Pause';
-  $('orb').classList.toggle('paused', paused);
+  $('btnPause').textContent = t(paused ? 'resume' : 'pause');
+  $('orb').classList.toggle('playing', !paused);
 }
 
 async function togglePause() {
@@ -199,18 +206,31 @@ async function togglePause() {
   } catch (e) { showError(e); }
 }
 
-async function again() {
-  try { await playUri(lastUri); paused = false; setPauseUi(); msg(''); }
-  catch (e) { showError(e); }
+async function syncPlayback() {
+  try {
+    const r = await api('GET', '/me/player');
+    if (r.status === 204) paused = true;
+    else if (r.ok) {
+      const state = await r.json();
+      paused = !state.is_playing;
+    } else {
+      if (r.status === 401) showError(new Error('auth'));
+      return;
+    }
+    setPauseUi();
+  } catch (e) {
+    if (e.message === 'auth') showError(e);
+  }
 }
 
 /* ---------- Scanner ---------- */
 async function startScan() {
+  if (playbackTimer) { clearInterval(playbackTimer); playbackTimer = null; }
   msg('');
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
   } catch (e) {
-    return msg('Kamera-Zugriff nicht erlaubt. Bitte in den Browser-Einstellungen freigeben.');
+    return msg(t('camera_error'));
   }
   const video = $('video');
   video.srcObject = stream;
@@ -245,25 +265,30 @@ function tick() {
 
 /* ---------- Start ---------- */
 $('btnLogin').onclick = login;
-$('btnLogout').onclick = logout;
 $('btnScan').onclick = startScan;
 $('btnNext').onclick = startScan;
 $('btnCancel').onclick = () => { stopScan(); show('ready'); };
 $('btnPause').onclick = togglePause;
-$('btnAgain').onclick = again;
 $('redirect').textContent = REDIRECT_URI;
 
 (async function init() {
   const p = new URLSearchParams(location.search);
   if (p.get('code')) {
+    const validState = p.get('state') && p.get('state') === store.get('state');
     history.replaceState({}, '', REDIRECT_URI);
+    if (!validState) { show('login'); return msg(t('login_cancelled')); }
     try {
       await tokenRequest({ grant_type: 'authorization_code', code: p.get('code'),
         redirect_uri: REDIRECT_URI, code_verifier: store.get('verifier') || '' });
-    } catch (e) { show('login'); return msg('Anmeldung fehlgeschlagen. Bitte nochmal versuchen.'); }
+    } catch (e) { show('login'); return msg(t('login_error')); }
+    store.del('verifier');
+    store.del('state');
   } else if (p.get('error')) {
+    const validState = p.get('state') && p.get('state') === store.get('state');
     history.replaceState({}, '', REDIRECT_URI);
-    show('login'); return msg('Anmeldung abgebrochen oder dieser Account ist nicht freigeschaltet.');
+    store.del('state');
+    if (!validState) { show('login'); return msg(t('login_invalid_state')); }
+    show('login'); return msg(t('login_cancelled'));
   }
   show(store.get('refresh') ? 'ready' : 'login');
 })();

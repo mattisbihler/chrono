@@ -1,9 +1,24 @@
 # Hitster
 
-Two static web apps for Spotify-powered song QR cards:
+A small static site for creating Spotify song QR cards and playing them with a
+phone scanner. The interface is available in German and English.
 
-- `/scanner/` scans a card and starts playback without showing track details.
-- `/qrcode/` creates printable QR cards from a Spotify playlist.
+## Project structure
+
+```text
+.
+├── index.html          # Landing page
+├── assets/
+│   ├── i18n.js         # Shared language selector and translations
+│   └── site.css        # Shared colors, controls, and layout styles
+├── scanner/
+│   └── index.html      # Spotify login, camera scanner, and playback controls
+└── qrcode/
+    └── index.html      # Playlist input and printable QR-card generation
+```
+
+The scanner's play indicator moves only while Spotify reports active playback.
+The QR-card page uses the same visual style and language preference.
 
 ## Spotify setup
 
@@ -16,3 +31,15 @@ that same client ID on the QR-card page.
 Serve the project over HTTPS (or localhost during development); camera access
 and Spotify's authorization flow do not work when opening the pages as `file:`
 URLs.
+
+## Website access
+
+The source repository is private, but the GitHub Pages site is currently public
+at <https://mattisbihler.github.io/chrono/>. Making the repository private does
+not make its Pages site private. GitHub only offers private Pages sites to
+organizations using GitHub Enterprise Cloud. Otherwise, the site needs to be
+hosted behind an authentication service; a password prompt added to this
+static site's JavaScript would not prevent visitors from accessing its files.
+
+The Spotify client ID is public by design. Do not put a Spotify client secret
+in this static site.
