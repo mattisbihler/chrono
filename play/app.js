@@ -18,6 +18,12 @@ let stream = null;
 let lastDevice = null;
 let paused = true;
 let playbackTimer = null;
+let pauseQueue = Promise.resolve();
+let playbackRevision = 0;
+let jsQrPromise = null;
+const scanSize = 480;
+const scanInterval = 100;
+let lastScan = 0;
 
 function show(view) {
   ['scan', 'play'].forEach(id => { $(id).hidden = id !== view; });
@@ -127,13 +133,16 @@ async function startTrack(id) {
       await login();
       return;
     }
-    await playUri('spotify:track:' + id);
+    playbackRevision += 1;
     paused = false;
     setPauseUi();
     show('play');
     message();
-    await syncPlayback();
-    if (document.querySelector('main').dataset.view === 'play') playbackTimer = setInterval(syncPlayback, 2500);
+    await playUri('spotify:track:' + id);
+    if (document.querySelector('main').dataset.view === 'play') {
+      void syncPlayback();
+      playbackTimer = setInterval(syncPlayback, 2500);
+    }
   } catch (error) {
     if (error.message === 'auth') {
       showError(error);
@@ -169,33 +178,54 @@ function setPauseUi() {
 }
 
 async function togglePause() {
-  try {
-    const response = paused ? await api('PUT', '/me/player/play') : await api('PUT', '/me/player/pause');
-    if (response.ok || response.status === 204) {
-      paused = !paused;
-      setPauseUi();
-      message();
-    } else {
-      showError(new Error('fail'));
-    }
-  } catch (error) {
+  paused = !paused;
+  const requestedPaused = paused;
+  const revision = ++playbackRevision;
+  setPauseUi();
+  message();
+  pauseQueue = pauseQueue.then(async () => {
+    const response = await api('PUT', requestedPaused ? '/me/player/pause' : '/me/player/play');
+    if (!response.ok && response.status !== 204) throw new Error('fail');
+  }).catch(error => {
+    if (revision !== playbackRevision) return;
+    paused = !requestedPaused;
+    setPauseUi();
     showError(error);
-  }
+  });
 }
 
 async function syncPlayback() {
+  const revision = playbackRevision;
   try {
     const response = await api('GET', '/me/player');
+    if (revision !== playbackRevision) return;
     if (response.status === 204) paused = true;
-    else if (response.ok) paused = !(await response.json()).is_playing;
+    else if (response.ok) {
+      const state = await response.json();
+      if (revision !== playbackRevision) return;
+      paused = !state.is_playing;
+    }
     else {
       if (response.status === 401) showError(new Error('auth'));
       return;
     }
     setPauseUi();
   } catch (error) {
-    if (error.message === 'auth') showError(error);
+    if (error.message === 'auth' && revision === playbackRevision) showError(error);
   }
+}
+
+function loadJsQr() {
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  if (jsQrPromise) return jsQrPromise;
+  jsQrPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+    script.onload = () => resolve(window.jsQR);
+    script.onerror = () => reject(new Error('QR scanner failed to load.'));
+    document.head.append(script);
+  });
+  return jsQrPromise;
 }
 
 async function startScan() {
@@ -207,17 +237,39 @@ async function startScan() {
   message();
   show('scan');
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
+    let detector = null;
+    try {
+      if (typeof window.BarcodeDetector === 'function') {
+        detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      }
+    } catch {}
+    const camera = navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 30, max: 30 }
+      },
       audio: false
     });
+    const decoder = detector
+      ? { native: true, decode: detector }
+      : { native: false, decode: loadJsQr() };
+    const [cameraResult, decoderResult] = await Promise.allSettled([camera, decoder.decode]);
+    if (cameraResult.status === 'fulfilled') stream = cameraResult.value;
+    if (cameraResult.status === 'rejected') throw cameraResult.reason;
+    if (decoderResult.status === 'rejected') throw decoderResult.reason;
+    decoder.decode = decoderResult.value;
     const video = $('video');
     video.srcObject = stream;
     await video.play();
-    requestAnimationFrame(tick);
-  } catch {
+    lastScan = 0;
+    requestAnimationFrame(() => tick(decoder));
+  } catch (error) {
     stopScan();
-    message('Camera access is unavailable.');
+    message(error.message === 'QR scanner failed to load.'
+      ? error.message
+      : 'Camera access is unavailable.');
   }
 }
 
@@ -229,38 +281,57 @@ function stopScan() {
   $('video').srcObject = null;
 }
 
-function tick() {
+async function tick(decoder) {
   if (!stream) return;
   const video = $('video');
-  const canvas = $('canvas');
-  if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth) {
-    const scale = Math.min(1, 720 / video.videoWidth);
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const image = context.getImageData(0, 0, canvas.width, canvas.height);
-    const code = jsQR(image.data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' });
-    const trackId = code && parseTrack(code.data);
-    if (trackId) {
+  if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth &&
+      performance.now() - lastScan >= scanInterval) {
+    lastScan = performance.now();
+    let data;
+    if (decoder.native) {
+      try {
+        const codes = await decoder.decode.detect(video);
+        data = codes[0]?.rawValue;
+      } catch {
+        decoder.native = false;
+        decoder.decode = await loadJsQr();
+      }
+    }
+    if (!decoder.native) {
+      const canvas = $('canvas');
+      if (canvas.width !== scanSize || canvas.height !== scanSize) {
+        canvas.width = scanSize;
+        canvas.height = scanSize;
+      }
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      const cropSize = Math.min(video.videoWidth, video.videoHeight);
+      const left = (video.videoWidth - cropSize) / 2;
+      const top = (video.videoHeight - cropSize) / 2;
+      context.drawImage(video, left, top, cropSize, cropSize, 0, 0, scanSize, scanSize);
+      const image = context.getImageData(0, 0, scanSize, scanSize);
+      const code = decoder.decode(image.data, scanSize, scanSize, { inversionAttempts: 'dontInvert' });
+      data = code?.data;
+    }
+    const trackId = data && parseTrack(data);
+    if (trackId && stream) {
       stopScan();
       startTrack(trackId);
       return;
     }
   }
-  requestAnimationFrame(tick);
+  if (stream) requestAnimationFrame(() => tick(decoder));
 }
 
 async function nextCard() {
   let failure = null;
+  paused = true;
+  setPauseUi();
   try {
     const response = await api('PUT', '/me/player/pause');
     if (!response.ok && response.status !== 204) failure = new Error('fail');
   } catch (error) {
     failure = error;
   }
-  paused = true;
-  setPauseUi();
   await startScan();
   if (failure) showError(failure);
 }
