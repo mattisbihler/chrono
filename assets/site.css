@@ -240,6 +240,30 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .song-search:focus { border-color: var(--border-interactive); }
 .song-search::placeholder { color: var(--text-muted); }
+.year-chart {
+  display: grid;
+  gap: var(--space-1);
+}
+.year-chart-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.2;
+}
+.year-chart-track {
+  height: 8px;
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+.year-chart-bar {
+  display: block;
+  height: 100%;
+  background: var(--accent-primary);
+}
+.year-chart-count { text-align: right; }
 .year-distribution {
   display: flex;
   flex-wrap: wrap;

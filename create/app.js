@@ -94,6 +94,35 @@ function renderYearDistribution() {
   const years = [...allYears].filter(year => year !== 'Unknown').sort((a, b) => Number(b) - Number(a));
   if (allYears.has('Unknown')) years.push('Unknown');
 
+  const chartYears = years.filter(year => counts.has(year));
+  const maxCount = Math.max(1, ...chartYears.map(year => counts.get(year)));
+  const chart = chartYears.map(year => {
+    const row = document.createElement('div');
+    row.className = 'year-chart-row';
+    row.setAttribute('aria-hidden', 'true');
+
+    const label = document.createElement('span');
+    label.textContent = year;
+
+    const track = document.createElement('span');
+    track.className = 'year-chart-track';
+    const bar = document.createElement('span');
+    bar.className = 'year-chart-bar';
+    bar.style.width = `${counts.get(year) / maxCount * 100}%`;
+    track.append(bar);
+
+    const count = document.createElement('span');
+    count.className = 'year-chart-count';
+    count.textContent = String(counts.get(year));
+    row.append(label, track, count);
+    return row;
+  });
+  const yearChart = $('year-chart');
+  yearChart.replaceChildren(...chart);
+  yearChart.setAttribute('aria-label', chartYears.length
+    ? `Distribution of selected songs by release year: ${chartYears.map(year => `${year}: ${counts.get(year)}`).join(', ')}`
+    : 'No selected songs to show in the release year distribution.');
+
   const makeFilter = (year, label, count) => {
     const button = document.createElement('button');
     button.type = 'button';
