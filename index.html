@@ -1,47 +1,19 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7f5">
+  <meta name="theme-color" content="#0D0D0D">
   <title>Hitster</title>
   <link rel="stylesheet" href="assets/site.css">
-  <style>
-    body {
-      min-height: 100vh;
-      padding: 76px 24px 24px;
-      display: grid;
-      place-items: center;
-    }
-    main { width: 100%; max-width: 460px; padding: clamp(24px, 6vw, 40px); border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: 0 16px 48px #17211b0a; }
-    h1 { margin: 0 0 8px; font-size: 2rem; letter-spacing: -.04em; }
-    p { margin: 0 0 24px; color: var(--muted); }
-    main a {
-      display: block;
-      margin-top: 12px;
-      padding: 14px 18px;
-      border-radius: 12px;
-      background: var(--accent);
-      color: #fff;
-      font-weight: 650;
-      text-align: center;
-      text-decoration: none;
-    }
-    main a:hover { background: var(--accent-hover); }
-    main a:last-child { background: var(--soft); color: var(--text); }
-    main a:last-child:hover { background: var(--line); }
-  </style>
 </head>
 <body>
-  <label class="language"><span data-i18n="language">Sprache</span>
-    <select data-language data-i18n-aria-label="language_label" aria-label="Sprache auswählen"><option value="de">Deutsch</option><option value="en">English</option></select>
-  </label>
-  <main>
-    <h1 data-i18n="home_title">Hitster</h1>
-    <p data-i18n="home_intro">QR-Codes erstellen oder einen Song mit dem Scanner abspielen.</p>
-    <a href="scanner/" data-i18n="open_scanner">Song-Scanner öffnen</a>
-    <a href="qrcode/" data-i18n="open_qr">QR-Karten erstellen</a>
+  <main class="landing" data-view="landing">
+    <h1>Hitster</h1>
+    <section class="landing-actions" aria-label="Actions">
+      <a class="button" href="play/">Play</a>
+      <a class="button secondary" href="create/">Create QR Codes</a>
+    </section>
   </main>
-  <script src="assets/i18n.js"></script>
 </body>
 </html>

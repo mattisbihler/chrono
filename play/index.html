@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D0D0D">
+  <meta name="robots" content="noindex">
+  <title>Play · Hitster</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <main class="app-shell scanner-shell" data-view="scan">
+    <header class="app-header">
+      <a class="back" id="home" href="../" aria-label="Back to home">←</a>
+    </header>
+    <section class="scanner-content" id="scan" hidden aria-label="QR scanner">
+      <div class="viewfinder">
+        <video id="video" playsinline muted></video>
+        <div class="frame" aria-hidden="true"></div>
+      </div>
+    </section>
+    <section class="scanner-content play-content" id="play" hidden aria-label="Playback controls">
+      <div class="equalizer" id="equalizer" role="img" aria-label="Playback indicator" aria-live="off">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <button class="play-control" id="btn-pause" type="button" aria-label="Pause">Ⅱ</button>
+      <button class="next-control" id="btn-next" type="button">Next Card</button>
+    </section>
+    <p class="status" id="message" role="status" aria-live="polite"></p>
+    <canvas id="canvas" hidden></canvas>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

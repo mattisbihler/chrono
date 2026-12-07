@@ -1,7 +1,7 @@
 # Chrono
 
 A small static site for creating Spotify song QR cards and playing them with a
-phone scanner. The interface is available in German and English.
+phone scanner. The interface uses a minimal monochrome dark theme.
 
 ## Project structure
 
@@ -9,24 +9,30 @@ phone scanner. The interface is available in German and English.
 .
 ├── index.html          # Landing page
 ├── assets/
-│   ├── i18n.js         # Shared language selector and translations
-│   └── site.css        # Shared colors, controls, and layout styles
-├── scanner/
-│   └── index.html      # Spotify login, camera scanner, and playback controls
-└── qrcode/
-    └── index.html      # Playlist input and printable QR-card generation
+│   └── site.css        # Shared design tokens, screen styles, and print layout
+├── play/
+│   ├── index.html      # Camera scanner, Spotify sign-in, and playback controls
+│   └── app.js          # Scanner and Spotify playback
+└── create/
+    ├── index.html      # Playlist input and printable QR-card generation
+    └── app.js          # Spotify playlist and QR-card generation
 ```
 
-The scanner's play indicator moves only while Spotify reports active playback.
-The QR-card page uses the same visual style and language preference.
+The scanner shows only playback controls and a subtle indicator, never the
+track's identifying details. QR cards can be printed from the browser's print
+dialog.
 
 ## Spotify setup
 
-Create a Spotify app with the Web API enabled. In its settings, add both exact
-redirect URLs shown in the setup details on the scanner and QR-card pages.
+Create a Spotify app with the Web API enabled. In its settings, add the exact
+redirect URLs for the scanner and QR-card pages:
+
+- `https://mattisbihler.github.io/chrono/play/`
+- `https://mattisbihler.github.io/chrono/create/`
+
 Spotify requires an exact match, including scheme, hostname, path, and trailing
-slash. The scanner uses the client ID configured in `scanner/index.html`; enter
-that same client ID on the QR-card page.
+slash. Both pages use the same public client ID configured in their respective
+`app.js` files.
 
 Serve the project over HTTPS (or localhost during development); camera access
 and Spotify's authorization flow do not work when opening the pages as `file:`
