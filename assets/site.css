@@ -557,7 +557,12 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   border: var(--frame-width) solid var(--text);
 }
 
-.play-content { gap: var(--space-8); }
+.play-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+}
 .equalizer {
   height: var(--space-8);
   display: flex;
