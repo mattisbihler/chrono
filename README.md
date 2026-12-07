@@ -38,6 +38,10 @@ Serve the project over HTTPS (or localhost during development); camera access
 and Spotify's authorization flow do not work when opening the pages as `file:`
 URLs.
 
+If playback has no available Spotify device, the scanner tries to open the
+Spotify app on mobile and retry. Browsers and mobile operating systems control
+whether an app can be opened from the background, so this is best-effort.
+
 ## Website access
 
 The source repository is private, but the GitHub Pages site is currently public

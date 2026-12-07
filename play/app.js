@@ -20,6 +20,7 @@ let paused = true;
 let playbackTimer = null;
 let pauseQueue = Promise.resolve();
 let playbackRevision = 0;
+let playbackSyncRevision = 0;
 let jsQrPromise = null;
 const scanSize = 480;
 const scanInterval = 100;
@@ -104,21 +105,67 @@ async function api(method, path, body) {
   });
 }
 
-async function playUri(uri) {
-  const send = device => api('PUT', '/me/player/play' + (device ? '?device_id=' + device : ''), { uris: [uri] });
+function canOpenSpotifyApp() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function openSpotifyApp() {
+  if (!canOpenSpotifyApp()) return false;
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.src = 'spotify://';
+  document.body.append(frame);
+  setTimeout(() => frame.remove(), 1000);
+  return true;
+}
+
+const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+async function findDevice() {
+  const devicesResponse = await api('GET', '/me/player/devices');
+  if (!devicesResponse.ok) return null;
+  const devices = (await devicesResponse.json()).devices || [];
+  return devices.find(item => item.is_active && !item.is_restricted) ||
+    devices.find(item => item.id === lastDevice && !item.is_restricted) ||
+    devices.find(item => item.type === 'Smartphone' && !item.is_restricted) ||
+    devices.find(item => !item.is_restricted) || null;
+}
+
+async function wakeAndFindDevice() {
+  if (!openSpotifyApp()) return null;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await delay(500);
+    const device = await findDevice();
+    if (device) return device;
+  }
+  return null;
+}
+
+async function sendPlayerCommand(path, body) {
+  const send = device => api('PUT', path + (device ? '?device_id=' + encodeURIComponent(device) : ''), body);
   let response = await send(lastDevice);
   if (response.status === 404) {
-    const devicesResponse = await api('GET', '/me/player/devices');
-    const devices = devicesResponse.ok ? (await devicesResponse.json()).devices || [] : [];
-    const device = devices.find(item => item.type === 'Smartphone' && !item.is_restricted) ||
-      devices.find(item => !item.is_restricted);
+    let device = await findDevice();
+    if (!device) device = await wakeAndFindDevice();
     if (!device) throw new Error('nodevice');
     lastDevice = device.id;
-    response = await send(device.id);
+    response = await send(lastDevice);
+    if (response.status === 404) {
+      device = await wakeAndFindDevice();
+      if (device) {
+        lastDevice = device.id;
+        response = await send(lastDevice);
+      }
+    }
   }
   if (response.status === 403) throw new Error('premium');
   if (response.status === 429) throw new Error('rate');
   if (!response.ok) throw new Error('fail');
+}
+
+async function playUri(uri) {
+  await sendPlayerCommand('/me/player/play', { uris: [uri] });
 }
 
 function parseTrack(text) {
@@ -184,8 +231,7 @@ async function togglePause() {
   setPauseUi();
   message();
   pauseQueue = pauseQueue.then(async () => {
-    const response = await api('PUT', requestedPaused ? '/me/player/pause' : '/me/player/play');
-    if (!response.ok && response.status !== 204) throw new Error('fail');
+    await sendPlayerCommand(requestedPaused ? '/me/player/pause' : '/me/player/play');
   }).catch(error => {
     if (revision !== playbackRevision) return;
     paused = !requestedPaused;
@@ -196,13 +242,14 @@ async function togglePause() {
 
 async function syncPlayback() {
   const revision = playbackRevision;
+  const syncRevision = ++playbackSyncRevision;
   try {
     const response = await api('GET', '/me/player');
-    if (revision !== playbackRevision) return;
+    if (revision !== playbackRevision || syncRevision !== playbackSyncRevision) return;
     if (response.status === 204) paused = true;
     else if (response.ok) {
       const state = await response.json();
-      if (revision !== playbackRevision) return;
+      if (revision !== playbackRevision || syncRevision !== playbackSyncRevision) return;
       paused = !state.is_playing;
     }
     else {
@@ -327,8 +374,7 @@ async function nextCard() {
   paused = true;
   setPauseUi();
   try {
-    const response = await api('PUT', '/me/player/pause');
-    if (!response.ok && response.status !== 204) failure = new Error('fail');
+    await sendPlayerCommand('/me/player/pause');
   } catch (error) {
     failure = error;
   }
