@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playlist-QR-Karten</title>
+<style>
+:root{--bg:#fff;--fg:#000}
+@media (prefers-color-scheme:dark){:root{--bg:#181818;--fg:#eee;color-scheme:dark}}
+body{font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--fg);margin:0;padding:16px}
+.ui{max-width:600px;margin:0 auto 24px}
+input,button{font:inherit;padding:8px;box-sizing:border-box}
+input{width:100%;margin:4px 0 12px}
+code{user-select:all}
+#sheets{overflow-x:auto}
+.page{display:grid;grid-template-columns:repeat(4,45.5mm);grid-auto-rows:45.5mm;width:182mm;margin:0 auto 10mm;background:#fff;color:#000}
+.cell{box-sizing:border-box;border:.2mm solid #999;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:3mm;overflow-wrap:anywhere;line-height:1.2}
+.qr{padding:5mm}
+.qr svg{width:100%;height:100%}
+.t{font-weight:700;font-size:11pt}
+.a{font-size:10pt;margin-top:1.5mm}
+.y{font-size:22pt;font-weight:700;margin-top:2mm}
+@page{size:A4 portrait;margin:10mm}
+@media print{
+  body{background:#fff;padding:0}
+  .ui{display:none}
+  #sheets{overflow:visible}
+  .page{margin:0 auto;break-inside:avoid}
+  .page+.page{break-before:page}
+}
+</style>
+</head>
+<body>
+<div class="ui">
+  <h1>Playlist-QR-Karten</h1>
+  <label>Spotify Client-ID<input id="cid" autocomplete="off"></label>
+  <label>Link zur Playlist<input id="url" placeholder="https://open.spotify.com/playlist/…"></label>
+  <button id="go">Karten erstellen</button>
+  <button id="print" hidden>Drucken</button>
+  <p id="status" role="status"></p>
+  <details>
+    <summary>Einmalige Einrichtung</summary>
+    <p>Auf developer.spotify.com/dashboard eine App anlegen, „Web API“ auswählen, diese Redirect-URI eintragen und die Client-ID oben einfügen:</p>
+    <code id="redirect"></code>
+  </details>
+</div>
+<div id="sheets"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const REDIRECT = location.origin + location.pathname;
+const say = text => $('status').textContent = text;
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const random = n => b64(crypto.getRandomValues(new Uint8Array(n)));
+
+async function login() {
+  sessionStorage.verifier = random(48);
+  sessionStorage.state = random(12);
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sessionStorage.verifier));
+  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+    client_id: localStorage.cid, response_type: 'code', redirect_uri: REDIRECT,
+    scope: 'playlist-read-private playlist-read-collaborative',
+    code_challenge_method: 'S256', code_challenge: b64(hash), state: sessionStorage.state
+  });
+}
+
+async function create() {
+  const cid = $('cid').value.trim();
+  const id = $('url').value.match(/playlist[\/:]([A-Za-z0-9]+)/)?.[1];
+  if (!cid) return say('Bitte die Client-ID eingeben (siehe Einrichtung).');
+  if (!id) return say('Bitte einen Link wie https://open.spotify.com/playlist/… eingeben.');
+  if (localStorage.cid !== cid) sessionStorage.removeItem('token');
+  localStorage.cid = cid;
+  localStorage.url = $('url').value;
+  if (!sessionStorage.token || Date.now() > Number(sessionStorage.expires)) return login();
+
+  const songs = [];
+  let next = `https://api.spotify.com/v1/playlists/${id}/items?limit=50`;
+  say('Lade Lieder …');
+  while (next) {
+    const r = await fetch(next, { headers: { Authorization: 'Bearer ' + sessionStorage.token } });
+    if (r.status === 401) { sessionStorage.removeItem('token'); return login(); }
+    if (r.status === 429) {
+      await new Promise(done => setTimeout(done, 1000 * (Number(r.headers.get('Retry-After')) || 5)));
+      continue;
+    }
+    if (r.status === 403) throw new Error('Kein Zugriff (403). Spotify liefert nur eigene oder gemeinsame Playlists: Lieder in eine eigene Playlist kopieren. Außerdem muss dein Konto für die App freigeschaltet sein.');
+    if (!r.ok) throw new Error(`Playlist konnte nicht geladen werden (Fehler ${r.status}).`);
+    const data = await r.json();
+    songs.push(...data.items.map(e => e.item || e.track));
+    next = data.next;
+  }
+  render(songs);
+}
+
+function el(className, text) {
+  const node = document.createElement('div');
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function render(all) {
+  const songs = all.filter(s => s && s.type === 'track' && !s.is_local && s.external_urls?.spotify);
+  $('sheets').replaceChildren();
+  let page;
+  songs.forEach((song, i) => {
+    if (i % 12 === 0) page = $('sheets').appendChild(el('page'));
+    const info = el('cell');
+    info.contentEditable = true;
+    info.append(
+      el('t', song.name),
+      el('a', song.artists.map(a => a.name).join(', ')),
+      el('y', song.album?.release_date?.slice(0, 4))
+    );
+    const code = qrcode(0, 'M');
+    code.addData(song.external_urls.spotify);
+    code.make();
+    const box = el('cell qr');
+    box.innerHTML = code.createSvgTag({ scalable: true, margin: 0 });
+    page.append(info, box);
+  });
+  $('print').hidden = !songs.length;
+  const skipped = all.length - songs.length;
+  say(`${songs.length} Lieder${skipped ? `, ${skipped} übersprungen (lokale Dateien, Podcasts o. Ä.)` : ''}. Texte und Jahre kannst du vor dem Drucken anklicken und ändern.`);
+}
+
+async function finishLogin() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has('code') && !p.has('error')) return;
+  history.replaceState(null, '', REDIRECT);
+  if (p.has('error') || p.get('state') !== sessionStorage.state) throw new Error('Anmeldung abgebrochen.');
+  const r = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: 'authorization_code', code: p.get('code'), redirect_uri: REDIRECT,
+      client_id: localStorage.cid, code_verifier: sessionStorage.verifier
+    })
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error('Anmeldung fehlgeschlagen: ' + (data.error_description || data.error));
+  sessionStorage.token = data.access_token;
+  sessionStorage.expires = Date.now() + data.expires_in * 1000;
+  await create();
+}
+
+const run = task => task().catch(e => say(e.message));
+$('redirect').textContent = REDIRECT;
+$('go').onclick = () => run(create);
+$('print').onclick = () => window.print();
+if (location.protocol === 'file:') {
+  say('Bitte nicht per Doppelklick öffnen, sondern über http://127.0.0.1:8000/ (lokaler Webserver).');
+  $('go').disabled = true;
+} else {
+  $('cid').value = localStorage.cid || '';
+  $('url').value = localStorage.url || '';
+  run(finishLogin);
+}
+</script>
+</body>
+</html>
