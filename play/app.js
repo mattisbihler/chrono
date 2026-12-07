@@ -21,6 +21,8 @@ let playbackTimer = null;
 let pauseQueue = Promise.resolve();
 let playbackRevision = 0;
 let playbackSyncRevision = 0;
+let pendingPlaybackCommands = 0;
+let playbackSyncNotBefore = 0;
 let jsQrPromise = null;
 const scanSize = 480;
 const scanInterval = 100;
@@ -187,6 +189,7 @@ async function startTrack(id) {
     message();
     await playUri('spotify:track:' + id);
     if (document.querySelector('main').dataset.view === 'play') {
+      playbackSyncNotBefore = Date.now() + 1500;
       void syncPlayback();
       playbackTimer = setInterval(syncPlayback, 2500);
     }
@@ -225,22 +228,38 @@ function setPauseUi() {
 }
 
 async function togglePause() {
-  paused = !paused;
-  const requestedPaused = paused;
+  try {
+    await requestPauseState(!paused);
+  } catch {}
+}
+
+function requestPauseState(requestedPaused) {
+  paused = requestedPaused;
   const revision = ++playbackRevision;
   setPauseUi();
   message();
-  pauseQueue = pauseQueue.then(async () => {
-    await sendPlayerCommand(requestedPaused ? '/me/player/pause' : '/me/player/play');
-  }).catch(error => {
-    if (revision !== playbackRevision) return;
-    paused = !requestedPaused;
-    setPauseUi();
-    showError(error);
+  pendingPlaybackCommands += 1;
+  const command = pauseQueue.then(async () => {
+    try {
+      await sendPlayerCommand(requestedPaused ? '/me/player/pause' : '/me/player/play');
+      playbackSyncNotBefore = Date.now() + 1500;
+    } catch (error) {
+      if (revision === playbackRevision) {
+        paused = !requestedPaused;
+        setPauseUi();
+        showError(error);
+      }
+      throw error;
+    }
+  }).finally(() => {
+    pendingPlaybackCommands -= 1;
   });
+  pauseQueue = command.catch(() => {});
+  return command;
 }
 
 async function syncPlayback() {
+  if (pendingPlaybackCommands || Date.now() < playbackSyncNotBefore) return;
   const revision = playbackRevision;
   const syncRevision = ++playbackSyncRevision;
   try {
@@ -371,10 +390,8 @@ async function tick(decoder) {
 
 async function nextCard() {
   let failure = null;
-  paused = true;
-  setPauseUi();
   try {
-    await sendPlayerCommand('/me/player/pause');
+    await requestPauseState(true);
   } catch (error) {
     failure = error;
   }
