@@ -9,6 +9,7 @@ let monochrome = true;
 let duplex = false;
 let singleArtist = false;
 let cardSpacing = false;
+let yearOnly = false;
 let selectedYearFilter = null;
 let musicBrainzLastRequest = 0;
 const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
@@ -80,6 +81,63 @@ function releaseYear(releaseDate) {
   const match = date.match(/^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/) ||
     date.match(/^\d{1,2}\/(\d{4})$/);
   return match ? match[1] || match[2] : '';
+}
+
+function aiReleaseYearPrompt() {
+  const tracks = songs.map((song, index) => ({
+    index: index + 1,
+    title: song.title,
+    artist: song.artist,
+    current_release_date: song.releaseDate || null
+  }));
+  return `Find the original release year for each song below. Prefer the song's original release year, not a later album reissue year. Do not guess: use null if you cannot identify a year confidently. Return only a JSON array, with one object per song, preserving its index, title, and artist exactly, in this format: [{"index":1,"title":"Song title","artist":"Artist","year":"1984"}]. The year must be a four-digit string or null.\n\nSongs:\n${JSON.stringify(tracks, null, 2)}`;
+}
+
+async function copyAiReleaseYearPrompt() {
+  try {
+    await navigator.clipboard.writeText(aiReleaseYearPrompt());
+    say('AI prompt copied. Paste it into an LLM, then paste its JSON response below.');
+  } catch {
+    say('Could not access the clipboard. Allow clipboard access and try again.');
+  }
+}
+
+function importAiReleaseYears() {
+  let records;
+  try {
+    const response = $('ai-years').value.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '');
+    const parsed = JSON.parse(response);
+    records = Array.isArray(parsed) ? parsed : parsed?.songs;
+  } catch {
+    say('Could not parse the response. Paste a JSON array from the AI prompt.');
+    return;
+  }
+  if (!Array.isArray(records) || !records.length) {
+    say('No release year records found. Paste a JSON array from the AI prompt.');
+    return;
+  }
+
+  const seen = new Set();
+  const updates = [];
+  for (const record of records) {
+    const index = Number(record?.index) - 1;
+    const song = songs[index];
+    if (!Number.isInteger(index) || !song || seen.has(index) ||
+        record.title !== song.title || record.artist !== song.artist ||
+        !(record.year === null || (typeof record.year === 'string' && /^\d{4}$/.test(record.year)))) {
+      say('Import stopped: each record must have a matching index, title, artist, and four-digit year (or null). No songs were changed.');
+      return;
+    }
+    seen.add(index);
+    if (record.year !== null) updates.push({ song, year: record.year });
+  }
+
+  updates.forEach(({ song, year }) => {
+    song.releaseDate = year;
+    song.dateEdited = true;
+  });
+  renderSongList();
+  say(`Imported ${updates.length} release ${updates.length === 1 ? 'year' : 'years'}; ${records.length - updates.length} ${records.length - updates.length === 1 ? 'song was' : 'songs were'} left unchanged.`);
 }
 
 function renderYearDistribution() {
@@ -348,7 +406,7 @@ function makeCard(song) {
 
   const year = document.createElement('div');
   year.className = 'card-year';
-  year.textContent = song.releaseDate;
+  year.textContent = yearOnly ? releaseYear(song.releaseDate) : song.releaseDate;
 
   const footer = document.createElement('div');
   footer.className = 'card-footer';
@@ -512,6 +570,13 @@ $('spacing-mode').addEventListener('click', event => {
   cardSpacing = !cardSpacing;
   event.currentTarget.setAttribute('aria-pressed', String(cardSpacing));
 });
+$('year-only-mode').addEventListener('click', event => {
+  yearOnly = !yearOnly;
+  event.currentTarget.setAttribute('aria-pressed', String(yearOnly));
+  event.currentTarget.textContent = `Card date: ${yearOnly ? 'year' : 'month/year'}`;
+});
+$('copy-ai-prompt').addEventListener('click', copyAiReleaseYearPrompt);
+$('import-ai-years').addEventListener('click', importAiReleaseYears);
 $('download').addEventListener('click', () => {
   if (buildPrintPages()) window.setTimeout(() => window.print(), 0);
 });

@@ -28,6 +28,17 @@
       <section class="song-list" id="song-list" hidden aria-label="Playlist songs">
         <div class="year-chart" id="year-chart" role="img"
           aria-label="Distribution of selected songs by release year"></div>
+        <div class="ai-tools">
+          <div class="ai-tools-actions">
+            <button id="copy-ai-prompt" type="button">Copy AI prompt</button>
+            <button id="year-only-mode" class="year-only-toggle" type="button"
+              aria-label="Show only the release year on cards" aria-pressed="false">Card date: month/year</button>
+          </div>
+          <textarea id="ai-years" rows="5"
+            placeholder="Paste the AI's JSON response here..."
+            aria-label="AI release year results"></textarea>
+          <button id="import-ai-years" type="button">Import release years</button>
+        </div>
         <input class="song-search" id="song-search" type="search"
           placeholder="Search songs or artists..." aria-label="Search songs or artists">
         <div class="year-distribution" id="year-distribution" aria-label="Selected songs by release year"></div>
