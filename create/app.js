@@ -100,11 +100,12 @@ function aiReleaseDatePrompt() {
 }
 
 async function copyAiReleaseDatePrompt() {
+  $('ai-response').hidden = false;
   try {
     await navigator.clipboard.writeText(aiReleaseDatePrompt());
-    say('AI prompt copied. Paste it into an LLM, then paste its JSON response below.');
+    say('Date research prompt copied. Paste it into an AI tool, then paste its JSON response below.');
   } catch {
-    say('Could not access the clipboard. Allow clipboard access and try again.');
+    say('Could not access the clipboard. Allow clipboard access and try again; the response field is ready below.');
   }
 }
 
@@ -210,17 +211,29 @@ function renderYearDistribution() {
   );
 }
 
-function renderSongRows() {
+function visibleSongs() {
   const search = $('song-search').value.trim().toLocaleLowerCase();
-  const rows = songs.map((song, index) => ({ song, index }))
+  return songs.map((song, index) => ({ song, index }))
     .filter(({ song }) => {
       const year = releaseYear(song.releaseDate) || 'Unknown';
       const matchesYear = selectedYearFilter === null || year === selectedYearFilter;
       const matchesSearch = !search ||
         `${song.title} ${song.artist}`.toLocaleLowerCase().includes(search);
       return matchesYear && matchesSearch;
-    })
-    .map(({ song, index }) => {
+    });
+}
+
+function updateVisibleSelectionButton(visible) {
+  const button = $('toggle-visible-selection');
+  const allSelected = visible.length > 0 && visible.every(({ song }) => song.selected);
+  button.textContent = allSelected ? 'Deselect all' : 'Select all';
+  button.setAttribute('aria-label', `${allSelected ? 'Deselect' : 'Select'} all visible songs`);
+  button.disabled = visible.length === 0;
+}
+
+function renderSongRows() {
+  const visible = visibleSongs();
+  const rows = visible.map(({ song, index }) => {
     const row = document.createElement('article');
     row.className = 'song-row';
 
@@ -231,6 +244,7 @@ function renderSongRows() {
     selected.addEventListener('change', () => {
       song.selected = selected.checked;
       renderYearDistribution();
+      updateVisibleSelectionButton(visibleSongs());
     });
 
     const details = document.createElement('div');
@@ -272,6 +286,7 @@ function renderSongRows() {
     return row;
   });
   $('song-rows').replaceChildren(...rows);
+  updateVisibleSelectionButton(visible);
 }
 
 function renderSongList() {
@@ -583,17 +598,23 @@ $('spacing-mode').addEventListener('click', event => {
 $('year-only-mode').addEventListener('click', event => {
   yearOnly = !yearOnly;
   event.currentTarget.setAttribute('aria-pressed', String(yearOnly));
-  event.currentTarget.textContent = `Card date: ${yearOnly ? 'year' : 'month/year'}`;
+  event.currentTarget.textContent = yearOnly ? 'Year' : 'Month';
+  const label = yearOnly ? 'Show year only on cards' : 'Show month and year on cards';
+  event.currentTarget.setAttribute('aria-label', label);
+  event.currentTarget.title = label;
 });
 $('copy-ai-prompt').addEventListener('click', copyAiReleaseDatePrompt);
 $('import-ai-years').addEventListener('click', importAiReleaseDates);
+$('toggle-visible-selection').addEventListener('click', () => {
+  const visible = visibleSongs();
+  const shouldSelect = visible.some(({ song }) => !song.selected);
+  visible.forEach(({ song }) => { song.selected = shouldSelect; });
+  renderSongList();
+});
 $('download').addEventListener('click', () => {
   if (buildPrintPages()) window.setTimeout(() => window.print(), 0);
 });
 $('song-search').addEventListener('input', renderSongRows);
-$('back').addEventListener('click', () => {
-  location.href = '../';
-});
 
 (async () => {
   try {

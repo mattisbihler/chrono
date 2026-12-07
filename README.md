@@ -24,11 +24,11 @@ dialog.
 
 The playlist editor checks MusicBrainz for matching recordings' first-release
 dates and falls back to Spotify's album release date when no match is found.
-Dates can be edited in the song list. Use **Copy AI prompt** to copy a prompt
-and the playlist's song details to an LLM, then paste its JSON response into
-the editor to import release years. Imported results are checked against each
-song's index, title, and artist. **Card date** switches printed cards between
-month/year and year-only display.
+Dates can be edited in the song list. Use **Copy date research prompt** to copy
+a prompt and the playlist's song details to an AI tool; the JSON response field
+appears afterward. Imported results are checked against each song's index,
+title, and artist. The **Year**/**Month** option switches printed cards between
+year-only and month/year display.
 
 ## Spotify setup
 

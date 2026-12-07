@@ -11,36 +11,42 @@
 <body>
   <main class="app-shell" data-view="create" data-color="color">
     <header class="create-toolbar" aria-label="Create controls">
-      <button class="back" id="back" type="button" aria-label="Back">←</button>
-      <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white" aria-pressed="false">B/W</button>
-      <button class="toolbar-toggle" id="duplex-mode" type="button" aria-label="Double-sided printing" aria-pressed="false">2-sided</button>
-      <button class="toolbar-toggle" id="artist-mode" type="button" aria-label="Show one artist" aria-pressed="false">1 artist</button>
-      <button class="toolbar-toggle" id="spacing-mode" type="button" aria-label="Card spacing" aria-pressed="false">Spacing</button>
-      <button class="toolbar-download" id="download" type="button" disabled>Download</button>
+      <div class="create-toolbar-primary">
+        <a class="back" id="back" href="../" aria-label="Back to home">←</a>
+        <button class="toolbar-download" id="download" type="button" disabled>Download cards</button>
+      </div>
+      <div class="create-toolbar-options" aria-label="Card options">
+        <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white printing" title="Black and white printing" aria-pressed="false">B/W</button>
+        <button class="toolbar-toggle" id="duplex-mode" type="button" aria-label="Double-sided cards" title="Double-sided cards" aria-pressed="false">2-sided</button>
+        <button class="toolbar-toggle" id="artist-mode" type="button" aria-label="Show primary artist only" title="Show primary artist only" aria-pressed="false">1 artist</button>
+        <button class="toolbar-toggle" id="spacing-mode" type="button" aria-label="Add spacing between cards" title="Add spacing between cards" aria-pressed="false">Spacing</button>
+        <button class="toolbar-toggle" id="year-only-mode" type="button" aria-label="Show year only on cards" title="Show year only on cards" aria-pressed="true">Year</button>
+      </div>
     </header>
     <section class="page-content">
       <form class="playlist-form" id="playlist-form">
         <input id="playlist-url" type="url" autocomplete="url" spellcheck="false"
           placeholder="Paste Spotify playlist link..." aria-label="Spotify playlist link" required>
-        <button id="generate" type="submit">Generate</button>
+        <button id="generate" type="submit">Load playlist</button>
       </form>
       <p class="status" id="status" role="status" aria-live="polite"></p>
       <section class="song-list" id="song-list" hidden aria-label="Playlist songs">
+        <div class="ai-tools">
+          <button id="copy-ai-prompt" type="button">Copy date research prompt</button>
+          <div class="ai-response" id="ai-response" hidden>
+            <textarea id="ai-years" rows="5"
+              placeholder="Paste the AI's JSON response here..."
+              aria-label="AI release date results"></textarea>
+            <button id="import-ai-years" type="button">Apply release dates</button>
+          </div>
+        </div>
         <div class="year-chart" id="year-chart" role="img"
           aria-label="Distribution of selected songs by release year"></div>
-        <div class="ai-tools">
-          <div class="ai-tools-actions">
-            <button id="copy-ai-prompt" type="button">Copy AI prompt</button>
-            <button id="year-only-mode" class="year-only-toggle" type="button"
-              aria-label="Show only the release year on cards" aria-pressed="true">Card date: year</button>
-          </div>
-          <textarea id="ai-years" rows="5"
-            placeholder="Paste the AI's JSON response here..."
-            aria-label="AI release date results"></textarea>
-          <button id="import-ai-years" type="button">Import release dates</button>
+        <div class="song-list-controls">
+          <input class="song-search" id="song-search" type="search"
+            placeholder="Filter songs or artists..." aria-label="Filter songs or artists">
+          <button id="toggle-visible-selection" type="button" aria-label="Select all visible songs">Select all</button>
         </div>
-        <input class="song-search" id="song-search" type="search"
-          placeholder="Search songs or artists..." aria-label="Search songs or artists">
         <div class="year-distribution" id="year-distribution" aria-label="Selected songs by release year"></div>
         <div class="song-rows" id="song-rows"></div>
       </section>
