@@ -43,7 +43,6 @@
   --play-control-size: 120px;
   --viewfinder-size: min(80vw, 360px);
   --card-size: 52.5mm;
-  --card-padding: 3mm;
   --qr-size: 45%;
   --line-width: 1px;
   --frame-width: 2px;
@@ -381,7 +380,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .card {
   aspect-ratio: var(--aspect-square);
   min-width: var(--space-0);
-  padding: 20px 16px;
+  padding: var(--space-5) var(--space-4);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -407,15 +406,16 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   grid-template-rows: none;
   place-items: center;
   align-content: center;
-  background: var(--card-background);
+  --card-background: #fff;
+  background: #fff;
   color: var(--card-foreground);
 }
 .qr-only .card-wordmark, .qr-back .card-wordmark {
   position: absolute;
   z-index: 2;
-  top: var(--card-padding);
-  right: var(--card-padding);
-  left: var(--card-padding);
+  top: var(--space-5);
+  right: var(--space-4);
+  left: var(--space-4);
   width: auto;
 }
 .qr-only .card-qr, .qr-back .card-qr {
@@ -480,7 +480,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   right: 0;
   left: 0;
   height: var(--line-width);
-  background: var(--card-foreground);
+  border-top: var(--line-width) solid var(--card-foreground);
   content: "";
   opacity: 1;
   transform: translateY(-50%);
@@ -509,6 +509,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .app-shell[data-color="color"] .card[data-song-color="3"] { --card-border: var(--card-3-border); --card-background: var(--card-3-background); --card-foreground: var(--card-3-text); }
 .app-shell[data-color="color"] .card[data-song-color="4"] { --card-border: var(--card-4-border); --card-background: var(--card-4-background); --card-foreground: var(--card-4-text); }
 .app-shell[data-color="color"] .card { border-color: var(--card-border); background: var(--card-background); color: var(--card-foreground); }
+.app-shell[data-color="color"] .card.qr-only,
+.app-shell[data-color="color"] .card.qr-back {
+  --card-background: #fff;
+  background: #fff;
+}
 .app-shell[data-color="color"] .card-artist { color: currentColor; opacity: 0.72; }
 
 .sticky-action {
