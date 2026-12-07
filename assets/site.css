@@ -602,8 +602,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   width: var(--play-control-size);
   height: var(--play-control-size);
   min-height: var(--play-control-size);
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
   font-size: 0;
