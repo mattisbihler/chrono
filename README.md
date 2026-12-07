@@ -22,6 +22,10 @@ The scanner shows only playback controls and a subtle indicator, never the
 track's identifying details. QR cards can be printed from the browser's print
 dialog.
 
+The playlist editor checks MusicBrainz for matching recordings' first-release
+dates and falls back to Spotify's album release date when no match is found.
+Dates can be edited in the song list.
+
 ## Spotify setup
 
 Create a Spotify app with the Web API enabled. In its settings, add the exact

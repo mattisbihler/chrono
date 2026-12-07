@@ -9,6 +9,8 @@ let monochrome = true;
 let duplex = false;
 let singleArtist = false;
 let cardSpacing = false;
+let selectedYearFilter = null;
+let musicBrainzLastRequest = 0;
 const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = size => encode(crypto.getRandomValues(new Uint8Array(size)));
@@ -73,9 +75,55 @@ function formatReleaseDate(releaseDate) {
   return match[2] ? `${Number(match[2])}/${match[1]}` : match[1];
 }
 
-function renderSongList() {
-  const list = $('song-list');
-  const rows = songs.map((song, index) => {
+function releaseYear(releaseDate) {
+  const date = String(releaseDate || '').trim();
+  const match = date.match(/^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/) ||
+    date.match(/^\d{1,2}\/(\d{4})$/);
+  return match ? match[1] || match[2] : '';
+}
+
+function renderYearDistribution() {
+  const distribution = $('year-distribution');
+  const counts = new Map();
+  const allYears = new Set();
+  songs.forEach(song => allYears.add(releaseYear(song.releaseDate) || 'Unknown'));
+  songs.filter(song => song.selected).forEach(song => {
+    const year = releaseYear(song.releaseDate) || 'Unknown';
+    counts.set(year, (counts.get(year) || 0) + 1);
+  });
+  const years = [...allYears].filter(year => year !== 'Unknown').sort((a, b) => Number(b) - Number(a));
+  if (allYears.has('Unknown')) years.push('Unknown');
+
+  const makeFilter = (year, label, count) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'year-filter';
+    button.textContent = `${label} ${count}`;
+    button.setAttribute('aria-pressed', String(selectedYearFilter === year));
+    button.addEventListener('click', () => {
+      selectedYearFilter = year;
+      renderYearDistribution();
+      renderSongRows();
+    });
+    return button;
+  };
+  distribution.replaceChildren(
+    makeFilter(null, 'All years', songs.filter(song => song.selected).length),
+    ...years.map(year => makeFilter(year, year, counts.get(year) || 0))
+  );
+}
+
+function renderSongRows() {
+  const search = $('song-search').value.trim().toLocaleLowerCase();
+  const rows = songs.map((song, index) => ({ song, index }))
+    .filter(({ song }) => {
+      const year = releaseYear(song.releaseDate) || 'Unknown';
+      const matchesYear = selectedYearFilter === null || year === selectedYearFilter;
+      const matchesSearch = !search ||
+        `${song.title} ${song.artist}`.toLocaleLowerCase().includes(search);
+      return matchesYear && matchesSearch;
+    })
+    .map(({ song, index }) => {
     const row = document.createElement('article');
     row.className = 'song-row';
 
@@ -83,7 +131,10 @@ function renderSongList() {
     selected.type = 'checkbox';
     selected.checked = song.selected;
     selected.setAttribute('aria-label', `Include ${song.title}`);
-    selected.addEventListener('change', () => { song.selected = selected.checked; });
+    selected.addEventListener('change', () => {
+      song.selected = selected.checked;
+      renderYearDistribution();
+    });
 
     const details = document.createElement('div');
     details.className = 'song-fields';
@@ -103,15 +154,123 @@ function renderSongList() {
       song.primaryArtist = artist.value.split(',')[0].trim();
     });
 
-    const date = document.createElement('span');
+    const date = document.createElement('input');
     date.className = 'song-date';
-    date.textContent = song.releaseDate;
+    date.type = 'text';
+    date.value = song.releaseDate;
+    date.placeholder = 'YYYY or MM/YYYY';
+    date.setAttribute('aria-label', `Song ${index + 1} release date`);
+    date.dataset.songIndex = String(index);
+    date.addEventListener('input', () => {
+      song.dateEdited = true;
+      song.releaseDate = date.value.trim();
+    });
+    date.addEventListener('change', () => {
+      renderYearDistribution();
+      renderSongRows();
+    });
 
     details.append(title, artist, date);
     row.append(selected, details);
     return row;
   });
-  list.replaceChildren(...rows);
+  $('song-rows').replaceChildren(...rows);
+}
+
+function renderSongList() {
+  renderYearDistribution();
+  renderSongRows();
+}
+
+function musicBrainzCacheKey(song) {
+  return `chrono:musicbrainz:${encodeURIComponent(`${song.isrc}|${song.title}|${song.primaryArtist}`.toLocaleLowerCase())}`;
+}
+
+function cachedMusicBrainzDate(song) {
+  try {
+    return localStorage.getItem(musicBrainzCacheKey(song));
+  } catch {
+    return null;
+  }
+}
+
+function cacheMusicBrainzDate(song, date) {
+  try {
+    localStorage.setItem(musicBrainzCacheKey(song), date || '');
+  } catch {}
+}
+
+function normalizeText(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+async function findMusicBrainzDate(song) {
+  const query = song.isrc
+    ? `isrc:${song.isrc}`
+    : `recording:"${song.title.replace(/([\\"])/g, '\\$1')}" AND artist:"${song.primaryArtist.replace(/([\\"])/g, '\\$1')}"`;
+  const url = new URL('https://musicbrainz.org/ws/2/recording/');
+  url.search = new URLSearchParams({ query, fmt: 'json', limit: '25' });
+  const response = await fetch(url);
+  if (!response.ok) return null;
+  const data = await response.json();
+  const title = normalizeText(song.title);
+  const artist = normalizeText(song.primaryArtist);
+  const dates = (data.recordings || []).filter(recording => {
+    const credit = (recording['artist-credit'] || [])
+      .map(item => normalizeText(item.name || item.artist?.name || ''));
+    const disambiguation = normalizeText(recording.disambiguation);
+    return normalizeText(recording.title) === title &&
+      credit.includes(artist) &&
+      !/(live|demo|cover|karaoke|instrumental|remix)/.test(disambiguation) &&
+      /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(recording['first-release-date'] || '');
+  });
+  return dates.map(recording => recording['first-release-date']).sort()[0] || '';
+}
+
+async function enrichOriginalReleaseDates() {
+  let updated = 0;
+  let checked = 0;
+  let unavailable = 0;
+  for (const [index, song] of songs.entries()) {
+    if (!song.primaryArtist || !song.title) continue;
+    const originalDate = song.releaseDate;
+    let date = cachedMusicBrainzDate(song);
+    if (date === null) {
+      const wait = Math.max(0, 1100 - (Date.now() - musicBrainzLastRequest));
+      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      musicBrainzLastRequest = Date.now();
+      try {
+        date = await findMusicBrainzDate(song);
+      } catch {
+        date = null;
+      }
+      if (date !== null) cacheMusicBrainzDate(song, date);
+    }
+    if (date === null) unavailable += 1;
+    checked += 1;
+    if (date && !song.dateEdited && song.releaseDate === originalDate) {
+      song.releaseDate = formatReleaseDate(date);
+      updated += 1;
+      const dateInput = $('song-rows').querySelector(`[data-song-index="${index}"]`);
+      if (dateInput) dateInput.value = song.releaseDate;
+      renderYearDistribution();
+      if (!$('song-rows').contains(document.activeElement)) renderSongRows();
+    }
+    if (checked % 5 === 0 || index === songs.length - 1) {
+      say(`Checking original release dates… ${checked}/${songs.length}`);
+    }
+  }
+  if (updated && unavailable) {
+    say(`Updated ${updated} original release ${updated === 1 ? 'date' : 'dates'} with MusicBrainz metadata; ${unavailable} lookup${unavailable === 1 ? '' : 's'} unavailable.`);
+  } else if (updated) {
+    say(`Updated ${updated} original release ${updated === 1 ? 'date' : 'dates'} with MusicBrainz metadata.`);
+  } else if (unavailable) {
+    say(`MusicBrainz was unavailable for ${unavailable} lookup${unavailable === 1 ? '' : 's'}; Spotify album dates remain as fallback.`);
+  } else {
+    say('No exact MusicBrainz matches found; Spotify dates are used as fallback.');
+  }
+  if (!$('song-rows').contains(document.activeElement)) renderSongRows();
 }
 
 function makeQr(song) {
@@ -214,7 +373,9 @@ function render(allSongs) {
         title: song.name || '',
         artist: artists.join(', '),
         primaryArtist: artists[0] || '',
+        isrc: song.external_ids?.isrc || '',
         releaseDate: formatReleaseDate(song.album?.release_date),
+        dateEdited: false,
         selected: true
       };
     });
@@ -223,13 +384,16 @@ function render(allSongs) {
     say('No playable tracks found.');
     return;
   }
+  selectedYearFilter = null;
   renderSongList();
   form.hidden = true;
   $('generate').disabled = false;
   $('download').disabled = false;
-  status.hidden = true;
+  status.hidden = false;
   $('song-list').hidden = false;
   document.querySelector('main').dataset.view = 'list';
+  say('Checking original release dates…');
+  enrichOriginalReleaseDates();
 }
 
 function buildPrintPages() {
@@ -352,6 +516,7 @@ $('spacing-mode').addEventListener('click', event => {
 $('download').addEventListener('click', () => {
   if (buildPrintPages()) window.setTimeout(() => window.print(), 0);
 });
+$('song-search').addEventListener('input', renderSongRows);
 $('back').addEventListener('click', () => {
   location.href = '../';
 });

@@ -25,7 +25,12 @@
         <button id="generate" type="submit">Generate</button>
       </form>
       <p class="status" id="status" role="status" aria-live="polite"></p>
-      <section class="song-list" id="song-list" hidden aria-label="Playlist songs"></section>
+      <section class="song-list" id="song-list" hidden aria-label="Playlist songs">
+        <input class="song-search" id="song-search" type="search"
+          placeholder="Search songs or artists..." aria-label="Search songs or artists">
+        <div class="year-distribution" id="year-distribution" aria-label="Selected songs by release year"></div>
+        <div class="song-rows" id="song-rows"></div>
+      </section>
       <section class="output" id="output" hidden aria-label="Printable QR cards">
         <div class="card-pages" id="cards"></div>
       </section>
