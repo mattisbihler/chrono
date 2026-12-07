@@ -300,7 +300,7 @@ function makeCircuit() {
   [
     'M17 50 H11 V37 H6',
     'M83 50 H89 V63 H94',
-    'M50 17 V14 H80 V22',
+    // Top line removed
     'M50 83 V86 H20 V94'
   ].forEach(d => {
     const path = document.createElementNS(namespace, 'path');
