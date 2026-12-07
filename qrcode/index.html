@@ -40,7 +40,7 @@ code{user-select:all}
   <p id="status" role="status"></p>
   <details>
     <summary>Einmalige Einrichtung</summary>
-    <p>Auf developer.spotify.com/dashboard eine App anlegen, „Web API“ auswählen, diese Redirect-URI eintragen und die Client-ID oben einfügen:</p>
+    <p>Auf developer.spotify.com/dashboard eine App anlegen, „Web API“ auswählen und diese Redirect-URI unter „Redirect URIs“ eintragen. Verwende für beide Seiten dieselbe App und trage auch die Scanner-Adresse ein:</p>
     <code id="redirect"></code>
   </details>
 </div>
@@ -49,7 +49,7 @@ code{user-select:all}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const REDIRECT = location.origin + location.pathname;
+const REDIRECT = new URL('.', location.href).href;
 const say = text => $('status').textContent = text;
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const random = n => b64(crypto.getRandomValues(new Uint8Array(n)));
