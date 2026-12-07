@@ -124,11 +124,56 @@ function makeQr(song) {
   return qr;
 }
 
+function makeWordmark() {
+  const wordmark = document.createElement('div');
+  wordmark.className = 'card-wordmark';
+  wordmark.textContent = 'CHRONO';
+  return wordmark;
+}
+
+function makeCircuit() {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(namespace, 'svg');
+  svg.classList.add('card-circuit');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('aria-hidden', 'true');
+
+  [
+    'M17 50 H11 V37 H6',
+    'M83 50 H89 V63 H94',
+    'M50 17 V14 H80 V22',
+    'M50 83 V86 H20 V94'
+  ].forEach(d => {
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  });
+
+  const ring = document.createElementNS(namespace, 'circle');
+  ring.classList.add('card-circuit-ring');
+  ring.setAttribute('cx', '50');
+  ring.setAttribute('cy', '50');
+  ring.setAttribute('r', '33');
+  svg.append(ring);
+
+  [[11, 50], [11, 37], [6, 37], [89, 50], [89, 63], [94, 63],
+    [50, 14], [80, 14], [80, 22], [50, 86], [20, 86], [20, 94]]
+    .forEach(([cx, cy]) => {
+      const node = document.createElementNS(namespace, 'circle');
+      node.classList.add('card-circuit-node');
+      node.setAttribute('cx', String(cx));
+      node.setAttribute('cy', String(cy));
+      node.setAttribute('r', '1.6');
+      svg.append(node);
+    });
+  return svg;
+}
+
 function makeQrCard(song, className = '') {
   const card = document.createElement('article');
   card.className = `card ${className}`.trim();
   card.dataset.songColor = String(songs.indexOf(song) % 5);
-  card.append(makeQr(song));
+  card.append(makeCircuit(), makeWordmark(), makeQr(song));
   return card;
 }
 
@@ -137,9 +182,7 @@ function makeCard(song) {
   card.className = 'card';
   card.dataset.songColor = String(songs.indexOf(song) % 5);
 
-  const wordmark = document.createElement('div');
-  wordmark.className = 'card-wordmark';
-  wordmark.textContent = 'CHRONO';
+  const wordmark = makeWordmark();
 
   const title = document.createElement('div');
   title.className = 'card-title';

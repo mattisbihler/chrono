@@ -289,8 +289,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .card-qr svg { display: block; width: var(--full-size); height: var(--full-size); }
 .card-qr svg rect { fill: #fff !important; }
 .card-qr svg path { fill: #000 !important; }
-.qr-back .card-qr { width: 70%; }
 .card.qr-only, .card.qr-back {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-rows: none;
   place-items: center;
@@ -298,6 +299,46 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: #FFFFFF;
   color: #000000;
 }
+.card-circuit {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.card-circuit path {
+  fill: none;
+  stroke: #2E2E2E;
+  stroke-width: 0.5;
+}
+.card-circuit-ring {
+  fill: #FFFFFF;
+  stroke: #0D0D0D;
+  stroke-width: 0.5;
+}
+.card-circuit-node {
+  fill: #FFFFFF;
+  stroke: #2E2E2E;
+  stroke-width: 0.5;
+}
+.qr-only .card-wordmark, .qr-back .card-wordmark {
+  position: absolute;
+  z-index: 2;
+  top: var(--card-padding);
+  right: var(--card-padding);
+  left: var(--card-padding);
+  width: auto;
+}
+.qr-only .card-qr, .qr-back .card-qr {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 43%;
+  transform: translate(-50%, -50%);
+}
+.qr-only .card-qr svg path, .qr-back .card-qr svg path { fill: #2E2E2E !important; }
 .card-placeholder { visibility: hidden; }
 .card-wordmark {
   width: 100%;
@@ -319,15 +360,18 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .card-divider {
   position: relative;
   width: 100%;
+  background-color: inherit;
 }
 .card-divider::before {
   position: absolute;
   top: 50%;
   right: 0;
   left: 0;
-  border-top: var(--line-width) solid currentColor;
+  height: var(--line-width);
+  background: currentColor;
   content: "";
-  opacity: 0.35;
+  opacity: 0.6;
+  transform: translateY(-50%);
 }
 .card-divider::after {
   position: absolute;
@@ -487,7 +531,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
     break-inside: avoid;
   }
   .card-qr { width: var(--qr-size); }
-  .qr-only .card-qr, .qr-back .card-qr { width: 70%; }
   .card-placeholder { visibility: hidden; }
   .card-artist { color: var(--print-fg); }
   .card-title { font-size: var(--font-size-card-title); }
