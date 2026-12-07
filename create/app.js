@@ -127,6 +127,7 @@ function makeQr(song) {
 function makeQrCard(song, className = '') {
   const card = document.createElement('article');
   card.className = `card ${className}`.trim();
+  card.dataset.songColor = String(songs.indexOf(song) % 5);
   card.append(makeQr(song));
   return card;
 }
@@ -134,6 +135,7 @@ function makeQrCard(song, className = '') {
 function makeCard(song) {
   const card = document.createElement('article');
   card.className = 'card';
+  card.dataset.songColor = String(songs.indexOf(song) % 5);
 
   const title = document.createElement('div');
   title.className = 'card-title';
