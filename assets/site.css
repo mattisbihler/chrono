@@ -62,7 +62,7 @@
   --transition-short: 150ms;
   --print-margin: 0mm;
   --paper-width: 210mm;
-  --grid-gap: 0;
+  --grid-gap: 16px;
   --focus-outline-width: 2px;
   --full-size: 100%;
   --frame-inset: 15%;
@@ -355,19 +355,16 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .card-page {
   display: grid;
   grid-template-columns: repeat(4, minmax(var(--space-0), 1fr));
-  gap: var(--space-0);
+  gap: var(--grid-gap);
 }
 .card {
   aspect-ratio: var(--aspect-square);
   min-width: var(--space-0);
-  padding: var(--space-3);
-  display: grid;
-  grid-template-rows: 9px
-    calc(2 * var(--line-height-card) * var(--font-size-small))
-    calc(2 * var(--line-height-card) * 0.75rem)
-    6px
-    var(--font-size-title);
-  align-content: space-between;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
   overflow: hidden;
   border: var(--line-width) solid var(--card-border);
   border-radius: var(--radius);
@@ -421,9 +418,16 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .card-wordmark {
   width: 100%;
   font-size: 9px;
-  letter-spacing: 0.25em;
+  letter-spacing: 0.15em;
   line-height: var(--line-height-tight);
   opacity: 0.55;
+}
+.card-middle {
+  width: 100%;
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 .card-title, .card-artist {
   width: 100%;
@@ -433,12 +437,21 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--line-height-card);
   -webkit-line-clamp: 2;
 }
+.card-title { line-height: 1.2; }
 .card-title { font-size: var(--font-size-small); font-weight: var(--font-weight-bold); }
-.card-artist { color: var(--text-muted); font-size: 0.75rem; -webkit-line-clamp: 2; }
+.card-artist { color: #444; font-size: 0.75rem; -webkit-line-clamp: 2; }
+.card-footer {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
 .card-divider {
   position: relative;
   width: 100%;
-  background-color: inherit;
+  height: 6px;
+  flex: 0 0 6px;
 }
 .card-divider::before {
   position: absolute;
@@ -584,13 +597,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
     width: var(--card-size);
     height: var(--card-size);
     aspect-ratio: auto;
-    padding: var(--card-padding);
-    grid-template-rows: 9px
-      calc(2 * var(--line-height-card) * var(--font-size-card-title))
-      calc(2 * var(--line-height-card) * var(--font-size-card-artist))
-      6px
-      var(--font-size-card-year);
-    align-content: space-between;
     border: var(--print-border-width) solid var(--print-fg);
     border-radius: var(--radius);
     background: var(--print-bg);
@@ -600,10 +606,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
     --card-border: var(--print-fg);
     --card-foreground: var(--print-fg);
   }
-  .card:not(.qr-only):not(.qr-back) { padding-bottom: calc(var(--card-padding) + 1mm); }
   .card-qr { width: var(--qr-size); }
   .card-placeholder { visibility: hidden; }
-  .card-artist { color: var(--print-fg); }
+  .card-artist { color: #444; }
   .card-title { font-size: var(--font-size-card-title); }
   .card-artist { font-size: var(--font-size-card-artist); }
   .card-year { font-size: var(--font-size-card-year); }

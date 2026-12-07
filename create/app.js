@@ -338,19 +338,27 @@ function makeCard(song) {
   title.className = 'card-title';
   title.textContent = song.title;
 
+  const middle = document.createElement('div');
+  middle.className = 'card-middle';
+
   const artist = document.createElement('div');
   artist.className = 'card-artist';
   artist.textContent = singleArtist ? song.primaryArtist : song.artist;
+  middle.append(title, artist);
 
   const year = document.createElement('div');
   year.className = 'card-year';
   year.textContent = song.releaseDate;
 
+  const footer = document.createElement('div');
+  footer.className = 'card-footer';
+
   const divider = document.createElement('div');
   divider.className = 'card-divider';
   divider.setAttribute('aria-hidden', 'true');
 
-  card.append(wordmark, title, artist, divider, year);
+  footer.append(divider, year);
+  card.append(wordmark, middle, footer);
   return card;
 }
 
@@ -396,7 +404,7 @@ function buildPrintPages() {
   }
 
   const margin = cardSpacing ? 3 : 0;
-  const gap = cardSpacing ? 2 : 0;
+  const gap = 16 * 25.4 / 96 + (cardSpacing ? 2 : 0);
   const cardSize = (210 - 2 * margin - 3 * gap) / 4;
   const rowsPerPage = Math.floor((297 - 2 * margin + gap) / (cardSize + gap));
   const cardsPerRow = 4;
@@ -440,7 +448,7 @@ function buildPrintPages() {
 
   const cards = $('cards');
   cards.style.setProperty('--print-margin', `${margin}mm`);
-  cards.style.setProperty('--grid-gap', `${gap}mm`);
+  cards.style.setProperty('--grid-gap', `calc(16px + ${cardSpacing ? 2 : 0}mm)`);
   cards.style.setProperty('--card-size', `${cardSize}mm`);
   cards.style.setProperty('--rows-per-page', rowsPerPage);
   cards.replaceChildren(...pages);
