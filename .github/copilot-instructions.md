@@ -43,9 +43,11 @@ Each item below is a decision the user made. Do not reverse it.
 
 Control layout, top to bottom:
 - Top row: Back (left), Download (right).
+- Export settings are grouped in a collapsed-by-default menu containing card options, card-data selection, and research-prompt tools.
 - Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month.
 - The card-data selector appears above the song list, with release year selected by default.
 - Then the prompt-batch selector and "Copy batch research prompt" button.
+- Year filters stay in one horizontally scrollable row.
 
 Defaults:
 - Black & white: off.
@@ -382,3 +384,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Replace circular landing-word separators with squares.
 - 2026-12-08: Keep landing artist text static on one line and action labels smaller than CHRONO.
 - 2026-12-08: Replace the landing artist backdrop and repeated-text actions with three compact icon buttons beneath a modest CHRONO wordmark.
+- 2026-12-08: Group create-page export controls in a collapsed menu, keep year filters in one scrollable row, and improve spacing between sections.

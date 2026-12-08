@@ -336,7 +336,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .app-shell[data-view="list"] .status:empty { display: block; }
 .song-list {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding-bottom: var(--space-8);
   border-radius: var(--radius);
 }
@@ -473,7 +473,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--text);
 }
 .year-chart-count { text-align: right; }
-.ai-tools { display: grid; gap: var(--space-2); }
+.ai-tools { display: grid; gap: var(--space-3); }
 .ai-tools button {
   min-height: 40px;
   padding: var(--space-2);
