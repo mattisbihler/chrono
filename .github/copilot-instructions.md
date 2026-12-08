@@ -272,6 +272,12 @@ Define these in `:root` in `assets/site.css`:
 
 - Colors and borders must look the same on screen and in print. When black-and-white mode changes the look, check both versions.
 
+### 7.10 Landing page
+
+- The background shows large, bold, closely spaced grey artist-name lines drifting slowly in random directions and at random speeds.
+- Artist names are editable in `assets/artists.json`.
+- The Chrono logo has a near-black background to keep the moving text from distracting it.
+
 ## 8. Data, APIs, and security
 
 - Spotify: use the Web API with the public client ID. When Spotify returns HTTP 429, respect the `Retry-After` header.
@@ -344,3 +350,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Keep create-list status spacing after Download.
 - 2026-12-08: Card fronts show selected song data below the existing divider and icon.
 - 2026-12-08: Replace visible card-data labels with consistent sharp 16x16 line icons.
+- 2026-12-08: Add slow drifting artist lines behind the landing logo; names live in assets/artists.json.

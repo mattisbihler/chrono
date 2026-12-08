@@ -1,0 +1,76 @@
+"use strict";
+
+const musicLines = document.querySelector('[data-role="music-lines"]');
+
+async function loadArtists() {
+  const response = await fetch('assets/artists.json');
+  if (!response.ok) {
+    throw new Error(`Artist list request failed: ${response.status}`);
+  }
+
+  const artists = await response.json();
+  if (!Array.isArray(artists) || artists.some(artist => typeof artist !== 'string' || !artist.trim())) {
+    throw new Error('Artist list must be an array of non-empty names.');
+  }
+
+  return artists.map(artist => artist.trim());
+}
+
+function renderMusicLines(artists) {
+  musicLines.replaceChildren();
+  if (artists.length === 0) return;
+
+  const sampleTrack = document.createElement('div');
+  sampleTrack.className = 'music-line-track';
+  musicLines.append(sampleTrack);
+  const style = getComputedStyle(sampleTrack);
+  const fontSize = parseFloat(style.fontSize);
+  const lineHeight = parseFloat(style.lineHeight);
+  const rowHeight = lineHeight < 10 ? fontSize * lineHeight : lineHeight;
+  const rowCount = Math.ceil(window.innerHeight / rowHeight) + 1;
+  const minimumDuration = parseFloat(style.getPropertyValue('--music-line-duration-min'));
+  const maximumDuration = parseFloat(style.getPropertyValue('--music-line-duration-max'));
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas text measurement is unavailable.');
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  sampleTrack.remove();
+
+  for (let index = 0; index < rowCount; index += 1) {
+    const orderedArtists = artists.slice(index % artists.length).concat(artists.slice(0, index % artists.length));
+    const phrase = orderedArtists.join('   ·   ');
+    let repetitions = 1;
+    while (context.measureText(`${phrase}   ·   `.repeat(repetitions)).width < window.innerWidth * 1.25) {
+      repetitions += 1;
+    }
+
+    const text = `${phrase}   ·   `.repeat(repetitions);
+    const track = document.createElement('div');
+    const firstCopy = document.createElement('span');
+    const secondCopy = document.createElement('span');
+    const duration = minimumDuration + Math.random() * (maximumDuration - minimumDuration);
+
+    track.className = 'music-line-track';
+    track.style.setProperty('--music-duration', `${duration}s`);
+    track.style.setProperty('--music-direction', Math.random() < 0.5 ? 'normal' : 'reverse');
+    firstCopy.textContent = text;
+    secondCopy.textContent = text;
+    track.append(firstCopy, secondCopy);
+    musicLines.append(track);
+  }
+}
+
+async function init() {
+  if (!musicLines) throw new Error('Landing music-lines container was not found.');
+
+  const artists = await loadArtists();
+  renderMusicLines(artists);
+
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => renderMusicLines(artists), 150);
+  });
+}
+
+init().catch(error => console.error('Unable to render landing artist names.', error));
