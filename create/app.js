@@ -248,22 +248,13 @@ function aiReleaseDatePrompt(
   const batchSize = aiPromptBatchSize();
   const hasType = id => selectedTypes.some(type => type.id === id);
   const tracks = songs.slice(startIndex, startIndex + batchSize).map((song, offset) => {
-    const track = { index: startIndex + offset + 1, title: song.title, artist: song.artist };
-    if (hasType('release-date')) {
-      track.current_release_date = song.releaseDate || null;
-    }
-    if (hasType('duration')) {
-      track.current_duration_seconds = Number.isFinite(song.durationMs)
-        ? Math.round(song.durationMs / 1000)
-        : null;
-    }
-    return track;
+    return { id: startIndex + offset + 1, name: song.title, artist: song.artist };
   });
 
   const fields = selectedTypes.flatMap(type => cardDataResponseFields(type, yearOnlyMode));
   const hasField = pattern => fields.some(field => pattern.test(field));
 
-  const sample = { index: tracks[0]?.index || 1, title: 'Song title', artist: 'Artist' };
+  const sample = { id: tracks[0]?.id || 1, name: 'Song title', artist: 'Artist' };
   const sampleValues = {
     year: '1984',
     release_date: '06/1984',
@@ -284,19 +275,21 @@ function aiReleaseDatePrompt(
   const hasDate = hasType('release-date');
   const dateField = yearOnlyMode ? 'year' : 'release_date';
   const dateFormat = yearOnlyMode ? 'YYYY' : 'MM/YYYY';
-  const hasOtherData = selectedTypes.some(type => type.id !== 'release-date');
-
-  const researchRules = [
-    hasDate && `- Release date: For well-known songs, answer from your own knowledge without searching${yearOnlyMode ? '' : ' if you are sure of both month and year'}. Search only if you are unsure, the song is obscure, or it may be newer than your knowledge.`,
-    hasOtherData && '- Other data: Use your knowledge only for stable facts you are confident about. Search for anything that changes over time (counts, sales, chart positions, earnings), preferring official sources.',
-    '- Batch your work: answer everything you already know first, then search only for the gaps.',
-    '- If a value is still uncertain after this, return null.'
-  ];
+  const researchRules = tracks.length > 20
+    ? [
+      '- Do not search the web, use external sources, or perform any other research. Answer using only your existing knowledge.',
+      '- If you do not know a value or are not confident in it, return null.'
+    ]
+    : [
+      hasDate && `- Release date: For well-known songs, answer from your own knowledge without searching${yearOnlyMode ? '' : ' if you are sure of both month and year'}. Search only if you are unsure, the song is obscure, or it may be newer than your knowledge.`,
+      selectedTypes.some(type => type.id !== 'release-date') && '- Other data: Use your knowledge only for stable facts you are confident about. Search for anything that changes over time (counts, sales, chart positions, earnings), preferring official sources.',
+      '- Answer what you know first, then search only to fill gaps.',
+      '- If a value is still uncertain after research, return null.'
+    ];
 
   const fieldRules = [
     hasDate && `- ${dateField}: String "${dateFormat}". The date this artist's version was first released, not a reissue, remaster or compilation. A cover or new arrangement gets its own date, not the date the work was composed.`,
-    hasDate && "- current_release_date is the date of the listed release. It may be a reissue, so don't copy it without checking.",
-    hasType('duration') && '- Duration: whole seconds. current_duration_seconds is the value currently stored, for identifying the version.',
+    hasType('duration') && '- Duration: whole seconds.',
     hasField(/word/i) && '- Word count: count the words in the lyrics. Never quote or return lyrics.',
     hasField(/shazam/i) && '- Shazam: cumulative recognitions, if publicly available.',
     hasField(/unit|sold|sales/i) && '- Units sold: documented sales or certifications, not estimates.',
@@ -319,7 +312,7 @@ FIELD RULES
 ${lines(fieldRules)}
 
 OUTPUT
-Return only a JSON array with one object per input song, in the same order. Copy index, title and artist exactly. Include every selected field. Do not include the current_* input fields, sources, explanations or Markdown.
+Return only a JSON array with one object per input song, in the same order. Copy id, name and artist exactly from the input. The id is the song's original one-based playlist position. Include every selected field with its updated value. Do not include extra fields, sources, explanations or Markdown.
 
 Example: ${JSON.stringify([sample])}
 
@@ -400,7 +393,7 @@ function importAiReleaseDates() {
   const seen = new Set();
   const updates = [];
   for (const record of records) {
-    const index = Number(record?.index) - 1;
+    const index = Number(record?.id) - 1;
     const song = songs[index];
     const fieldsValid = requestedFields.every(field => {
       if (!Object.hasOwn(record || {}, field)) return false;
@@ -417,8 +410,8 @@ function importAiReleaseDates() {
     });
     if (!Number.isInteger(index) || !song || !requestedIndices.has(index) || seen.has(index) ||
         !validResearchSources(record?.sources, requestedFields) ||
-        record?.title !== song.title || record?.artist !== song.artist || !fieldsValid) {
-      say('Import stopped: each record must match a song in the copied batch, its title, artist, and selected fields. Counts must be non-negative integers, chart positions positive integers, earnings non-negative numbers, and dates in the requested format (or null). No songs were changed.');
+        record?.name !== song.title || record?.artist !== song.artist || !fieldsValid) {
+      say('Import stopped: each record must match a song in the copied batch by ID, name, and artist, and include its selected fields. Counts must be non-negative integers, chart positions positive integers, earnings non-negative numbers, and dates in the requested format (or null). No songs were changed.');
       return;
     }
     seen.add(index);

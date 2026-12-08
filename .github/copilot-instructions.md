@@ -59,8 +59,8 @@ Behavior:
 - Songs can be filtered by year and searched by song title or artist.
 - Release dates are editable in place in the list.
 - Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
-- "Copy batch research prompt" copies the prompt with the current batch of up to 10 songs and selected data types. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist indices.
-- Imported JSON is validated against the copied batch's playlist indices, titles, artists, and selected field types. Mismatches are reported to the user. They are not applied silently.
+- "Copy batch research prompt" copies the prompt with the current batch and selected data types. The AI receives only each song's original one-based playlist ID, name, and artist. For batches larger than 20 songs, the prompt tells the AI not to search and to answer only from its existing knowledge. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist IDs.
+- Imported JSON is validated against the copied batch's playlist IDs, names, artists, and selected field types. Mismatches are reported to the user. They are not applied silently.
 - The AI prompt wording changes depending on whether Month or Year-only is selected.
 - The list is flat and compact: no border around the year field, all text fields look the same.
 - The "1 artist" option keeps its current behavior.
@@ -368,3 +368,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Use Material Symbols Sharp for card-data and playback icons.
 - 2026-12-08: Generate card-data research prompts in batches of 10 and merge responses by playlist index.
 - 2026-12-08: Place the landing wordmark on the top line with one CHRONO word centered horizontally.
+- 2026-12-08: Send only song ID, name, and artist to card-data prompts; require those identifiers in responses and prohibit searching for batches over 20.
