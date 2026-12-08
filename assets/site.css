@@ -687,3 +687,56 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 
 .status:empty { display: none; }
+
+/* Debug view: remove this block with the optional /debug/ page. */
+.debug-shell { max-width: 68.75rem; }
+.debug-header { gap: var(--space-4); }
+.debug-header h1 { margin: 0; font-size: var(--font-size-title); }
+.debug-note { color: var(--text-muted); font-size: var(--font-size-small); }
+.debug-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
+.debug-controls input {
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.debug-controls button {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+.debug-section { margin-top: var(--space-8); }
+.debug-section h2 { font-size: var(--font-size-title); }
+.debug-song-list { display: grid; gap: var(--space-2); }
+.debug-song {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--line-width) solid var(--border);
+  background: var(--surface);
+}
+.debug-song-index, .debug-song-date { color: var(--text-muted); font-size: var(--font-size-small); }
+.debug-song-title { font-weight: var(--font-weight-medium); }
+.debug-song-artist { color: var(--text-muted); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.debug-song-fields { min-width: 0; }
+.debug-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.875rem, 1fr));
+  gap: var(--space-3);
+}
+.debug-cards .card { min-height: 12rem; }
+.debug-cards .card-year { font-size: var(--font-size-title); }
+
+@media (max-width: 26.25rem) {
+  .debug-song { grid-template-columns: 1.75rem minmax(0, 1fr); }
+  .debug-song-date { grid-column: 2; }
+}

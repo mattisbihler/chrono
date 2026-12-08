@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <meta name="robots" content="noindex">
+  <title>Debug View · Chrono</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <main class="app-shell debug-shell" data-color="color">
+    <header class="app-header debug-header">
+      <a class="back" href="../" aria-label="Back to home" title="Back to home">←</a>
+      <h1>Debug View</h1>
+    </header>
+    <p class="debug-note">Local sample data only. No Spotify or MusicBrainz requests; QR codes are not shown because the sample has no Spotify links.</p>
+    <div class="debug-controls">
+      <input data-role="song-search" type="search" placeholder="Filter songs or artists..." aria-label="Filter songs or artists">
+      <button data-role="date-mode" type="button" aria-pressed="false">Show month</button>
+    </div>
+    <p class="status" data-role="status" role="status" aria-live="polite">Loading local sample data…</p>
+    <section class="debug-section" aria-label="Sample songs">
+      <h2>Songs <span data-role="song-count"></span></h2>
+      <div class="debug-song-list" data-role="song-list"></div>
+    </section>
+    <section class="debug-section" aria-label="Card previews">
+      <h2>Card previews</h2>
+      <div class="debug-cards" data-role="cards"></div>
+    </section>
+    <template data-role="song-template">
+      <article class="debug-song">
+        <span class="debug-song-index" data-field="index"></span>
+        <div class="debug-song-fields">
+          <div class="debug-song-title" data-field="title"></div>
+          <div class="debug-song-artist" data-field="artist"></div>
+        </div>
+        <span class="debug-song-date" data-field="date"></span>
+      </article>
+    </template>
+    <template data-role="card-template">
+      <article class="card" data-role="preview-card">
+        <div class="card-wordmark">CHRONO</div>
+        <div class="card-middle">
+          <div class="card-title" data-field="title"></div>
+          <div class="card-artist" data-field="artist"></div>
+        </div>
+        <div class="card-footer">
+          <div class="card-divider" aria-hidden="true"></div>
+          <div class="card-year" data-field="date"></div>
+        </div>
+      </article>
+    </template>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>
