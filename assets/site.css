@@ -283,7 +283,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .settings-content h1 { margin: 0; font-size: var(--font-size-title); }
 .settings-form { display: grid; gap: var(--space-3); }
 .settings-form label { font-weight: var(--font-weight-bold); }
-.settings-form input {
+.settings-form input[type="text"] {
   width: var(--full-size);
   min-height: var(--control-height);
   padding: var(--space-3) var(--space-4);
@@ -292,7 +292,43 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
   color: var(--text);
 }
-.settings-form input:hover { border-color: var(--border-hover); }
+.settings-form input[type="text"]:hover { border-color: var(--border-hover); }
+.settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+.settings-toggle input {
+  appearance: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  flex: none;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+.settings-toggle input::before {
+  content: "";
+  width: var(--space-2);
+  height: var(--space-1);
+  border-bottom: var(--focus-outline-width) solid var(--bg);
+  border-left: var(--focus-outline-width) solid var(--bg);
+  transform: rotate(-45deg);
+  opacity: 0;
+}
+.settings-toggle input:checked {
+  border-color: var(--text);
+  background: var(--text);
+}
+.settings-toggle input:checked::before { opacity: 1; }
+.settings-toggle.is-disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
+.settings-toggle input:disabled { cursor: not-allowed; }
+.settings-toggle span { font-weight: var(--font-weight-bold); }
 .settings-help {
   margin: var(--space-0);
   color: var(--text-muted);

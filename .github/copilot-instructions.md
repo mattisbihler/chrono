@@ -92,6 +92,10 @@ The grid gap between cards on screen is `16px`.
 - Dark, flat, monochrome. Full spec in section 7.
 - Pastel colors are the only accent colors. They appear only on song cards and the playing indicator.
 
+### 2.7 Motion-gated playback
+
+- The Settings page can require the phone to be turned face down before playback starts. Use device orientation events, and disable the setting when no accessible orientation sensor is available.
+
 ## 3. Working rules for the agent
 
 - Make the smallest change that satisfies the request. Do not refactor, rename, reformat, reorder, or "tidy up" unrelated code.
@@ -351,3 +355,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Card fronts show selected song data below the existing divider and icon.
 - 2026-12-08: Replace visible card-data labels with consistent sharp 16x16 line icons.
 - 2026-12-08: Add slow drifting artist lines behind the landing logo; names live in assets/artists.json.
+- 2026-12-08: Add an optional face-down motion gate before playback, unavailable without an accessible orientation sensor.

@@ -1,4 +1,5 @@
 const DEFAULT_CLIENT_ID = '0fdf3004865545cbbe13d06debb4d77c';
+const FLIP_TO_PLAY_KEY = 'chrono.flipToPlay';
 function getClientId() {
   try {
     return localStorage.getItem('chrono.spotifyClientId')?.trim() || DEFAULT_CLIENT_ID;
@@ -40,6 +41,7 @@ let playbackSyncNotBefore = 0;
 let selectedDevice = 'auto';
 let spotifyDevices = [];
 let currentTrackUri = null;
+let pendingFlipResolve = null;
 let jsQrPromise = null;
 const scanSize = 480;
 const scanInterval = 100;
@@ -247,6 +249,40 @@ function parseTrack(text) {
   return match ? match[1] : null;
 }
 
+function waitForPhoneFaceDown() {
+  return new Promise(resolve => {
+    let hasSensorReading = false;
+    const finish = result => {
+      clearTimeout(sensorTimeout);
+      window.removeEventListener('deviceorientation', onOrientation);
+      pendingFlipResolve = null;
+      resolve(result);
+    };
+    const onOrientation = event => {
+      if (!Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+      hasSensorReading = true;
+      const beta = event.beta * Math.PI / 180;
+      const gamma = event.gamma * Math.PI / 180;
+      if (Math.cos(beta) * Math.cos(gamma) < -0.75) finish(true);
+    };
+    const sensorTimeout = setTimeout(() => {
+      if (!hasSensorReading) finish(false);
+    }, 2500);
+    pendingFlipResolve = () => finish(null);
+    window.addEventListener('deviceorientation', onOrientation);
+  });
+}
+
+async function waitForTurnOver() {
+  $('btn-pause').disabled = true;
+  message('Turn your phone face down to start playback.');
+  const turnedOver = await waitForPhoneFaceDown();
+  $('btn-pause').disabled = false;
+  if (turnedOver === true) message();
+  else if (turnedOver === false) message('Motion sensor unavailable. Check the device settings and try again.');
+  return turnedOver;
+}
+
 async function startTrack(id) {
   try {
     if (!store.get('refresh')) {
@@ -254,12 +290,22 @@ async function startTrack(id) {
       await login();
       return;
     }
+    currentTrackUri = 'spotify:track:' + id;
+    if (store.get(FLIP_TO_PLAY_KEY) === 'true') {
+      show('play');
+      const turnedOver = await waitForTurnOver();
+      if (turnedOver === null) return;
+      if (!turnedOver) {
+        await startScan();
+        message('Motion sensor unavailable. Check the device settings and try again.');
+        return;
+      }
+    }
     playbackRevision += 1;
     paused = false;
     setPauseUi();
     show('play');
     message();
-    currentTrackUri = 'spotify:track:' + id;
     await playUri(currentTrackUri);
     void refreshDevices();
     if (document.querySelector('main').dataset.view === 'play') {
@@ -305,6 +351,10 @@ function setPauseUi() {
 }
 
 async function togglePause() {
+  if (paused && store.get(FLIP_TO_PLAY_KEY) === 'true') {
+    const turnedOver = await waitForTurnOver();
+    if (turnedOver !== true) return;
+  }
   try {
     await requestPauseState(!paused);
   } catch {}
@@ -466,6 +516,11 @@ async function tick(decoder) {
 }
 
 async function nextCard() {
+  if (pendingFlipResolve) {
+    pendingFlipResolve();
+    await startScan();
+    return;
+  }
   let failure = null;
   try {
     await requestPauseState(true);

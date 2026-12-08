@@ -11,8 +11,8 @@ phone scanner. The interface uses a minimal monochrome dark theme.
 ├── assets/
 │   └── site.css        # Shared design tokens, screen styles, and print layout
 ├── settings/
-│   ├── index.html      # Spotify client ID settings
-│   └── app.js           # Saves the optional client ID override in browser storage
+│   ├── index.html      # Spotify client ID and playback settings
+│   └── app.js           # Saves settings and checks orientation sensor availability
 ├── play/
 │   ├── index.html      # Camera scanner, Spotify sign-in, and playback controls
 │   └── app.js          # Scanner and Spotify playback
@@ -63,7 +63,8 @@ redirect URLs for the scanner and QR-card pages:
 Spotify requires an exact match, including scheme, hostname, path, and trailing
 slash. Both pages use the same public client ID. The Settings page can save a
 custom client ID in this browser; clearing it restores the default ID from each
-page's `app.js`.
+page's `app.js`. On supported devices, the Settings page can also enable
+face-down playback using the device orientation sensor.
 
 Serve the project over HTTPS (or localhost during development); camera access
 and Spotify's authorization flow do not work when opening the pages as `file:`
