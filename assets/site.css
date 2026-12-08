@@ -195,10 +195,16 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .landing-actions {
   width: min(100%, var(--container-max));
   margin-top: var(--space-0);
-  position: relative;
+  position: absolute;
+  top: calc(var(--logo-bottom, 50%) + var(--space-6));
+  bottom: var(--space-page);
+  left: 50%;
   z-index: 1;
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
   gap: var(--space-3);
+  transform: translateX(-50%);
 }
 
 .landing-actions .button { display: grid; place-items: center; padding: var(--space-3) var(--space-5); }

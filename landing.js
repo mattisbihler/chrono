@@ -2,6 +2,7 @@
 
 const musicLines = document.querySelector('[data-role="music-lines"]');
 const wordmark = document.querySelector('[data-role="landing-wordmark"]');
+const actions = document.querySelector('.landing-actions');
 
 async function loadArtists() {
   const response = await fetch('assets/artists.json');
@@ -69,10 +70,11 @@ function renderMusicLines(artists) {
   }
 
   const logoSlot = musicLines.querySelector('[data-role="logo-slot"]');
-  if (!logoSlot || !wordmark) throw new Error('Landing wordmark row could not be created.');
+  if (!logoSlot || !wordmark || !actions) throw new Error('Landing wordmark row or actions could not be found.');
 
   wordmark.classList.toggle('music-line-track-large', logoSlot.classList.contains('music-line-track-large'));
   wordmark.style.setProperty('--logo-top', `${logoSlot.offsetTop}px`);
+  actions.style.setProperty('--logo-bottom', `${logoSlot.offsetTop + logoSlot.offsetHeight}px`);
   const wordmarkStyle = getComputedStyle(wordmark);
   context.font = `${wordmarkStyle.fontWeight} ${wordmarkStyle.fontSize} ${wordmarkStyle.fontFamily}`;
 
