@@ -81,8 +81,8 @@
   --music-line-height: 1.05;
   --music-line-gap: var(--space-2);
   --music-line-opacity: 0.34;
-  --music-line-duration-min: 160s;
-  --music-line-duration-max: 240s;
+  --music-line-duration-min: 400s;
+  --music-line-duration-max: 500s;
   --overlay-layer: 1;
   --cards-per-row: 4;
   --viewport-height: 100dvh;
