@@ -282,6 +282,7 @@ Define these in `:root` in `assets/site.css`:
 ### 7.10 Landing page
 
 - The background shows alternating large and small, bold, grey artist-name lines with enough spacing to prevent descenders from overlapping; they drift very slowly in random directions and at random speeds.
+- Background artist-name font sizes stay fixed across window widths.
 - Artist names are editable in `assets/artists.json`.
 - The white CHRONO wordmark replaces one artist-name line, uses that line's font size and spacing, and stays stationary while the other artist lines drift.
 - The wordmark is on the top artist-name line, with one CHRONO centered horizontally and repeated words balanced on both sides.
@@ -377,3 +378,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Remove outer outlines from generated card fronts and backs while keeping the QR frame.
 - 2026-12-08: Add an optional 4 mm printer margin independent of card spacing.
 - 2026-12-08: Keep the active playlist and its data edits persistent until a new playlist is explicitly loaded.
+- 2026-12-08: Keep landing background text sizes fixed across window widths.

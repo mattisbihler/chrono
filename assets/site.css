@@ -76,8 +76,8 @@
   --animation-delay-long: 360ms;
   --reduced-motion-duration: 0.01ms;
   --music-line-color: #555555;
-  --music-line-size-small: clamp(2.5rem, 8vw, 7rem);
-  --music-line-size-large: clamp(3.5rem, 11vw, 10rem);
+  --music-line-size-small: 2.5rem;
+  --music-line-size-large: 3.5rem;
   --music-line-height: 1.05;
   --music-line-gap: var(--space-2);
   --music-line-opacity: 0.34;
