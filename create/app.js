@@ -1,6 +1,7 @@
 const CLIENT_ID = '0fdf3004865545cbbe13d06debb4d77c';
 const REDIRECT = new URL('.', location.href).href;
 const $ = id => document.getElementById(id);
+const offline = document.querySelector('main').dataset.source === 'offline';
 const form = $('playlist-form');
 const status = $('status');
 const say = text => { status.textContent = text; };
@@ -466,6 +467,12 @@ function render(allSongs) {
     say('No playable tracks found.');
     return;
   }
+  showSongList();
+  say('Checking original release dates…');
+  enrichOriginalReleaseDates();
+}
+
+function showSongList() {
   selectedYearFilter = null;
   renderSongList();
   form.hidden = true;
@@ -474,8 +481,37 @@ function render(allSongs) {
   status.hidden = false;
   $('song-list').hidden = false;
   document.querySelector('main').dataset.view = 'list';
-  say('Checking original release dates…');
-  enrichOriginalReleaseDates();
+}
+
+async function loadOfflineSongs() {
+  try {
+    const response = await fetch('../debug/songs.json');
+    if (!response.ok) throw new Error(`Could not load local sample data (${response.status}).`);
+    const data = await response.json();
+    if (!Array.isArray(data) || data.some(song =>
+      !Number.isInteger(song.index) ||
+      typeof song.title !== 'string' ||
+      typeof song.artist !== 'string' ||
+      typeof song.current_release_date !== 'string')) {
+      throw new Error('Local sample data has an invalid format.');
+    }
+    songs = data.map(song => ({
+      url: '',
+      title: song.title,
+      artist: song.artist,
+      primaryArtist: song.artist.split(',')[0].trim(),
+      isrc: '',
+      releaseDate: song.current_release_date,
+      dateEdited: false,
+      selected: true
+    }));
+    if (!songs.length) throw new Error('Local sample data contains no songs.');
+    showSongList();
+    say('Offline sample data loaded. Spotify and MusicBrainz lookups are disabled.');
+  } catch (error) {
+    console.error(error);
+    say(`Error: ${error.message}`);
+  }
 }
 
 function buildPrintPages() {
@@ -492,14 +528,16 @@ function buildPrintPages() {
   const rowsPerPage = Math.floor((297 - 2 * margin + gap) / (cardSize + gap));
   const cardsPerRow = 4;
   const slotsPerPage = rowsPerPage * cardsPerRow;
-  const songsPerPage = duplex ? slotsPerPage : rowsPerPage * 2;
+  const songsPerPage = offline || duplex ? slotsPerPage : rowsPerPage * 2;
   const pages = [];
   for (let start = 0; start < selectedSongs.length; start += songsPerPage) {
     const batch = selectedSongs.slice(start, start + songsPerPage);
     const front = document.createElement('section');
     front.className = 'card-page';
     front.setAttribute('aria-label', 'Printable song cards');
-    if (duplex) {
+    if (offline) {
+      batch.forEach(song => front.append(makeCard(song)));
+    } else if (duplex) {
       batch.forEach(song => front.append(makeCard(song)));
     } else {
       batch.forEach(song => {
@@ -572,6 +610,7 @@ async function finishLogin() {
 
 form.addEventListener('submit', event => {
   event.preventDefault();
+  if (offline) return;
   create().catch(error => {
     $('generate').disabled = false;
     say(error.message);
@@ -616,6 +655,10 @@ $('download').addEventListener('click', () => {
 $('song-search').addEventListener('input', renderSongRows);
 
 (async () => {
+  if (offline) {
+    await loadOfflineSongs();
+    return;
+  }
   try {
     const returnedFromLogin = await finishLogin();
     if (!returnedFromLogin && sessionStorage.playlistUrl) {
