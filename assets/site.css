@@ -646,6 +646,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: -webkit-box;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  height: 2.4em;
+  flex: 0 0 2.4em;
   line-height: var(--line-height-card);
   -webkit-line-clamp: 2;
 }

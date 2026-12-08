@@ -881,7 +881,7 @@ function drawPdfCard(context, song, x, y, size, palette) {
   const artist = singleArtist ? song.primaryArtist : song.artist;
   const artistLines = wrapPdfText(context, artist, contentWidth, 2);
 
-  const middleHeight = titleLines.length * titleLine + 8 * scale + artistLines.length * artistLine;
+  const middleHeight = 2 * titleLine + 8 * scale + 2 * artistLine;
   let middleY = (y + padding + footerTop) / 2 - middleHeight / 2;
   context.fillStyle = colors.foreground;
   context.font = titleFont;
