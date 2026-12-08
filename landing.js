@@ -30,7 +30,7 @@ function renderMusicLines(artists) {
   const rowGap = parseFloat(getComputedStyle(musicLines).rowGap);
   const rowHeight = (lineHeight < 10 ? fontSize * lineHeight : lineHeight) + rowGap;
   const rowCount = Math.ceil(window.innerHeight / rowHeight) + 1;
-  const wordmarkRow = 0;
+  const wordmarkRow = 1;
   const minimumDuration = parseFloat(style.getPropertyValue('--music-line-duration-min'));
   const maximumDuration = parseFloat(style.getPropertyValue('--music-line-duration-max'));
   const canvas = document.createElement('canvas');

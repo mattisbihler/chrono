@@ -194,7 +194,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 
 .landing-actions {
   width: min(100%, var(--container-max));
-  margin-top: auto;
+  margin-top: var(--space-0);
   position: relative;
   z-index: 1;
   display: grid;
