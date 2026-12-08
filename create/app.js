@@ -203,6 +203,10 @@ function cardDataResponseFields(type, yearOnlyMode = yearOnly) {
   return typeof type.responseFields === 'function' ? type.responseFields(yearOnlyMode) : type.responseFields;
 }
 
+function aiPromptCardDataTypes(selectedTypes = selectedCardDataTypes()) {
+  return selectedTypes.filter(type => type.id !== 'duration');
+}
+
 function aiPromptBatchSize() {
   const selectedSize = $('ai-batch-size').value;
   return selectedSize === 'all' ? Math.max(songs.length, 1) : Number(selectedSize);
@@ -245,6 +249,7 @@ function aiReleaseDatePrompt(
   yearOnlyMode = yearOnly,
   startIndex = Number($('ai-batch').value) || 0
 ) {
+  selectedTypes = aiPromptCardDataTypes(selectedTypes);
   const batchSize = aiPromptBatchSize();
   const hasType = id => selectedTypes.some(type => type.id === id);
   const tracks = songs.slice(startIndex, startIndex + batchSize).map((song, offset) => {
@@ -349,7 +354,7 @@ function invalidateAiPromptState(message) {
 
 async function copyAiReleaseDatePrompt() {
   $('ai-response').hidden = false;
-  const selectedTypes = selectedCardDataTypes();
+  const selectedTypes = aiPromptCardDataTypes();
   const promptYearOnly = yearOnly;
   const startIndex = Number($('ai-batch').value) || 0;
   const batchSize = aiPromptBatchSize();
@@ -496,7 +501,12 @@ function renderYearDistribution() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'year-filter';
-    button.textContent = `${label} ${count}`;
+    const yearLabel = document.createElement('span');
+    yearLabel.textContent = label;
+    const yearCount = document.createElement('span');
+    yearCount.className = 'year-filter-count';
+    yearCount.textContent = String(count);
+    button.append(yearLabel, yearCount);
     button.setAttribute('aria-pressed', String(selectedYearFilter === year));
     button.addEventListener('click', () => {
       selectedYearFilter = year;
@@ -531,6 +541,101 @@ function updateVisibleSelectionButton(visible) {
   button.disabled = visible.length === 0;
 }
 
+function makeSongDataInput(value, label, placeholder, onChange, inputMode = 'text') {
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.inputMode = inputMode;
+  input.value = value;
+  input.placeholder = placeholder;
+  input.setAttribute('aria-label', label);
+  input.addEventListener('change', () => onChange(input.value.trim()));
+  return input;
+}
+
+function makeSongDataEditor(type, song, index) {
+  const label = typeof type.label === 'function' ? type.label(yearOnly) : type.label;
+  const field = document.createElement('div');
+  field.className = 'song-data-field';
+
+  const icon = document.createElement('span');
+  icon.className = 'song-data-field-icon material-symbols-sharp';
+  icon.setAttribute('role', 'img');
+  icon.setAttribute('aria-label', label);
+  icon.textContent = CARD_DATA_SYMBOLS[type.id];
+  field.append(icon);
+
+  const invalidValue = expectation => {
+    say(`Song ${index + 1} ${label} must be ${expectation}.`);
+  };
+  const clearableNumber = (value, onChange, expectation, decimal = false) => {
+    const pattern = decimal ? /^\d+(?:\.\d+)?$/ : /^\d+$/;
+    return makeSongDataInput(value == null ? '' : String(value), `Song ${index + 1} ${label}`, expectation, text => {
+      if (!text) {
+        onChange(null);
+      } else if (pattern.test(text)) {
+        onChange(Number(text));
+      } else {
+        invalidValue(decimal ? 'a non-negative number' : 'a non-negative whole number');
+      }
+    }, decimal ? 'decimal' : 'numeric');
+  };
+
+  if (type.id === 'release-date') {
+    const date = makeSongDataInput(song.releaseDate, `Song ${index + 1} release date`, 'YYYY or MM/YYYY', value => {
+      song.dateEdited = true;
+      song.releaseDate = value;
+      renderYearDistribution();
+      renderSongRows();
+    });
+    date.classList.add('song-date');
+    date.dataset.songIndex = String(index);
+    date.addEventListener('input', () => {
+      song.dateEdited = true;
+      song.releaseDate = date.value.trim();
+    });
+    field.append(date);
+  } else if (type.id === 'duration') {
+    field.append(makeSongDataInput(formatDuration(song.durationMs), `Song ${index + 1} song length`, 'm:ss', value => {
+      if (!value) {
+        song.durationMs = null;
+        return;
+      }
+      const match = value.match(/^(\d+):([0-5]\d)$/);
+      if (!match) {
+        invalidValue('a duration in m:ss format');
+        return;
+      }
+      song.durationMs = (Number(match[1]) * 60 + Number(match[2])) * 1000;
+    }));
+  } else if (type.id === 'peak-chart') {
+    field.classList.add('song-data-field-peak-chart');
+    const values = document.createElement('div');
+    values.className = 'song-data-field-values';
+    values.append(
+      clearableNumber(song.peakChartPosition, value => { song.peakChartPosition = value; }, 'Position', false),
+      makeSongDataInput(song.peakChartName || '', `Song ${index + 1} chart name`, 'Chart name', value => {
+        song.peakChartName = value || null;
+      })
+    );
+    field.append(values);
+  } else {
+    const property = {
+      'shazam-tags': 'shazamTags',
+      'spotify-streams': 'spotifyStreams',
+      'units-sold': 'unitsSold',
+      'word-count': 'wordCount',
+      earnings: 'estimatedEarningsUsd'
+    }[type.id];
+    field.append(clearableNumber(
+      song[property],
+      value => { song[property] = value; },
+      type.id === 'earnings' ? 'USD amount' : 'whole number',
+      type.id === 'earnings'
+    ));
+  }
+  return field;
+}
+
 function renderSongRows() {
   const visible = visibleSongs();
   const rows = visible.map(({ song, index }) => {
@@ -550,38 +655,21 @@ function renderSongRows() {
     const details = document.createElement('div');
     details.className = 'song-fields';
 
-    const title = document.createElement('input');
-    title.type = 'text';
-    title.value = song.title;
-    title.setAttribute('aria-label', `Song ${index + 1} name`);
+    const title = makeSongDataInput(song.title, `Song ${index + 1} name`, '', value => {
+      song.title = value;
+    });
     title.addEventListener('input', () => { song.title = title.value; });
 
-    const artist = document.createElement('input');
-    artist.type = 'text';
-    artist.value = song.artist;
-    artist.setAttribute('aria-label', `Song ${index + 1} artist`);
+    const artist = makeSongDataInput(song.artist, `Song ${index + 1} artist`, '', value => {
+      song.artist = value;
+      song.primaryArtist = value.split(',')[0].trim();
+    });
     artist.addEventListener('input', () => {
       song.artist = artist.value;
       song.primaryArtist = artist.value.split(',')[0].trim();
     });
 
-    const date = document.createElement('input');
-    date.className = 'song-date';
-    date.type = 'text';
-    date.value = song.releaseDate;
-    date.placeholder = 'YYYY or MM/YYYY';
-    date.setAttribute('aria-label', `Song ${index + 1} release date`);
-    date.dataset.songIndex = String(index);
-    date.addEventListener('input', () => {
-      song.dateEdited = true;
-      song.releaseDate = date.value.trim();
-    });
-    date.addEventListener('change', () => {
-      renderYearDistribution();
-      renderSongRows();
-    });
-
-    details.append(title, artist, date);
+    details.append(title, artist, ...selectedCardDataTypes().map(type => makeSongDataEditor(type, song, index)));
     row.append(selected, details);
     return row;
   });
@@ -1327,6 +1415,7 @@ document.querySelectorAll('[data-card-data]').forEach(input => {
     }
     const invalidated = invalidateAiPromptState('Selected datapoints changed. Copy a new batch prompt before importing.');
     if (!invalidated) say('');
+    renderSongRows();
   });
 });
 

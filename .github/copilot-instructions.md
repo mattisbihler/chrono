@@ -57,9 +57,9 @@ Behavior:
 - A year distribution of all selected songs is shown at the top of the list.
 - The card-data selector controls which facts appear below the divider on card fronts.
 - Songs can be filtered by year and searched by song title or artist.
-- Release dates are editable in place in the list.
+- Selected card-data fields are editable in place in the list, with their corresponding icons.
 - Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
-- "Copy batch research prompt" copies the prompt with the current batch and selected data types. The AI receives only each song's original one-based playlist ID, name, and artist. For batches larger than 20 songs, the prompt tells the AI not to search and to answer only from its existing knowledge. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist IDs.
+- "Copy batch research prompt" copies the prompt with the current batch and selected data types, except song length, which is provided by Spotify and must never be included in an AI prompt. The AI receives only each song's original one-based playlist ID, name, and artist. For batches larger than 20 songs, the prompt tells the AI not to search and to answer only from its existing knowledge. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist IDs.
 - Imported JSON is validated against the copied batch's playlist IDs, names, artists, and selected field types. Mismatches are reported to the user. They are not applied silently.
 - The AI prompt wording changes depending on whether Month or Year-only is selected.
 - The list is flat and compact: no border around the year field, all text fields look the same.
@@ -364,6 +364,7 @@ Run this before reporting a change as done:
 - 2026-12-08: Center a larger static white CHRONO wordmark with repeats on both sides.
 - 2026-12-08: Replace one moving artist line with a stationary white CHRONO wordmark using the same font size.
 - 2026-12-08: Omit the card-data icon when exactly one value is selected and bottom-align one-line titles in their reserved area.
+- 2026-12-08: Keep Spotify-provided song length out of every AI prompt.
 - 2026-12-08: Remove the debug view and its offline sample mode.
 - 2026-12-08: Use Material Symbols Sharp for card-data and playback icons.
 - 2026-12-08: Generate card-data research prompts in batches of 10 and merge responses by playlist index.

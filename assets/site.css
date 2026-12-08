@@ -553,6 +553,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   gap: var(--space-2);
 }
 .year-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   min-height: 32px;
   padding: var(--space-1) var(--space-3);
   border: var(--line-width) solid var(--border);
@@ -562,6 +565,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-bold);
 }
+.year-filter-count { color: var(--text-muted); }
 .year-filter[aria-pressed="true"] { border-color: var(--text); background: var(--surface); }
 .song-rows { display: grid; gap: var(--space-2); }
 .song-row {
@@ -599,6 +603,22 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   transform: rotate(45deg);
 }
 .song-fields { min-width: 0; display: grid; gap: 0; }
+.song-data-field {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: var(--icon-card-data-size) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1);
+}
+.song-data-field-icon {
+  color: var(--card-stat-icon-color);
+  text-align: center;
+}
+.song-data-field-values {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+}
 .song-fields input {
   width: var(--full-size);
   min-width: 0;

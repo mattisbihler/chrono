@@ -38,8 +38,9 @@ choose a size of 5, 10, 20, or 50 songs. When using multiple batches, select a
 **Prompt batch** to copy a prompt for the selected datapoints. Paste each JSON
 array into the response box and merge it into the matching playlist songs.
 Imported records are checked against the original playlist index, title, artist,
-current batch, and selected fields; the datapoint selector stays available in
-the list view.
+current batch, and selected fields; song length is excluded because Spotify
+provides it. Selected card-data fields can also be edited directly in the list,
+with a matching icon.
 
 Spotify's Web API does not expose stream totals or Shazam recognitions. The
 [Spotontrack API](https://www.spotontrack.com/api-documentation) provides some
