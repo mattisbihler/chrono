@@ -45,7 +45,7 @@ Control layout, top to bottom:
 - Top row: Back (left), Download (right).
 - Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month.
 - The card-data selector appears above the song list, with release year selected by default.
-- Then the "Copy card data research prompt" button.
+- Then the prompt-batch selector and "Copy batch research prompt" button.
 
 Defaults:
 - Black & white: off.
@@ -59,8 +59,8 @@ Behavior:
 - Songs can be filtered by year and searched by song title or artist.
 - Release dates are editable in place in the list.
 - Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
-- "Copy card data research prompt" copies the prompt together with the song details and selected data types. The field for pasting the AI's JSON response appears only after the prompt has been copied.
-- Imported JSON is validated against each song's index, title, artist, and selected field types. Mismatches are reported to the user. They are not applied silently.
+- "Copy batch research prompt" copies the prompt with the current batch of up to 10 songs and selected data types. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist indices.
+- Imported JSON is validated against the copied batch's playlist indices, titles, artists, and selected field types. Mismatches are reported to the user. They are not applied silently.
 - The AI prompt wording changes depending on whether Month or Year-only is selected.
 - The list is flat and compact: no border around the year field, all text fields look the same.
 - The "1 artist" option keeps its current behavior.
@@ -364,3 +364,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Replace one moving artist line with a stationary white CHRONO wordmark using the same font size.
 - 2026-12-08: Remove the debug view and its offline sample mode.
 - 2026-12-08: Use Material Symbols Sharp for card-data and playback icons.
+- 2026-12-08: Generate card-data research prompts in batches of 10 and merge responses by playlist index.

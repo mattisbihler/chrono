@@ -49,12 +49,15 @@
         </fieldset>
         <p class="card-data-note">Missing or unresearched values show as —. Use the prompt to research data that Spotify does not provide.</p>
         <div class="ai-tools">
-          <button id="copy-ai-prompt" type="button">Copy card data research prompt</button>
+          <label class="ai-batch-picker" for="ai-batch">Prompt batch
+            <select id="ai-batch" aria-label="Prompt batch"></select>
+          </label>
+          <button id="copy-ai-prompt" type="button">Copy batch research prompt</button>
           <div class="ai-response" id="ai-response" hidden>
             <textarea id="ai-years" rows="5"
-              placeholder="Paste the AI's sourced JSON response here..."
-              aria-label="AI card data results"></textarea>
-            <button id="import-ai-years" type="button">Apply card data</button>
+              placeholder="Paste the sourced JSON array for this batch..."
+              aria-label="Pasted card data JSON batch"></textarea>
+            <button id="import-ai-years" type="button">Merge batch data</button>
           </div>
         </div>
         <div class="year-chart" id="year-chart" role="img"

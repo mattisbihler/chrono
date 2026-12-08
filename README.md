@@ -26,15 +26,18 @@ track's identifying details. Choose **Play on** to use the current Spotify
 device, a connected device, or Spotify on the phone. QR cards can be printed
 from the browser's print dialog.
 
-The playlist editor checks MusicBrainz for matching recordings' first-release
-dates and falls back to Spotify's album release date when no match is found.
-The card-data selector above the song list controls which facts appear below
-the divider on the fronts; release year is selected by default. Each selected
-value is paired with an accessible 16x16 line icon instead of a text label.
-Spotify track data supplies song length. Use **Copy card data research
-prompt** to request other selected metrics with sources, then paste the JSON
-response into the field that appears. Imported values are checked against each
-song's index, title, artist, and selected field types.
+When a playlist is loaded, Spotify track data supplies duration and a fallback
+album release date; the browser checks MusicBrainz for each matching recording's
+first-release date. The card-data selector above the song list controls which
+facts appear below the divider on the fronts; release year is selected by
+default. Each selected value is paired with an accessible 16x16 line icon
+instead of a text label.
+
+Use the **Prompt batch** selector to copy research prompts in groups of up to
+10 songs for the selected datapoints. Paste each JSON array into the response
+box and merge it into the matching playlist songs. Imported records are checked
+against the original playlist index, title, artist, current batch, and selected
+fields; the datapoint selector stays available in the list view.
 
 Spotify's Web API does not expose stream totals or Shazam recognitions. The
 [Spotontrack API](https://www.spotontrack.com/api-documentation) provides some

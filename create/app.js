@@ -27,6 +27,7 @@ let yearOnly = true;
 let selectedYearFilter = null;
 let aiPromptState = null;
 let musicBrainzLastRequest = 0;
+const AI_PROMPT_BATCH_SIZE = 10;
 const CARD_DATA_TYPES = [
   {
     id: 'release-date',
@@ -235,9 +236,13 @@ function validResearchSources(sources, requestedFields) {
   });
 }
 
-function aiReleaseDatePrompt(selectedTypes = selectedCardDataTypes(), yearOnlyMode = yearOnly) {
-  const tracks = songs.map((song, index) => {
-    const track = { index: index + 1, title: song.title, artist: song.artist };
+function aiReleaseDatePrompt(
+  selectedTypes = selectedCardDataTypes(),
+  yearOnlyMode = yearOnly,
+  startIndex = Number($('ai-batch').value) || 0
+) {
+  const tracks = songs.slice(startIndex, startIndex + AI_PROMPT_BATCH_SIZE).map((song, offset) => {
+    const track = { index: startIndex + offset + 1, title: song.title, artist: song.artist };
     if (selectedTypes.some(type => type.id === 'release-date')) {
       track.current_release_date = song.releaseDate || null;
     }
@@ -248,7 +253,7 @@ function aiReleaseDatePrompt(selectedTypes = selectedCardDataTypes(), yearOnlyMo
     }
     return track;
   });
-  const sample = { index: 1, title: 'Song title', artist: 'Artist' };
+  const sample = { index: tracks[0]?.index || 1, title: 'Song title', artist: 'Artist' };
   selectedTypes.forEach(type => {
     cardDataResponseFields(type, yearOnlyMode).forEach(field => {
       sample[field] = field === 'peak_chart_name' ? 'Chart and country' :
@@ -267,16 +272,47 @@ function aiReleaseDatePrompt(selectedTypes = selectedCardDataTypes(), yearOnlyMo
   return `Research the selected data for each song below using reputable public sources. Prefer primary or official sources. Do not guess: return null for any value that cannot be verified confidently. For release dates, use the song's original release, not a later reissue; format the selected date as ${dateFormat}. For duration, return whole seconds. Return counts, word counts, chart positions, and USD earnings as JSON numbers without commas or suffixes. For Shazam, use cumulative recognitions/searches where publicly available. For units sold, use documented sales/certifications rather than estimates. For chart position, report the best numeric peak and name the chart and country. Estimate earnings in USD only when a defensible public estimate exists; otherwise use null. Count words from the lyrics without quoting or returning any lyrics. Include a "sources" object mapping each researched field to an absolute source URL or null.\n\nSelected data fields:\n${requestedData.join('\n')}\n\nReturn only a JSON array, with one object per song, preserving index, title, and artist exactly, with all selected data fields present (use null when unavailable). Example: ${JSON.stringify({ ...sample, sources: { [cardDataResponseFields(selectedTypes[0], yearOnlyMode)[0]]: 'https://example.com/source' } })}\n\nSongs:\n${JSON.stringify(tracks, null, 2)}`;
 }
 
+function renderAiPromptBatches() {
+  const select = $('ai-batch');
+  const batchCount = Math.ceil(songs.length / AI_PROMPT_BATCH_SIZE);
+  const options = Array.from({ length: batchCount }, (_, batchIndex) => {
+    const start = batchIndex * AI_PROMPT_BATCH_SIZE;
+    const first = start + 1;
+    const last = Math.min(start + AI_PROMPT_BATCH_SIZE, songs.length);
+    const option = document.createElement('option');
+    option.value = String(start);
+    option.textContent = `Batch ${batchIndex + 1} (${first}–${last})`;
+    return option;
+  });
+  select.replaceChildren(...options);
+  select.value = '0';
+}
+
+function invalidateAiPromptState(message) {
+  if (!aiPromptState) return false;
+  aiPromptState = null;
+  $('ai-years').value = '';
+  $('ai-response').hidden = true;
+  say(message);
+  return true;
+}
+
 async function copyAiReleaseDatePrompt() {
   $('ai-response').hidden = false;
   const selectedTypes = selectedCardDataTypes();
   const promptYearOnly = yearOnly;
-  aiPromptState = { selectedTypes, yearOnly: promptYearOnly };
+  const startIndex = Number($('ai-batch').value) || 0;
+  const songIndices = songs
+    .slice(startIndex, startIndex + AI_PROMPT_BATCH_SIZE)
+    .map((song, offset) => startIndex + offset);
+  aiPromptState = { selectedTypes, yearOnly: promptYearOnly, songIndices };
   try {
-    await navigator.clipboard.writeText(aiReleaseDatePrompt(selectedTypes, promptYearOnly));
-    say('Card data research prompt copied. Paste it into an AI tool, then paste its sourced JSON response below.');
+    await navigator.clipboard.writeText(aiReleaseDatePrompt(selectedTypes, promptYearOnly, startIndex));
+    const batchNumber = Math.floor(startIndex / AI_PROMPT_BATCH_SIZE) + 1;
+    const batchCount = Math.ceil(songs.length / AI_PROMPT_BATCH_SIZE);
+    say(`Batch ${batchNumber} of ${batchCount} copied. Paste its JSON response below to merge the selected data.`);
   } catch {
-    say('Could not access the clipboard. Allow clipboard access and try again; the response field is ready below.');
+    say('Could not access the clipboard. Allow clipboard access and try again; the JSON response field is ready below.');
   }
 }
 
@@ -295,9 +331,14 @@ function importAiReleaseDates() {
     return;
   }
 
-  const selectedTypes = aiPromptState?.selectedTypes || selectedCardDataTypes();
+  if (!aiPromptState) {
+    say('Copy a batch prompt before importing its response.');
+    return;
+  }
+  const selectedTypes = aiPromptState.selectedTypes;
   const promptYearOnly = aiPromptState?.yearOnly ?? yearOnly;
   const requestedFields = selectedTypes.flatMap(type => cardDataResponseFields(type, promptYearOnly));
+  const requestedIndices = new Set(aiPromptState.songIndices);
   const seen = new Set();
   const updates = [];
   for (const record of records) {
@@ -316,10 +357,10 @@ function importAiReleaseDates() {
       }
       return type.validate(value);
     });
-    if (!Number.isInteger(index) || !song || seen.has(index) ||
+    if (!Number.isInteger(index) || !song || !requestedIndices.has(index) || seen.has(index) ||
         !validResearchSources(record?.sources, requestedFields) ||
         record?.title !== song.title || record?.artist !== song.artist || !fieldsValid) {
-      say('Import stopped: each record must match its index, title, artist, and selected fields. Counts must be non-negative integers, chart positions positive integers, earnings non-negative numbers, and dates in the requested format (or null). No songs were changed.');
+      say('Import stopped: each record must match a song in the copied batch, its title, artist, and selected fields. Counts must be non-negative integers, chart positions positive integers, earnings non-negative numbers, and dates in the requested format (or null). No songs were changed.');
       return;
     }
     seen.add(index);
@@ -684,6 +725,10 @@ function render(allSongs) {
     say('No playable tracks found.');
     return;
   }
+  aiPromptState = null;
+  $('ai-response').hidden = true;
+  $('ai-years').value = '';
+  renderAiPromptBatches();
   showSongList();
   say('Checking original release dates…');
   enrichOriginalReleaseDates();
@@ -1172,6 +1217,7 @@ $('spacing-mode').addEventListener('click', event => {
 });
 $('year-only-mode').addEventListener('click', event => {
   yearOnly = !yearOnly;
+  invalidateAiPromptState('Date format changed. Copy a new batch prompt before importing.');
   event.currentTarget.setAttribute('aria-pressed', String(yearOnly));
   event.currentTarget.textContent = yearOnly ? 'Year' : 'Month';
   const label = yearOnly ? 'Show year only on cards' : 'Show month and year on cards';
@@ -1180,6 +1226,9 @@ $('year-only-mode').addEventListener('click', event => {
 });
 $('copy-ai-prompt').addEventListener('click', copyAiReleaseDatePrompt);
 $('import-ai-years').addEventListener('click', importAiReleaseDates);
+$('ai-batch').addEventListener('change', () => {
+  invalidateAiPromptState('Batch changed. Copy its prompt before importing data.');
+});
 $('toggle-visible-selection').addEventListener('click', () => {
   const visible = visibleSongs();
   const shouldSelect = visible.some(({ song }) => !song.selected);
@@ -1215,7 +1264,8 @@ document.querySelectorAll('[data-card-data]').forEach(input => {
       say('Select at least one datapoint to show on card fronts.');
       return;
     }
-    say('');
+    const invalidated = invalidateAiPromptState('Selected datapoints changed. Copy a new batch prompt before importing.');
+    if (!invalidated) say('');
   });
 });
 
