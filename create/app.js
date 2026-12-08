@@ -27,7 +27,6 @@ let yearOnly = true;
 let selectedYearFilter = null;
 let aiPromptState = null;
 let musicBrainzLastRequest = 0;
-const AI_PROMPT_BATCH_SIZE = 10;
 const CARD_DATA_TYPES = [
   {
     id: 'release-date',
@@ -204,6 +203,10 @@ function cardDataResponseFields(type, yearOnlyMode = yearOnly) {
   return typeof type.responseFields === 'function' ? type.responseFields(yearOnlyMode) : type.responseFields;
 }
 
+function aiPromptBatchSize() {
+  return Number($('ai-batch-size').value);
+}
+
 function cardDataEntries(song) {
   return selectedCardDataTypes().map(type => ({
     id: type.id,
@@ -241,7 +244,8 @@ function aiReleaseDatePrompt(
   yearOnlyMode = yearOnly,
   startIndex = Number($('ai-batch').value) || 0
 ) {
-  const tracks = songs.slice(startIndex, startIndex + AI_PROMPT_BATCH_SIZE).map((song, offset) => {
+  const batchSize = aiPromptBatchSize();
+  const tracks = songs.slice(startIndex, startIndex + batchSize).map((song, offset) => {
     const track = { index: startIndex + offset + 1, title: song.title, artist: song.artist };
     if (selectedTypes.some(type => type.id === 'release-date')) {
       track.current_release_date = song.releaseDate || null;
@@ -274,11 +278,12 @@ function aiReleaseDatePrompt(
 
 function renderAiPromptBatches() {
   const select = $('ai-batch');
-  const batchCount = Math.ceil(songs.length / AI_PROMPT_BATCH_SIZE);
+  const batchSize = aiPromptBatchSize();
+  const batchCount = Math.ceil(songs.length / batchSize);
   const options = Array.from({ length: batchCount }, (_, batchIndex) => {
-    const start = batchIndex * AI_PROMPT_BATCH_SIZE;
+    const start = batchIndex * batchSize;
     const first = start + 1;
-    const last = Math.min(start + AI_PROMPT_BATCH_SIZE, songs.length);
+    const last = Math.min(start + batchSize, songs.length);
     const option = document.createElement('option');
     option.value = String(start);
     option.textContent = `Batch ${batchIndex + 1} (${first}–${last})`;
@@ -302,14 +307,15 @@ async function copyAiReleaseDatePrompt() {
   const selectedTypes = selectedCardDataTypes();
   const promptYearOnly = yearOnly;
   const startIndex = Number($('ai-batch').value) || 0;
+  const batchSize = aiPromptBatchSize();
   const songIndices = songs
-    .slice(startIndex, startIndex + AI_PROMPT_BATCH_SIZE)
+    .slice(startIndex, startIndex + batchSize)
     .map((song, offset) => startIndex + offset);
   aiPromptState = { selectedTypes, yearOnly: promptYearOnly, songIndices };
   try {
     await navigator.clipboard.writeText(aiReleaseDatePrompt(selectedTypes, promptYearOnly, startIndex));
-    const batchNumber = Math.floor(startIndex / AI_PROMPT_BATCH_SIZE) + 1;
-    const batchCount = Math.ceil(songs.length / AI_PROMPT_BATCH_SIZE);
+    const batchNumber = Math.floor(startIndex / batchSize) + 1;
+    const batchCount = Math.ceil(songs.length / batchSize);
     say(`Batch ${batchNumber} of ${batchCount} copied. Paste its JSON response below to merge the selected data.`);
   } catch {
     say('Could not access the clipboard. Allow clipboard access and try again; the JSON response field is ready below.');
@@ -1234,6 +1240,10 @@ $('copy-ai-prompt').addEventListener('click', copyAiReleaseDatePrompt);
 $('import-ai-years').addEventListener('click', importAiReleaseDates);
 $('ai-batch').addEventListener('change', () => {
   invalidateAiPromptState('Batch changed. Copy its prompt before importing data.');
+});
+$('ai-batch-size').addEventListener('change', () => {
+  invalidateAiPromptState('Batch size changed. Copy a new batch prompt before importing.');
+  renderAiPromptBatches();
 });
 $('toggle-visible-selection').addEventListener('click', () => {
   const visible = visibleSongs();

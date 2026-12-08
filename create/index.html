@@ -49,6 +49,14 @@
         </fieldset>
         <p class="card-data-note">Missing or unresearched values show as —. Use the prompt to research data that Spotify does not provide.</p>
         <div class="ai-tools">
+          <label class="ai-batch-picker" for="ai-batch-size">Songs per batch
+            <select id="ai-batch-size" aria-label="Songs per batch">
+              <option value="5">5</option>
+              <option value="10" selected>10</option>
+              <option value="20">20</option>
+              <option value="50">50</option>
+            </select>
+          </label>
           <label class="ai-batch-picker" for="ai-batch">Prompt batch
             <select id="ai-batch" aria-label="Prompt batch"></select>
           </label>

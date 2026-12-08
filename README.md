@@ -33,11 +33,12 @@ facts appear below the divider on the fronts; release year is selected by
 default. Each selected value is paired with an accessible 16x16 line icon
 instead of a text label.
 
-Use the **Prompt batch** selector to copy research prompts in groups of up to
-10 songs for the selected datapoints. Paste each JSON array into the response
-box and merge it into the matching playlist songs. Imported records are checked
-against the original playlist index, title, artist, current batch, and selected
-fields; the datapoint selector stays available in the list view.
+Use **Songs per batch** to choose a research prompt size of 5, 10, 20, or 50
+songs, then use **Prompt batch** to copy a prompt for the selected datapoints.
+Paste each JSON array into the response box and merge it into the matching
+playlist songs. Imported records are checked against the original playlist
+index, title, artist, current batch, and selected fields; the datapoint selector
+stays available in the list view.
 
 Spotify's Web API does not expose stream totals or Shazam recognitions. The
 [Spotontrack API](https://www.spotontrack.com/api-documentation) provides some
