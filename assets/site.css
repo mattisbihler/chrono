@@ -75,9 +75,6 @@
   --animation-delay-short: 180ms;
   --animation-delay-long: 360ms;
   --reduced-motion-duration: 0.01ms;
-  --landing-logo-background: #050505;
-  --font-size-wordmark-side: clamp(0.875rem, 2.5vw, 1.5rem);
-  --font-size-wordmark-center: clamp(2.5rem, 8vw, 5rem);
   --music-line-color: #555555;
   --music-line-size-small: clamp(2.5rem, 8vw, 7rem);
   --music-line-size-large: clamp(3.5rem, 11vw, 10rem);
@@ -171,42 +168,32 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 
 .music-line-track-large { font-size: var(--music-line-size-large); }
+.music-line-track-logo-slot { visibility: hidden; }
 
 .music-line-track span {
   display: block;
   flex: none;
 }
 
-.landing h1 {
-  width: 100vw;
-  max-width: none;
-  margin: var(--space-0) auto var(--space-8);
-  padding: var(--space-2) var(--space-page);
-  position: relative;
+.landing h1.landing-wordmark {
+  position: absolute;
+  top: var(--logo-top, 50%);
+  left: 0;
   z-index: 1;
-  display: grid;
-  grid-template-columns: minmax(var(--space-0), 1fr) auto minmax(var(--space-0), 1fr);
-  align-items: center;
-  gap: var(--space-2);
-  overflow: hidden;
-  background: var(--landing-logo-background);
+  width: max-content;
+  max-width: none;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  background: transparent;
   color: var(--text);
-  font-size: var(--font-size-wordmark-side);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--title-letter-spacing);
-  white-space: nowrap;
-}
-
-.landing h1 > span:first-child { text-align: right; }
-.landing h1 > span:last-child { text-align: left; }
-.landing h1 .landing-wordmark-center { font-size: var(--font-size-wordmark-center); }
-
-.landing h1 > span:not(.landing-wordmark-center) {
-  overflow: hidden;
+  letter-spacing: normal;
+  opacity: 1;
+  animation: none;
 }
 
 .landing-actions {
   width: min(100%, var(--container-max));
+  margin-top: auto;
   position: relative;
   z-index: 1;
   display: grid;

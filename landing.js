@@ -1,6 +1,7 @@
 "use strict";
 
 const musicLines = document.querySelector('[data-role="music-lines"]');
+const wordmark = document.querySelector('[data-role="landing-wordmark"]');
 
 async function loadArtists() {
   const response = await fetch('assets/artists.json');
@@ -29,6 +30,7 @@ function renderMusicLines(artists) {
   const rowGap = parseFloat(getComputedStyle(musicLines).rowGap);
   const rowHeight = (lineHeight < 10 ? fontSize * lineHeight : lineHeight) + rowGap;
   const rowCount = Math.ceil(window.innerHeight / rowHeight) + 1;
+  const wordmarkRow = Math.floor(rowCount / 2);
   const minimumDuration = parseFloat(style.getPropertyValue('--music-line-duration-min'));
   const maximumDuration = parseFloat(style.getPropertyValue('--music-line-duration-max'));
   const canvas = document.createElement('canvas');
@@ -54,6 +56,10 @@ function renderMusicLines(artists) {
     track.className = index % 2 === 0
       ? 'music-line-track music-line-track-small'
       : 'music-line-track music-line-track-large';
+    if (index === wordmarkRow) {
+      track.classList.add('music-line-track-logo-slot');
+      track.dataset.role = 'logo-slot';
+    }
     track.style.setProperty('--music-duration', `${duration}s`);
     track.style.setProperty('--music-direction', Math.random() < 0.5 ? 'normal' : 'reverse');
     firstCopy.textContent = text;
@@ -61,6 +67,20 @@ function renderMusicLines(artists) {
     track.append(firstCopy, secondCopy);
     musicLines.append(track);
   }
+
+  const logoSlot = musicLines.querySelector('[data-role="logo-slot"]');
+  if (!logoSlot || !wordmark) throw new Error('Landing wordmark row could not be created.');
+
+  wordmark.classList.toggle('music-line-track-large', logoSlot.classList.contains('music-line-track-large'));
+  wordmark.style.setProperty('--logo-top', `${logoSlot.offsetTop}px`);
+  const wordmarkStyle = getComputedStyle(wordmark);
+  context.font = `${wordmarkStyle.fontWeight} ${wordmarkStyle.fontSize} ${wordmarkStyle.fontFamily}`;
+
+  let wordmarkRepetitions = 1;
+  while (context.measureText('CHRONO   ·   '.repeat(wordmarkRepetitions)).width < window.innerWidth * 1.25) {
+    wordmarkRepetitions += 1;
+  }
+  wordmark.firstElementChild.textContent = 'CHRONO   ·   '.repeat(wordmarkRepetitions);
 }
 
 async function init() {
