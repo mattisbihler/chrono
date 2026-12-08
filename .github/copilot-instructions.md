@@ -81,7 +81,7 @@ Each card uses `display: flex; flex-direction: column; justify-content: space-be
 
 - Top: the "CHRONO" header with `letter-spacing: 0.15em`.
 - Middle: title and artist in a wrapper with `margin: auto 0` and `gap: 8px`. The title is bold with `line-height: 1.2`, so two-line titles stay compact and centered.
-- Bottom: the divider line, a small square icon, and the selected card data in a compact grid. A single selected value keeps the existing prominent date sizing. Release date is MM/YYYY, or YYYY in year-only mode. No large empty space above the divider.
+- Bottom: the divider line, the existing small square icon, and selected data values paired with 16x16 line icons in a compact grid. A single selected value keeps the existing prominent sizing. Release date is MM/YYYY, or YYYY in year-only mode. No large empty space above the divider.
 
 Typography on the card: title and selected data values are bold. The artist is a lighter weight or muted color (`#444`).
 
@@ -254,6 +254,7 @@ Define these in `:root` in `assets/site.css`:
 - Text on pastel: title and selected data in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
 - The divider line has the same color and thickness in color and black-and-white modes. It must stay visible in grayscale.
 - The small square icon has no radius.
+- Card-data labels are icons, not visible text. Icons use a 16x16 viewBox, 1px card-foreground strokes, square ends, sharp joins, and only straight lines; do not use circles or rounded corners. Keep the data values visible and provide accessible icon labels.
 - Grid gap between cards on screen: `16px`.
 
 ### 7.7 QR card (back)
@@ -342,3 +343,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Commit completed requested changes with a short message.
 - 2026-12-08: Keep create-list status spacing after Download.
 - 2026-12-08: Card fronts show selected song data below the existing divider and icon.
+- 2026-12-08: Replace visible card-data labels with consistent sharp 16x16 line icons.

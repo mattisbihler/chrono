@@ -33,11 +33,12 @@ removed by deleting the `debug/` directory and its landing-page link.
 The playlist editor checks MusicBrainz for matching recordings' first-release
 dates and falls back to Spotify's album release date when no match is found.
 The card-data selector above the song list controls which facts appear below
-the divider on the fronts; release year is selected by default. Spotify track
-data supplies song length. Use **Copy card data research prompt** to request
-other selected metrics with sources, then paste the JSON response into the field
-that appears. Imported values are checked against each song's index, title,
-artist, and selected field types.
+the divider on the fronts; release year is selected by default. Each selected
+value is paired with an accessible 16x16 line icon instead of a text label.
+Spotify track data supplies song length. Use **Copy card data research
+prompt** to request other selected metrics with sources, then paste the JSON
+response into the field that appears. Imported values are checked against each
+song's index, title, artist, and selected field types.
 
 Spotify's Web API does not expose stream totals or Shazam recognitions. The
 [Spotontrack API](https://www.spotontrack.com/api-documentation) provides some

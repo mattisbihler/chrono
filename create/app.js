@@ -76,6 +76,35 @@ const CARD_DATA_TYPES = [
     validate: value => typeof value === 'number' && Number.isFinite(value) && value >= 0
   }
 ];
+const CARD_DATA_ICON_PATHS = {
+  'release-date': [
+    { path: 'M2.5 3.5H13.5V13.5H2.5Z M2.5 5.5H13.5 M5 1.5V4 M11 1.5V4', kind: 'line' },
+    { path: 'M10.5 9.5H12.5V11.5H10.5Z', kind: 'fill' }
+  ],
+  duration: [
+    { path: 'M2.5 2.5H13.5 M2.5 13.5H13.5 M3.5 3.5H12.5L8 8L12.5 12.5H3.5L8 8Z', kind: 'line' }
+  ],
+  'shazam-tags': [
+    { path: 'M5.5 2.5H2.5V5.5 M10.5 2.5H13.5V5.5 M13.5 10.5V13.5H10.5 M5.5 13.5H2.5V10.5 M6.5 7V9 M8 5V11 M9.5 7V9', kind: 'line' }
+  ],
+  'spotify-streams': [
+    { path: 'M2.5 2.5H13.5V13.5H2.5Z M6.5 4.5L11.5 8L6.5 11.5Z', kind: 'line' }
+  ],
+  'units-sold': [
+    { path: 'M6.5 4H13.5V12H6.5L2.5 8Z', kind: 'line' },
+    { path: 'M4.5 6.5H6V8H4.5Z', kind: 'cutout' }
+  ],
+  'peak-chart': [
+    { path: 'M2.5 10.5H5.5V13.5H2.5Z M6.5 7.5H9.5V13.5H6.5Z M10.5 4.5H13.5V13.5H10.5Z', kind: 'line' },
+    { path: 'M11.5 1.5H13.5V3.5H11.5Z', kind: 'fill' }
+  ],
+  'word-count': [
+    { path: 'M2.5 2.5H13.5V10.5H6.5L3.5 13.5V10.5H2.5Z M4.5 5.5H11.5 M4.5 8H10.5', kind: 'line' }
+  ],
+  earnings: [
+    { path: 'M11.5 3.5H4.5V6.5H11.5V9.5H4.5V12.5H11.5 M8 1.5V14.5', kind: 'line' }
+  ]
+};
 const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = size => encode(crypto.getRandomValues(new Uint8Array(size)));
@@ -186,6 +215,23 @@ function cardDataEntries(song) {
     label: typeof type.label === 'function' ? type.label(yearOnly) : type.label,
     value: type.format(song) || '—'
   }));
+}
+
+function makeCardDataIcon(id, label) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(namespace, 'svg');
+  icon.classList.add('card-stat-icon');
+  icon.setAttribute('viewBox', '0 0 16 16');
+  icon.setAttribute('role', 'img');
+  icon.setAttribute('aria-label', label);
+  icon.setAttribute('focusable', 'false');
+  CARD_DATA_ICON_PATHS[id].forEach(({ path, kind }) => {
+    const shape = document.createElementNS(namespace, 'path');
+    shape.setAttribute('d', path);
+    shape.dataset.iconKind = kind;
+    icon.append(shape);
+  });
+  return icon;
 }
 
 function validResearchSources(sources, requestedFields) {
@@ -619,14 +665,11 @@ function makeCard(song) {
   entries.forEach(({ id, label, value }) => {
     const stat = document.createElement('div');
     stat.className = 'card-stat';
-    stat.dataset.field = id;
-    const statLabel = document.createElement('span');
-    statLabel.className = 'card-stat-label';
-    statLabel.textContent = label;
+    const icon = makeCardDataIcon(id, label);
     const statValue = document.createElement('span');
     statValue.className = 'card-stat-value';
     statValue.textContent = value;
-    stat.append(statLabel, statValue);
+    stat.append(icon, statValue);
     stats.append(stat);
   });
 
@@ -762,6 +805,32 @@ function wrapPdfText(context, text, maxWidth, maxLines) {
   return lines;
 }
 
+function drawCardDataIcon(context, id, x, y, size, foreground, background) {
+  const scale = size / 16;
+  context.save();
+  context.translate(x, y);
+  context.scale(scale, scale);
+  context.lineWidth = 1;
+  context.lineCap = 'butt';
+  context.lineJoin = 'miter';
+  CARD_DATA_ICON_PATHS[id].forEach(({ path, kind }) => {
+    const shape = new Path2D(path);
+    if (kind === 'fill') {
+      context.fillStyle = foreground;
+      context.fill(shape);
+    } else if (kind === 'cutout') {
+      context.fillStyle = background;
+      context.fill(shape);
+      context.strokeStyle = foreground;
+      context.stroke(shape);
+    } else {
+      context.strokeStyle = foreground;
+      context.stroke(shape);
+    }
+  });
+  context.restore();
+}
+
 function drawPdfCard(context, song, x, y, size, palette) {
   const scale = 150 / 96;
   const inset = 16 * scale;
@@ -793,14 +862,9 @@ function drawPdfCard(context, song, x, y, size, palette) {
   const entries = cardDataEntries(song);
   const statRows = Math.ceil(entries.length / 2);
   const singleStat = entries.length === 1;
-  const singleReleaseDate = singleStat && entries[0].id === 'release-date';
-  const labelFontSize = (singleStat ? 7 : 6) * 4 / 3 * scale;
+  const iconSize = 16 * scale;
   const valueFontSize = (singleStat ? 22 : 8) * 4 / 3 * scale;
-  const statRowHeight = singleReleaseDate
-    ? valueFontSize
-    : singleStat
-    ? labelFontSize * 1.1 + valueFontSize * 1.1 + scale
-    : valueFontSize * 1.1;
+  const statRowHeight = Math.max(iconSize, valueFontSize * 1.1);
   const statsHeight = entries.length ? statRows * statRowHeight + Math.max(0, statRows - 1) * 4 * scale : 0;
   const footerHeight = 6 * scale + 10 * scale + statsHeight;
   const footerTop = y + size - padding - footerHeight;
@@ -834,37 +898,25 @@ function drawPdfCard(context, song, x, y, size, palette) {
   context.fillRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
   context.strokeRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
 
-  entries.forEach(({ id, label, value }, index) => {
+  entries.forEach(({ id, value }, index) => {
     const column = singleStat ? 0 : index % 2;
     const row = singleStat ? 0 : Math.floor(index / 2);
     const columnCount = singleStat ? 1 : 2;
     const cellWidth = contentWidth / columnCount;
     const cellX = x + inset + cellWidth * (column + 0.5);
     const cellTop = footerTop + 16 * scale + row * (statRowHeight + 4 * scale);
-    context.fillStyle = colors.foreground;
-    context.font = `${labelFontSize}px ${palette.font}`;
-    if (singleStat && !singleReleaseDate) {
-      context.fillText(label, cellX, cellTop + labelFontSize * 0.55);
-    } else if (!singleStat) {
-      const valueWidth = cellWidth - 8 * scale - context.measureText(label).width;
-      context.font = `700 ${valueFontSize}px ${palette.font}`;
-      const valueLines = wrapPdfText(context, value, valueWidth, 1);
-      const valueText = valueLines[0] || '—';
-      const labelWidth = context.measureText(label).width;
-      const totalWidth = labelWidth + 4 * scale + context.measureText(valueText).width;
-      const labelLeft = cellX - totalWidth / 2;
-      context.font = `${labelFontSize}px ${palette.font}`;
-      context.textAlign = 'left';
-      context.fillText(label, labelLeft, cellTop + valueFontSize * 0.55);
-      context.font = `700 ${valueFontSize}px ${palette.font}`;
-      context.fillText(valueText, labelLeft + labelWidth + 4 * scale, cellTop + valueFontSize * 0.55);
-      context.textAlign = 'center';
-      return;
-    }
     context.font = `700 ${valueFontSize}px ${palette.font}`;
-    const valueLines = wrapPdfText(context, value, cellWidth - 4 * scale, 1);
-    context.fillText(valueLines[0] || '—', cellX, cellTop +
-      (singleReleaseDate ? valueFontSize / 2 : labelFontSize + scale + valueFontSize * 0.55));
+    const iconGap = 4 * scale;
+    const valueWidth = cellWidth - 8 * scale - iconSize - iconGap;
+    const valueLines = wrapPdfText(context, value, valueWidth, 1);
+    const valueText = valueLines[0] || '—';
+    const totalWidth = iconSize + iconGap + context.measureText(valueText).width;
+    const left = cellX - totalWidth / 2;
+    const iconTop = cellTop + (statRowHeight - iconSize) / 2;
+    drawCardDataIcon(context, id, left, iconTop, iconSize, colors.foreground, colors.background);
+    context.textAlign = 'left';
+    context.fillText(valueText, left + iconSize + iconGap, cellTop + statRowHeight / 2);
+    context.textAlign = 'center';
   });
 }
 

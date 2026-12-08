@@ -54,8 +54,7 @@
   --font-size-card-artist: 10pt;
   --font-size-card-year: 22pt;
   --font-size-card-stat: 8pt;
-  --font-size-card-stat-label: 6pt;
-  --space-card-stat-gap: 1px;
+  --icon-card-data-size: 16px;
   --font-weight-medium: 600;
   --font-weight-bold: 700;
   --line-height-body: 1.5;
@@ -586,11 +585,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   gap: var(--space-1) var(--space-2);
 }
 .card-stats[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
-.card-stats[data-count="1"] .card-stat {
-  flex-direction: column;
-  gap: var(--space-card-stat-gap);
-}
-.card-stats[data-count="1"] .card-stat[data-field="release-date"] .card-stat-label { display: none; }
 .card-stat {
   min-width: 0;
   display: flex;
@@ -598,16 +592,26 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   align-items: center;
   gap: var(--space-1);
 }
-.card-stat-label {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: var(--font-size-card-stat-label);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-tight);
-  opacity: 0.72;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.card-stat-icon {
+  width: var(--icon-card-data-size);
+  height: var(--icon-card-data-size);
+  flex: 0 0 var(--icon-card-data-size);
+  overflow: visible;
+  color: var(--card-foreground);
 }
+.card-stat-icon [data-icon-kind="line"],
+.card-stat-icon [data-icon-kind="cutout"] {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--line-width);
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+.card-stat-icon [data-icon-kind="fill"] {
+  fill: currentColor;
+  stroke: none;
+}
+.card-stat-icon [data-icon-kind="cutout"] { fill: var(--card-background); }
 .card-stat-value {
   max-width: 100%;
   overflow: hidden;
@@ -774,7 +778,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   .card-artist { color: #444; }
   .card-title { font-size: var(--font-size-card-title); }
   .card-artist { font-size: var(--font-size-card-artist); }
-  .card-stat-label { font-size: var(--font-size-card-stat-label); }
   .card-stat-value { font-size: var(--font-size-card-stat); }
   .card-stats[data-count="1"] .card-stat-value { font-size: var(--font-size-card-year); }
   .card-divider::after { background: var(--print-bg); }
