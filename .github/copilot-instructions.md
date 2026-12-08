@@ -62,6 +62,7 @@ Behavior:
 - Songs can be filtered by year and searched by song title or artist.
 - Selected card-data fields are editable in place in the list, with their corresponding icons.
 - The active playlist and song-data edits persist across reloads and navigation. Replace them only after a new playlist is explicitly started and successfully loaded.
+- The New Playlist button stays in its toolbar position while the playlist URL form is open.
 - Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
 - "Copy batch research prompt" copies the prompt with the current batch and selected data types, except song length, which is provided by Spotify and must never be included in an AI prompt. The AI receives only each song's original one-based playlist ID, name, and artist. For batches larger than 20 songs, the prompt tells the AI not to search and to answer only from its existing knowledge. For year-only prompts in this no-search mode, the year is the earliest known year the underlying musical work was composed or first released, not the year of a specific performance, recording, cover, or arrangement. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist IDs.
 - Imported JSON is validated against the copied batch's playlist IDs, names, artists, and selected field types. Mismatches are reported to the user. They are not applied silently.
@@ -385,3 +386,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Keep landing artist text static on one line and action labels smaller than CHRONO.
 - 2026-12-08: Replace the landing artist backdrop and repeated-text actions with three compact icon buttons beneath a modest CHRONO wordmark.
 - 2026-12-08: Group create-page export controls in a collapsed menu, keep year filters in one scrollable row, and improve spacing between sections.
+- 2026-12-08: Keep the New Playlist button in place while entering a new playlist URL.

@@ -1464,7 +1464,6 @@ form.addEventListener('submit', event => {
 });
 $('new-playlist').addEventListener('click', () => {
   form.hidden = false;
-  $('new-playlist').hidden = true;
   $('playlist-url').value = '';
   $('playlist-url').focus();
 });
