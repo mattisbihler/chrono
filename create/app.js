@@ -146,8 +146,15 @@ function setPreviewState(uri, isPlaying) {
 }
 
 function handlePreviewPlaybackUpdate(uri, event) {
-  if (event.data?.isPaused && previewSongUri !== uri) return;
-  setPreviewState(uri, !event.data?.isPaused);
+  if (event.data?.playingURI !== uri || typeof event.data.isPaused !== 'boolean') return;
+  if (event.data.isPaused && previewSongUri !== uri) return;
+  setPreviewState(uri, !event.data.isPaused);
+  pruneSpotifyPreviewPlayers();
+}
+
+function handlePreviewPlaybackStarted(uri, event) {
+  if (event.data?.playingURI !== uri) return;
+  setPreviewState(uri, true);
   pruneSpotifyPreviewPlayers();
 }
 
@@ -173,7 +180,7 @@ function createSpotifyPreviewController(song) {
           player.ready = true;
           updatePreviewButtons();
         });
-        controller.addListener('playback_started', event => handlePreviewPlaybackUpdate(uri, event));
+        controller.addListener('playback_started', event => handlePreviewPlaybackStarted(uri, event));
         controller.addListener('playback_update', event => handlePreviewPlaybackUpdate(uri, event));
         updatePreviewButtons();
       }
