@@ -32,12 +32,14 @@ const CARD_DATA_TYPES = [
     id: 'release-date',
     label: yearOnlyMode => yearOnlyMode ? 'Release year' : 'Release date',
     responseFields: yearOnlyMode => [yearOnlyMode ? 'year' : 'release_date'],
+    researchGuidance: "Prefer the matched recording's MusicBrainz first-release date; if unavailable, use an official artist or label source. Exclude reissues.",
     format: song => yearOnly ? releaseYear(song.releaseDate) : song.releaseDate
   },
   {
     id: 'duration',
     label: 'Length',
     responseFields: ['duration_seconds'],
+    researchGuidance: 'Use the supplied Spotify duration when present; otherwise use Spotify track metadata. Do not estimate.',
     format: song => formatDuration(song.durationMs),
     validate: value => Number.isInteger(value) && value >= 0
   },
@@ -45,6 +47,7 @@ const CARD_DATA_TYPES = [
     id: 'shazam-tags',
     label: 'Shazams',
     responseFields: ['shazam_tags'],
+    researchGuidance: 'Use only a song-specific cumulative recognition count explicitly published by Shazam or an authorized analytics source. A chart rank or ShazamKit match is not a recognition total; otherwise return null.',
     format: song => formatCompactNumber(song.shazamTags),
     validate: value => Number.isInteger(value) && value >= 0
   },
@@ -52,6 +55,7 @@ const CARD_DATA_TYPES = [
     id: 'spotify-streams',
     label: 'Streams',
     responseFields: ['spotify_streams'],
+    researchGuidance: 'Prefer a stream total explicitly displayed by Spotify. Kworb cumulative totals are a useful secondary source, but are chart-derived and may not include all plays; do not present them as a complete Spotify total.',
     format: song => formatCompactNumber(song.spotifyStreams),
     validate: value => Number.isInteger(value) && value >= 0
   },
@@ -59,6 +63,7 @@ const CARD_DATA_TYPES = [
     id: 'units-sold',
     label: 'Units sold',
     responseFields: ['units_sold'],
+    researchGuidance: 'Use only exact track-level sales disclosed by a reliable source. Certification thresholds (such as RIAA awards) may include streaming equivalents and are not exact sales; otherwise return null.',
     format: song => formatCompactNumber(song.unitsSold),
     validate: value => Number.isInteger(value) && value >= 0
   },
@@ -66,6 +71,7 @@ const CARD_DATA_TYPES = [
     id: 'peak-chart',
     label: 'Peak',
     responseFields: ['peak_chart_position', 'peak_chart_name'],
+    researchGuidance: "Use the official chart publisher's historical archive (for example, Billboard or Official Charts Company). Treat MusicBrainz and Wikidata as corroboration, not complete primary chart records. Report chart and country.",
     format: song => song.peakChartPosition == null
       ? ''
       : `#${song.peakChartPosition}${song.peakChartName ? ` ${song.peakChartName}` : ''}`,
@@ -78,6 +84,7 @@ const CARD_DATA_TYPES = [
     id: 'word-count',
     label: 'Words',
     responseFields: ['word_count'],
+    researchGuidance: 'Count from an official or licensed lyrics source only; never return lyrics. If a reliable source is unavailable, return null.',
     format: song => formatCompactNumber(song.wordCount),
     validate: value => Number.isInteger(value) && value >= 0
   },
@@ -85,6 +92,7 @@ const CARD_DATA_TYPES = [
     id: 'earnings',
     label: 'Est. USD',
     responseFields: ['estimated_earnings_usd'],
+    researchGuidance: 'Use only track-specific earnings publicly reported by a reliable source. Do not estimate from streams using a generic royalty rate; otherwise return null.',
     format: song => formatCompactCurrency(song.estimatedEarningsUsd),
     validate: value => typeof value === 'number' && Number.isFinite(value) && value >= 0
   }
@@ -263,8 +271,15 @@ function aiReleaseDatePrompt(selectedTypes = selectedCardDataTypes(), yearOnlyMo
     const label = typeof type.label === 'function' ? type.label(yearOnlyMode) : type.label;
     return `${label}: ${cardDataResponseFields(type, yearOnlyMode).join(', ')}`;
   });
+  const sourceGuidance = selectedTypes.map(type => {
+    const label = typeof type.label === 'function' ? type.label(yearOnlyMode) : type.label;
+    return `- ${label}: ${type.researchGuidance}`;
+  });
+  const sampleSources = Object.fromEntries(selectedTypes.flatMap(type =>
+    cardDataResponseFields(type, yearOnlyMode).map(field => [field, 'https://example.com/source'])
+  ));
   const dateFormat = yearOnlyMode ? 'YYYY' : 'MM/YYYY';
-  return `Research the selected data for each song below using reputable public sources. Prefer primary or official sources. Do not guess: return null for any value that cannot be verified confidently. For release dates, use the song's original release, not a later reissue; format the selected date as ${dateFormat}. For duration, return whole seconds. Return counts, word counts, chart positions, and USD earnings as JSON numbers without commas or suffixes. For Shazam, use cumulative recognitions/searches where publicly available. For units sold, use documented sales/certifications rather than estimates. For chart position, report the best numeric peak and name the chart and country. Estimate earnings in USD only when a defensible public estimate exists; otherwise use null. Count words from the lyrics without quoting or returning any lyrics. Include a "sources" object mapping each researched field to an absolute source URL or null.\n\nSelected data fields:\n${requestedData.join('\n')}\n\nReturn only a JSON array, with one object per song, preserving index, title, and artist exactly, with all selected data fields present (use null when unavailable). Example: ${JSON.stringify({ ...sample, sources: { [cardDataResponseFields(selectedTypes[0], yearOnlyMode)[0]]: 'https://example.com/source' } })}\n\nSongs:\n${JSON.stringify(tracks, null, 2)}`;
+  return `Research the selected data for each song below using reputable public sources. Prefer primary or official sources. Do not guess: return null for any value that cannot be verified confidently. Format release dates as ${dateFormat}, durations as whole seconds, and counts, chart positions, and USD earnings as JSON numbers without commas or suffixes. Include a "sources" object mapping each researched field to an absolute source URL or null.\n\nSource guidance:\n${sourceGuidance.join('\n')}\n\nSelected data fields:\n${requestedData.join('\n')}\n\nReturn only a JSON array, with one object per song, preserving index, title, and artist exactly, with all selected data fields present (use null when unavailable). Example: ${JSON.stringify({ ...sample, sources: sampleSources })}\n\nSongs:\n${JSON.stringify(tracks, null, 2)}`;
 }
 
 async function copyAiReleaseDatePrompt() {
