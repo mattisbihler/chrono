@@ -19,20 +19,12 @@ phone scanner. The interface uses a minimal monochrome dark theme.
 ├── create/
 │   ├── index.html      # Playlist input and printable QR-card generation
 │   └── app.js          # Spotify playlist editing, card options, and QR generation
-└── debug/
-    ├── index.html      # Offline version of the playlist editor
-    └── songs.json      # Debug-only sample songs
 ```
 
 The scanner shows only playback controls and a subtle indicator, never the
 track's identifying details. Choose **Play on** to use the current Spotify
 device, a connected device, or Spotify on the phone. QR cards can be printed
 from the browser's print dialog.
-
-The optional `/debug/` view uses the playlist editor with local `songs.json`
-sample data. It makes no Spotify or MusicBrainz requests; printable sample
-cards omit QR codes because the sample data has no Spotify links. It can be
-removed by deleting the `debug/` directory and its landing-page link.
 
 The playlist editor checks MusicBrainz for matching recordings' first-release
 dates and falls back to Spotify's album release date when no match is found.

@@ -360,3 +360,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Slow the landing artist-name drift.
 - 2026-12-08: Vary landing artist-line sizes and add vertical spacing to prevent overlap.
 - 2026-12-08: Center a larger static white CHRONO wordmark with repeats on both sides.
+- 2026-12-08: Remove the debug view and its offline sample mode.
