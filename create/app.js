@@ -908,10 +908,17 @@ function render(allSongs, playlist) {
   enrichOriginalReleaseDates();
 }
 
+function updatePlaylistTitle() {
+  const playlistTitle = document.querySelector('[data-role="playlist-title"]');
+  playlistTitle.textContent = activePlaylistName;
+  playlistTitle.hidden = !activePlaylistName;
+}
+
 function showSongList() {
   selectedYearFilter = null;
   renderSongList();
   form.hidden = true;
+  updatePlaylistTitle();
   $('new-playlist').hidden = false;
   $('generate').disabled = false;
   $('download').disabled = false;
@@ -1052,6 +1059,7 @@ function restorePlaylistState(savedState) {
   }
   $('ai-response').hidden = settings.aiResponseVisible !== true;
   form.hidden = true;
+  updatePlaylistTitle();
   $('new-playlist').hidden = false;
   $('generate').disabled = false;
   $('download').disabled = false;
