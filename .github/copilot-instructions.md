@@ -279,7 +279,7 @@ Define these in `:root` in `assets/site.css`:
 
 - The background shows alternating large and small, bold, grey artist-name lines with enough spacing to prevent descenders from overlapping; they drift very slowly in random directions and at random speeds.
 - Artist names are editable in `assets/artists.json`.
-- The Chrono logo has a near-black background to keep the moving text from distracting it.
+- The static white CHRONO wordmark sits centered on a near-black background, is larger than before, and repeats to both sides to keep it distinct from the moving artist lines.
 
 ## 8. Data, APIs, and security
 
@@ -359,3 +359,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Reserve consistent two-line heights for song names and artists on every card.
 - 2026-12-08: Slow the landing artist-name drift.
 - 2026-12-08: Vary landing artist-line sizes and add vertical spacing to prevent overlap.
+- 2026-12-08: Center a larger static white CHRONO wordmark with repeats on both sides.

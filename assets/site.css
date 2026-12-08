@@ -75,6 +75,8 @@
   --animation-delay-long: 360ms;
   --reduced-motion-duration: 0.01ms;
   --landing-logo-background: #050505;
+  --font-size-wordmark-side: clamp(0.875rem, 2.5vw, 1.5rem);
+  --font-size-wordmark-center: clamp(2.5rem, 8vw, 5rem);
   --music-line-color: #555555;
   --music-line-size-small: clamp(2.5rem, 8vw, 7rem);
   --music-line-size-large: clamp(3.5rem, 11vw, 10rem);
@@ -175,16 +177,31 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 
 .landing h1 {
-  width: min(100%, var(--container-max));
+  width: 100vw;
+  max-width: none;
   margin: var(--space-0) auto var(--space-8);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-page);
   position: relative;
   z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(var(--space-0), 1fr) auto minmax(var(--space-0), 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
   background: var(--landing-logo-background);
-  font-size: var(--font-size-title);
+  color: var(--text);
+  font-size: var(--font-size-wordmark-side);
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--title-letter-spacing);
-  text-align: center;
+  white-space: nowrap;
+}
+
+.landing h1 > span:first-child { text-align: right; }
+.landing h1 > span:last-child { text-align: left; }
+.landing h1 .landing-wordmark-center { font-size: var(--font-size-wordmark-center); }
+
+.landing h1 > span:not(.landing-wordmark-center) {
+  overflow: hidden;
 }
 
 .landing-actions {
