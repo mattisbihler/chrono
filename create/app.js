@@ -23,6 +23,7 @@ let monochrome = false;
 let duplex = false;
 let singleArtist = false;
 let cardSpacing = false;
+let printerMargin = false;
 let yearOnly = true;
 let selectedYearFilter = null;
 let aiPromptState = null;
@@ -887,7 +888,7 @@ function showSongList() {
 }
 
 function printLayout() {
-  const margin = cardSpacing ? 3 : 0;
+  const margin = printerMargin ? 4 : cardSpacing ? 3 : 0;
   const gap = cardSpacing ? 16 * 25.4 / 96 + 2 : 0;
   const cardSize = (210 - 2 * margin - 3 * gap) / 4;
   const rowsPerPage = Math.floor((297 - 2 * margin + gap) / (cardSize + gap));
@@ -1352,6 +1353,10 @@ $('artist-mode').addEventListener('click', event => {
 $('spacing-mode').addEventListener('click', event => {
   cardSpacing = !cardSpacing;
   event.currentTarget.setAttribute('aria-pressed', String(cardSpacing));
+});
+$('print-margin-mode').addEventListener('click', event => {
+  printerMargin = !printerMargin;
+  event.currentTarget.setAttribute('aria-pressed', String(printerMargin));
 });
 $('year-only-mode').addEventListener('click', event => {
   yearOnly = !yearOnly;

@@ -51,6 +51,7 @@ Defaults:
 - Black & white: off.
 - Month: off. Year-only display is the default. Turning Month on shows MM/YYYY.
 - Spacing: off.
+- An optional 4 mm printer margin is controlled independently from card spacing.
 
 Behavior:
 - The select-all toggle selects or deselects all songs currently shown in the list, respecting any active filter or search.
@@ -373,3 +374,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Send only song ID, name, and artist to card-data prompts; require those identifiers in responses and prohibit searching for batches over 20.
 - 2026-12-08: In no-search year prompts, use the original musical work's composition or first-release year, not the year of the listed performance or arrangement.
 - 2026-12-08: Remove outer outlines from generated card fronts and backs while keeping the QR frame.
+- 2026-12-08: Add an optional 4 mm printer margin independent of card spacing.
