@@ -147,6 +147,12 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--line-height-tight);
 }
 
+.landing-header {
+  width: var(--full-size);
+  display: flex;
+  justify-content: flex-start;
+}
+
 .landing-actions {
   display: flex;
   flex-direction: column;
@@ -164,6 +170,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text);
   font-size: var(--font-size-small);
 }
+.landing-settings { align-self: flex-start; }
 .landing-action-icon {
   flex: 0 0 var(--space-5);
   width: var(--space-5);

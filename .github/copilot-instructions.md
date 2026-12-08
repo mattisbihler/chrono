@@ -286,7 +286,7 @@ Define these in `:root` in `assets/site.css`:
 ### 7.10 Landing page
 - Use a black background from the existing dark theme.
 - Show a modest CHRONO wordmark at the top.
-- Show three small, clean buttons for Play, Create, and Settings, each with a matching icon.
+- Show a Settings button at the top-left, followed by Play and Create actions beneath the wordmark.
 - Landing action buttons use the same height as other app buttons.
 - Keep the layout simple and consistent with the rest of the app.
 
@@ -392,3 +392,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Separate AI prompt and JSON import tools into their own collapsed dropdown.
 - 2026-12-08: Match landing action button height to the shared button height.
 - 2026-12-08: Start new playlists from the landing page instead of the create-page toolbar.
+- 2026-12-08: Place the landing Settings button at the top-left.
