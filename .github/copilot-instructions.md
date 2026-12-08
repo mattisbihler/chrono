@@ -287,6 +287,7 @@ Define these in `:root` in `assets/site.css`:
 - Use a black background from the existing dark theme.
 - Show a modest CHRONO wordmark at the top.
 - Show three small, clean buttons for Play, Create, and Settings, each with a matching icon.
+- Landing action buttons use the same height as other app buttons.
 - Keep the layout simple and consistent with the rest of the app.
 
 ## 8. Data, APIs, and security
@@ -389,3 +390,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Group card options and card-data selection in collapsed export settings, keep AI tools in a separate dropdown, keep year filters in one scrollable row, and improve spacing between sections.
 - 2026-12-08: Keep the New Playlist button in place while entering a new playlist URL.
 - 2026-12-08: Separate AI prompt and JSON import tools into their own collapsed dropdown.
+- 2026-12-08: Match landing action button height to the shared button height.

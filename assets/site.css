@@ -155,7 +155,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 
 .landing-action {
-  min-height: var(--space-10);
   display: flex;
   align-items: center;
   justify-content: center;
