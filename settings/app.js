@@ -43,6 +43,36 @@ function showError(error) {
   console.error('Unable to save Spotify client ID setting.', error);
 }
 
+function saveClientId() {
+  const clientId = clientIdInput.value.trim();
+  if (!clientId) {
+    clientIdInput.setCustomValidity('Enter a Spotify client ID.');
+    status.textContent = 'Error: Enter a Spotify client ID.';
+    return;
+  }
+
+  clientIdInput.setCustomValidity('');
+  try {
+    if (clientId === DEFAULT_CLIENT_ID) {
+      localStorage.removeItem(CLIENT_ID_KEY);
+    } else {
+      localStorage.setItem(CLIENT_ID_KEY, clientId);
+    }
+    status.textContent = 'Saved: Spotify will use this client ID the next time you connect.';
+  } catch (error) {
+    showError(error);
+  }
+}
+
+function saveFlipToPlay() {
+  try {
+    localStorage.setItem(FLIP_TO_PLAY_KEY, String(flipToPlayInput.checked));
+    status.textContent = 'Saved: Playback settings are updated.';
+  } catch (error) {
+    showError(error);
+  }
+}
+
 function init() {
   try {
     clientIdInput.value = localStorage.getItem(CLIENT_ID_KEY) || DEFAULT_CLIENT_ID;
@@ -59,53 +89,39 @@ function init() {
     hasOrientationReading(1500).then(setMotionAvailable);
   }
 
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const clientId = clientIdInput.value.trim();
-    if (!clientId) {
-      clientIdInput.setCustomValidity('Enter a Spotify client ID.');
-      clientIdInput.reportValidity();
-      return;
-    }
+  form.addEventListener('submit', event => event.preventDefault());
 
-    clientIdInput.setCustomValidity('');
-    try {
-      if (clientId === DEFAULT_CLIENT_ID) {
-        localStorage.removeItem(CLIENT_ID_KEY);
-      } else {
-        localStorage.setItem(CLIENT_ID_KEY, clientId);
-      }
-      localStorage.setItem(FLIP_TO_PLAY_KEY, String(flipToPlayInput.checked));
-      status.textContent = 'Saved: Spotify will use this client ID the next time you connect, and playback settings are updated.';
-    } catch (error) {
-      showError(error);
-    }
-  });
-
-  clientIdInput.addEventListener('input', () => clientIdInput.setCustomValidity(''));
+  clientIdInput.addEventListener('input', saveClientId);
   flipToPlayInput.addEventListener('change', async () => {
-    if (!flipToPlayInput.checked) return;
-    try {
-      if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+    if (flipToPlayInput.checked && window.DeviceOrientationEvent
+      && typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+      try {
         const permission = await window.DeviceOrientationEvent.requestPermission();
         if (permission !== 'granted') {
           flipToPlayInput.checked = false;
           motionSupport.textContent = 'Motion sensor permission was not granted.';
+          saveFlipToPlay();
           return;
         }
-        setMotionAvailable(await hasOrientationReading(1500));
+        if (!await hasOrientationReading(1500)) {
+          setMotionAvailable(false);
+          saveFlipToPlay();
+          return;
+        }
+      } catch (error) {
+        flipToPlayInput.checked = false;
+        motionSupport.textContent = 'Motion sensor permission could not be requested.';
+        console.error('Unable to access the device motion sensor.', error);
       }
-    } catch (error) {
-      flipToPlayInput.checked = false;
-      motionSupport.textContent = 'Motion sensor permission could not be requested.';
-      console.error('Unable to access the device motion sensor.', error);
     }
+    saveFlipToPlay();
   });
 
   resetButton.addEventListener('click', () => {
     try {
       localStorage.removeItem(CLIENT_ID_KEY);
       clientIdInput.value = DEFAULT_CLIENT_ID;
+      clientIdInput.setCustomValidity('');
       status.textContent = 'Saved: Using Chrono’s default Spotify client ID.';
     } catch (error) {
       showError(error);
