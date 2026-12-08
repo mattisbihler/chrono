@@ -26,10 +26,10 @@ Each item below is a decision the user made. Do not reverse it.
 ### 2.1 Scanner (play page)
 
 - Show only playback controls and the subtle playing indicator. Never show track title, artist, album, cover art, or any other metadata on this page.
-- Play and pause icons are centered horizontally and vertically in the button.
+- Play and pause use Material Symbols Sharp (`play_arrow` and `pause`) and are centered horizontally and vertically in the button.
 - The play button has a 1px `--border` outline, like the frame around the QR code.
 - The play icon has square corners and matches the pause icon in shape and visual weight. No icon has rounded corners.
-- The playing indicator uses the same pastel colors as the song cards. They are the only colorful element on the website.
+- The playing indicator uses the same pastel colors as the song cards. Card-data icons use the muted slate-blue color specified in section 7.6.
 - The back button on the create page uses the same component and styling as the back button on the play page. The play page is the reference.
 - If no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
 
@@ -89,7 +89,7 @@ The grid gap between cards on screen is `16px`.
 ### 2.6 Visual theme
 
 - Dark, flat, monochrome. Full spec in section 7.
-- Pastel colors are the only accent colors. They appear only on song cards and the playing indicator.
+- Pastel colors appear only on song cards and the playing indicator. Card-data icons use the muted slate-blue icon color.
 
 ### 2.7 Motion-gated playback
 
@@ -186,6 +186,7 @@ Define these in `:root` in `assets/site.css`:
   --border-hover: #555555;
   --text: #e6e6e6;
   --text-muted: #8f8f8f;
+  --card-stat-icon-color: #52687e;
 
   /* Card colors */
   --card-artist: #444444;      /* artist text on pastel cards */
@@ -224,7 +225,7 @@ Define these in `:root` in `assets/site.css`:
 
 ### 7.3 Typography
 
-- Use the system sans-serif stack (`--font-sans`). No web fonts. No decorative fonts.
+- Use the system sans-serif stack (`--font-sans`). No web fonts except Material Symbols Sharp for icons. No decorative fonts.
 - Body text: 16px, regular weight.
 - Titles and chip labels: bold.
 - Secondary text (labels, counts, placeholders): `--text-muted`.
@@ -257,7 +258,7 @@ Define these in `:root` in `assets/site.css`:
 - Text on pastel: title and selected data in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
 - The divider line has the same color and thickness in color and black-and-white modes. It must stay visible in grayscale.
 - The small square icon has no radius.
-- Card-data labels are icons, not visible text. Icons use a 16x16 viewBox, 1px card-foreground strokes, square ends, sharp joins, and only straight lines; do not use circles or rounded corners. Keep the data values visible and provide accessible icon labels.
+- Card-data labels use Material Symbols Sharp: `calendar_today`, `hourglass_empty`, `graphic_eq`, `smart_display`, `sell`, `leaderboard`, `chat_bubble`, and `attach_money`, in that order. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels.
 - Grid gap between cards on screen: `16px`.
 
 ### 7.7 QR card (back)
@@ -325,7 +326,7 @@ Run this before reporting a change as done:
 - Making Download replace or alter the on-screen list.
 - Adding any border-radius, box-shadow, or gradient.
 - Using pure #000 or #fff, except `--qr-background`.
-- Adding colors beyond the pastel palette.
+- Adding colors beyond the pastel palette and the muted slate-blue card-data icon color.
 - Reintroducing `makeCircuit()` or circuit decorations.
 - Adding frameworks, libraries, or a build step.
 - Changing the page structure while restyling.
@@ -361,3 +362,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Vary landing artist-line sizes and add vertical spacing to prevent overlap.
 - 2026-12-08: Center a larger static white CHRONO wordmark with repeats on both sides.
 - 2026-12-08: Remove the debug view and its offline sample mode.
+- 2026-12-08: Use Material Symbols Sharp for card-data and playback icons.

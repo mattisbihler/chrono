@@ -89,34 +89,15 @@ const CARD_DATA_TYPES = [
     validate: value => typeof value === 'number' && Number.isFinite(value) && value >= 0
   }
 ];
-const CARD_DATA_ICON_PATHS = {
-  'release-date': [
-    { path: 'M2.5 3.5H13.5V13.5H2.5Z M2.5 5.5H13.5 M5 1.5V4 M11 1.5V4', kind: 'line' },
-    { path: 'M10.5 9.5H12.5V11.5H10.5Z', kind: 'fill' }
-  ],
-  duration: [
-    { path: 'M2.5 2.5H13.5 M2.5 13.5H13.5 M3.5 3.5H12.5L8 8L12.5 12.5H3.5L8 8Z', kind: 'line' }
-  ],
-  'shazam-tags': [
-    { path: 'M5.5 2.5H2.5V5.5 M10.5 2.5H13.5V5.5 M13.5 10.5V13.5H10.5 M5.5 13.5H2.5V10.5 M6.5 7V9 M8 5V11 M9.5 7V9', kind: 'line' }
-  ],
-  'spotify-streams': [
-    { path: 'M2.5 2.5H13.5V13.5H2.5Z M6.5 4.5L11.5 8L6.5 11.5Z', kind: 'line' }
-  ],
-  'units-sold': [
-    { path: 'M6.5 4H13.5V12H6.5L2.5 8Z', kind: 'line' },
-    { path: 'M4.5 6.5H6V8H4.5Z', kind: 'cutout' }
-  ],
-  'peak-chart': [
-    { path: 'M2.5 10.5H5.5V13.5H2.5Z M6.5 7.5H9.5V13.5H6.5Z M10.5 4.5H13.5V13.5H10.5Z', kind: 'line' },
-    { path: 'M11.5 1.5H13.5V3.5H11.5Z', kind: 'fill' }
-  ],
-  'word-count': [
-    { path: 'M2.5 2.5H13.5V10.5H6.5L3.5 13.5V10.5H2.5Z M4.5 5.5H11.5 M4.5 8H10.5', kind: 'line' }
-  ],
-  earnings: [
-    { path: 'M11.5 3.5H4.5V6.5H11.5V9.5H4.5V12.5H11.5 M8 1.5V14.5', kind: 'line' }
-  ]
+const CARD_DATA_SYMBOLS = {
+  'release-date': 'calendar_today',
+  duration: 'hourglass_empty',
+  'shazam-tags': 'graphic_eq',
+  'spotify-streams': 'smart_display',
+  'units-sold': 'sell',
+  'peak-chart': 'leaderboard',
+  'word-count': 'chat_bubble',
+  earnings: 'attach_money'
 };
 const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -231,19 +212,11 @@ function cardDataEntries(song) {
 }
 
 function makeCardDataIcon(id, label) {
-  const namespace = 'http://www.w3.org/2000/svg';
-  const icon = document.createElementNS(namespace, 'svg');
-  icon.classList.add('card-stat-icon');
-  icon.setAttribute('viewBox', '0 0 16 16');
+  const icon = document.createElement('span');
+  icon.className = 'card-stat-icon material-symbols-sharp';
   icon.setAttribute('role', 'img');
   icon.setAttribute('aria-label', label);
-  icon.setAttribute('focusable', 'false');
-  CARD_DATA_ICON_PATHS[id].forEach(({ path, kind }) => {
-    const shape = document.createElementNS(namespace, 'path');
-    shape.setAttribute('d', path);
-    shape.dataset.iconKind = kind;
-    icon.append(shape);
-  });
+  icon.textContent = CARD_DATA_SYMBOLS[id];
   return icon;
 }
 
@@ -784,33 +757,17 @@ function wrapPdfText(context, text, maxWidth, maxLines) {
   return lines;
 }
 
-function drawCardDataIcon(context, id, x, y, size, foreground, background) {
-  const scale = size / 16;
+function drawCardDataIcon(context, id, x, y, size, color) {
   context.save();
-  context.translate(x, y);
-  context.scale(scale, scale);
-  context.lineWidth = 1;
-  context.lineCap = 'butt';
-  context.lineJoin = 'miter';
-  CARD_DATA_ICON_PATHS[id].forEach(({ path, kind }) => {
-    const shape = new Path2D(path);
-    if (kind === 'fill') {
-      context.fillStyle = foreground;
-      context.fill(shape);
-    } else if (kind === 'cutout') {
-      context.fillStyle = background;
-      context.fill(shape);
-      context.strokeStyle = foreground;
-      context.stroke(shape);
-    } else {
-      context.strokeStyle = foreground;
-      context.stroke(shape);
-    }
-  });
+  context.font = `300 ${size}px "Material Symbols Sharp"`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = color;
+  context.fillText(CARD_DATA_SYMBOLS[id], x + size / 2, y + size / 2);
   context.restore();
 }
 
-function drawPdfCard(context, song, x, y, size, palette) {
+function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   const scale = 150 / 96;
   const inset = 16 * scale;
   const padding = 20 * scale;
@@ -887,7 +844,7 @@ function drawPdfCard(context, song, x, y, size, palette) {
     const totalWidth = iconSize + iconGap + context.measureText(valueText).width;
     const left = cellX - totalWidth / 2;
     const iconTop = cellTop + (statRowHeight - iconSize) / 2;
-    drawCardDataIcon(context, id, left, iconTop, iconSize, colors.foreground, colors.background);
+    drawCardDataIcon(context, id, left, iconTop, iconSize, iconColor);
     context.textAlign = 'left';
     context.fillText(valueText, left + iconSize + iconGap, cellTop + statRowHeight / 2);
     context.textAlign = 'center';
@@ -1020,6 +977,11 @@ function assemblePdf(images, width, height) {
 }
 
 async function createCardsPdf(selectedSongs) {
+  const iconFonts = await document.fonts.load(
+    '300 16px "Material Symbols Sharp"',
+    Object.values(CARD_DATA_SYMBOLS).join(' ')
+  );
+  if (!iconFonts.length) throw new Error('Material Symbols could not be loaded for card export.');
   const layout = printLayout();
   const { margin, gap, cardSize, cardsPerRow, songsPerPage } = layout;
   const width = Math.round(210 * 150 / 25.4);
@@ -1030,6 +992,8 @@ async function createCardsPdf(selectedSongs) {
   canvas.height = height;
   const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   const palette = pdfPalette();
+  const iconColor = getComputedStyle(document.documentElement)
+    .getPropertyValue('--card-stat-icon-color').trim();
   const images = [];
 
   for (let start = 0; start < selectedSongs.length; start += songsPerPage) {
@@ -1042,14 +1006,14 @@ async function createCardsPdf(selectedSongs) {
         const column = index % cardsPerRow;
         const x = (margin + column * (cardSize + gap)) * scale;
         const y = (margin + row * (cardSize + gap)) * scale;
-        drawPdfCard(context, song, x, y, cardSize * scale, palette);
+        drawPdfCard(context, song, x, y, cardSize * scale, palette, iconColor);
       });
     } else {
       batch.forEach((song, index) => {
         const row = Math.floor(index / 2);
         const pairColumn = (index % 2) * 2;
         const y = (margin + row * (cardSize + gap)) * scale;
-        drawPdfCard(context, song, (margin + pairColumn * (cardSize + gap)) * scale, y, cardSize * scale, palette);
+        drawPdfCard(context, song, (margin + pairColumn * (cardSize + gap)) * scale, y, cardSize * scale, palette, iconColor);
         drawPdfQrCard(context, song, (margin + (pairColumn + 1) * (cardSize + gap)) * scale, y, cardSize * scale, palette);
       });
     }

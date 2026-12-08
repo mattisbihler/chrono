@@ -6,6 +6,7 @@
   --border-hover: #555555;
   --text: #e6e6e6;
   --text-muted: #8f8f8f;
+  --card-stat-icon-color: #52687e;
   --print-bg: #f5f5f5;
   --print-fg: #111111;
   --card-0-background: #e8f1f8;
@@ -412,6 +413,31 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   font-size: var(--font-size-small);
   line-height: 1.2;
 }
+.card-data-option-content {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.material-symbols-sharp {
+  display: inline-block;
+  width: var(--icon-card-data-size);
+  height: var(--icon-card-data-size);
+  font-family: "Material Symbols Sharp";
+  font-size: var(--icon-card-data-size);
+  font-style: normal;
+  font-weight: 300;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  font-feature-settings: "liga";
+  font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 20;
+}
+.card-data-option-icon {
+  flex: 0 0 var(--icon-card-data-size);
+  color: var(--card-stat-icon-color);
+  text-align: center;
+}
 .card-data-option input {
   width: 18px;
   height: 18px;
@@ -731,22 +757,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   width: var(--icon-card-data-size);
   height: var(--icon-card-data-size);
   flex: 0 0 var(--icon-card-data-size);
-  overflow: visible;
-  color: var(--card-foreground);
+  color: var(--card-stat-icon-color);
+  text-align: center;
 }
-.card-stat-icon [data-icon-kind="line"],
-.card-stat-icon [data-icon-kind="cutout"] {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: var(--line-width);
-  stroke-linecap: butt;
-  stroke-linejoin: miter;
-}
-.card-stat-icon [data-icon-kind="fill"] {
-  fill: currentColor;
-  stroke: none;
-}
-.card-stat-icon [data-icon-kind="cutout"] { fill: var(--card-background); }
 .card-stat-value {
   max-width: 100%;
   overflow: hidden;
@@ -867,25 +880,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   justify-content: center;
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
-  font-size: 0;
   background: var(--surface);
   color: var(--text);
-}
-.play-control::before {
-  width: 0;
-  height: 0;
-  border-top: 12px solid transparent;
-  border-bottom: 12px solid transparent;
-  border-left: 20px solid currentColor;
-  content: "";
-  transform: translateX(-3px);
-}
-.play-control[data-playing="true"]::before {
-  width: 18px;
-  height: 24px;
-  border: 0;
-  background: linear-gradient(to right, currentColor 0 5px, transparent 5px 13px, currentColor 13px 18px);
-  transform: none;
 }
 .next-control {
   width: var(--full-size);

@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#111111">
   <meta name="robots" content="noindex">
   <title>Create QR Codes · Chrono</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=attach_money,calendar_today,chat_bubble,graphic_eq,hourglass_empty,leaderboard,pause,play_arrow,sell,smart_display&display=block">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
@@ -34,14 +37,14 @@
         <fieldset class="card-data-options">
           <legend>Show on card fronts</legend>
           <div class="card-data-option-list">
-            <label class="card-data-option"><input type="checkbox" data-card-data value="release-date" checked> Release year / date</label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="duration"> Song length</label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="shazam-tags"> Shazam searches</label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="spotify-streams"> Spotify streams</label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"> Units sold</label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"> Peak chart position</label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"> Song word count</label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"> Estimated earnings</label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="release-date" checked><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">calendar_today</span><span>Release year / date</span></span></label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="duration"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">hourglass_empty</span><span>Song length</span></span></label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="shazam-tags"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">graphic_eq</span><span>Shazam searches</span></span></label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="spotify-streams"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">smart_display</span><span>Spotify streams</span></span></label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">sell</span><span>Units sold</span></span></label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">leaderboard</span><span>Peak chart position</span></span></label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">chat_bubble</span><span>Song word count</span></span></label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">attach_money</span><span>Estimated earnings</span></span></label>
           </div>
         </fieldset>
         <p class="card-data-note">Missing or unresearched values show as —. Use the prompt to research data that Spotify does not provide.</p>

@@ -344,9 +344,8 @@ function showError(error) {
 }
 
 function setPauseUi() {
-  $('btn-pause').textContent = paused ? '▶' : 'Ⅱ';
+  $('pause-icon').textContent = paused ? 'play_arrow' : 'pause';
   $('btn-pause').setAttribute('aria-label', paused ? 'Play' : 'Pause');
-  $('btn-pause').dataset.playing = String(!paused);
   $('equalizer').classList.toggle('playing', !paused);
 }
 
