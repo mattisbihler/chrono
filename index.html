@@ -7,18 +7,29 @@
   <meta name="robots" content="noindex">
   <title>Chrono</title>
   <link rel="stylesheet" href="assets/site.css">
-  <script src="landing.js" defer></script>
 </head>
 <body>
   <main class="landing" data-view="landing">
-    <div class="music-lines" data-role="music-lines" aria-hidden="true"></div>
-    <h1 class="music-line-track landing-wordmark" data-role="landing-wordmark" aria-label="Chrono">
-      <span aria-hidden="true">CHRONO ▪ CHRONO ▪ CHRONO</span>
-    </h1>
+    <h1 class="landing-wordmark">CHRONO</h1>
     <section class="landing-actions" aria-label="Actions">
-      <a class="button landing-action" href="play/" data-role="landing-action" aria-label="Play">Play</a>
-      <a class="button landing-action" href="create/" data-role="landing-action" aria-label="Create QR Codes">Create QR Codes</a>
-      <a class="button landing-action" href="settings/" data-role="landing-action" aria-label="Settings">Settings</a>
+      <a class="button landing-action" href="play/" aria-label="Play">
+        <svg class="landing-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M8 5v14l11-7z" fill="currentColor"></path>
+        </svg>
+        <span>Play</span>
+      </a>
+      <a class="button landing-action" href="create/" aria-label="Create">
+        <svg class="landing-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z" fill="currentColor"></path>
+        </svg>
+        <span>Create</span>
+      </a>
+      <a class="button landing-action" href="settings/" aria-label="Settings">
+        <svg class="landing-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M19.14 12.94a7.49 7.49 0 0 0 .05-.94 7.49 7.49 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.28 7.28 0 0 0-1.63-.94l-.36-2.54A.49.49 0 0 0 13.89 2h-3.78a.49.49 0 0 0-.49.42L9.26 4.96a7.28 7.28 0 0 0-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.49 7.49 0 0 0-.05.94 7.49 7.49 0 0 0 .05.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.49.39 1.04.71 1.63.94l.36 2.54a.49.49 0 0 0 .49.42h3.78a.49.49 0 0 0 .49-.42l.36-2.54c.59-.23 1.14-.55 1.63-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" fill="currentColor"></path>
+        </svg>
+        <span>Settings</span>
+      </a>
     </section>
   </main>
 </body>

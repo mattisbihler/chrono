@@ -280,13 +280,10 @@ Define these in `:root` in `assets/site.css`:
 - Colors and borders must look the same on screen and in print. When black-and-white mode changes the look, check both versions.
 
 ### 7.10 Landing page
-- The background shows one static, bold, grey line of artist names behind the landing actions.
-- Background artist-name font sizes stay fixed across window widths.
-- Landing actions appear as repeated-text rows like the CHRONO wordmark, with only each center label bright, square separators, and no icons.
-- Landing word rows use square separators between words.
-- Artist names are editable in `assets/artists.json`.
-- The white CHRONO wordmark stays stationary and uses a larger font size than the landing action labels.
-- The wordmark sits above the landing actions, with one CHRONO centered horizontally and repeated words balanced on both sides.
+- Use a black background from the existing dark theme.
+- Show a modest CHRONO wordmark at the top.
+- Show three small, clean buttons for Play, Create, and Settings, each with a matching icon.
+- Keep the layout simple and consistent with the rest of the app.
 
 ## 8. Data, APIs, and security
 
@@ -384,3 +381,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Show landing actions as logo-like repeated text rows with only the center label bright and no icons.
 - 2026-12-08: Replace circular landing-word separators with squares.
 - 2026-12-08: Keep landing artist text static on one line and action labels smaller than CHRONO.
+- 2026-12-08: Replace the landing artist backdrop and repeated-text actions with three compact icon buttons beneath a modest CHRONO wordmark.

@@ -81,6 +81,8 @@
   --music-line-height: 1.05;
   --music-line-gap: var(--space-2);
   --music-line-opacity: 0.34;
+  --landing-logo-size: 1.75rem;
+  --landing-action-width: 15rem;
   --overlay-layer: 1;
   --cards-per-row: 4;
   --viewport-height: 100dvh;
@@ -128,101 +130,45 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 
 .landing {
   width: var(--full-size);
-  max-width: none;
+  max-width: var(--container-max);
   min-height: var(--viewport-height);
   margin: var(--space-0) auto;
-  padding: var(--space-page);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-}
-
-.music-lines {
-  position: absolute;
-  inset: 0;
+  padding: max(var(--space-10), env(safe-area-inset-top)) var(--space-page) var(--space-page);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--music-line-gap);
-  overflow: hidden;
-  pointer-events: none;
-  user-select: none;
+  gap: var(--space-10);
 }
 
-.music-line-track {
-  display: flex;
-  flex: none;
-  width: max-content;
-  color: var(--music-line-color);
-  font-size: var(--music-line-size-small);
-  font-weight: var(--font-weight-heavy);
-  line-height: var(--music-line-height);
-  opacity: var(--music-line-opacity);
-  white-space: nowrap;
-}
-
-.landing h1.landing-wordmark {
-  position: absolute;
-  top: 25%;
-  left: 50%;
-  z-index: 1;
-  width: max-content;
-  max-width: none;
+.landing-wordmark {
   margin: var(--space-0);
-  padding: var(--space-0);
-  background: transparent;
   color: var(--text);
-  font-size: var(--music-line-size-large);
-  letter-spacing: normal;
-  opacity: 1;
-  transform: translateX(-50%);
-  animation: none;
+  font-size: var(--landing-logo-size);
+  line-height: var(--line-height-tight);
 }
 
 .landing-actions {
-  margin-top: var(--space-0);
-  position: absolute;
-  top: 55%;
-  left: 50%;
-  z-index: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--action-row-gap, var(--music-line-gap));
-  width: max-content;
-  transform: translate(-50%, -50%);
+  gap: var(--space-2);
+  width: min(100%, var(--landing-action-width));
 }
 
-.landing-actions .button {
-  min-height: 0;
+.landing-action {
+  min-height: var(--space-10);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--music-line-color);
-  font-size: var(--music-line-size-small);
-  font-weight: var(--font-weight-heavy);
-  line-height: var(--music-line-height);
-  opacity: 1;
-  white-space: nowrap;
-}
-.landing-actions .button:hover { border-color: transparent; }
-.landing-action-word,
-.landing-action-separator {
-  color: var(--music-line-color);
-  opacity: var(--music-line-opacity);
-}
-.landing-action-word-center {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
   color: var(--text);
-  opacity: 1;
+  font-size: var(--font-size-small);
+}
+.landing-action-icon {
+  flex: 0 0 var(--space-5);
+  width: var(--space-5);
+  height: var(--space-5);
 }
 
 .app-shell {
@@ -947,7 +893,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: var(--reduced-motion-duration) !important; animation-duration: var(--reduced-motion-duration) !important; }
-  .music-line-track { animation: none; }
 }
 
 @media print {
