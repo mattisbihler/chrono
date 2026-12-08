@@ -79,8 +79,8 @@
   --music-line-size: clamp(3rem, 10vw, 9rem);
   --music-line-height: 0.82;
   --music-line-opacity: 0.34;
-  --music-line-duration-min: 80s;
-  --music-line-duration-max: 140s;
+  --music-line-duration-min: 160s;
+  --music-line-duration-max: 240s;
   --overlay-layer: 1;
   --cards-per-row: 4;
   --viewport-height: 100dvh;
