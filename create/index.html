@@ -16,6 +16,7 @@
     <header class="create-toolbar" aria-label="Create controls">
       <div class="create-toolbar-primary">
         <a class="back" id="back" href="../" aria-label="Back to home">←</a>
+        <button class="playlist-new" id="new-playlist" type="button" hidden>New Playlist</button>
         <button class="toolbar-download" id="download" type="button" disabled>Download</button>
       </div>
       <div class="create-toolbar-options" aria-label="Card options">
@@ -33,7 +34,6 @@
           placeholder="Paste Spotify playlist link..." aria-label="Spotify playlist link" required>
         <button id="generate" type="submit">Load playlist</button>
       </form>
-      <button class="playlist-new" id="new-playlist" type="button" hidden>New Playlist</button>
       <p class="status" id="status" role="status" aria-live="polite"></p>
       <section class="song-list" id="song-list" hidden aria-label="Playlist songs">
         <fieldset class="card-data-options">

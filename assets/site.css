@@ -275,7 +275,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   min-height: var(--control-height);
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-2);
 }
 .create-toolbar-options {
   display: grid;
@@ -300,11 +300,13 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .create-toolbar-primary .toolbar-download {
   min-height: 44px;
+  margin-left: auto;
   padding: var(--space-2) var(--space-3);
   border-color: var(--text);
   background: var(--text);
   color: var(--bg);
 }
+.create-toolbar-primary .playlist-new { width: auto; }
 .create-toolbar .toolbar-download:disabled {
   border-color: var(--border);
   background: var(--surface);
