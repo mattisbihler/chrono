@@ -81,8 +81,6 @@
   --music-line-height: 1.05;
   --music-line-gap: var(--space-2);
   --music-line-opacity: 0.34;
-  --music-line-duration-min: 400s;
-  --music-line-duration-max: 500s;
   --overlay-layer: 1;
   --cards-per-row: 4;
   --viewport-height: 100dvh;
@@ -148,6 +146,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   inset: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: var(--music-line-gap);
   overflow: hidden;
   pointer-events: none;
@@ -164,20 +164,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--music-line-height);
   opacity: var(--music-line-opacity);
   white-space: nowrap;
-  animation: music-lines-drift var(--music-duration) linear infinite var(--music-direction);
-}
-
-.music-line-track-large { font-size: var(--music-line-size-large); }
-.music-line-track-logo-slot { visibility: hidden; }
-
-.music-line-track span {
-  display: block;
-  flex: none;
 }
 
 .landing h1.landing-wordmark {
   position: absolute;
-  top: var(--logo-top, 50%);
+  top: 25%;
   left: 50%;
   z-index: 1;
   width: max-content;
@@ -186,6 +177,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   padding: var(--space-0);
   background: transparent;
   color: var(--text);
+  font-size: var(--music-line-size-large);
   letter-spacing: normal;
   opacity: 1;
   transform: translateX(-50%);
@@ -195,7 +187,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .landing-actions {
   margin-top: var(--space-0);
   position: absolute;
-  top: var(--actions-top, 50%);
+  top: 55%;
   left: 50%;
   z-index: 1;
   display: flex;
@@ -203,7 +195,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   align-items: center;
   gap: var(--action-row-gap, var(--music-line-gap));
   width: max-content;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
 }
 
 .landing-actions .button {
@@ -216,7 +208,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   border: 0;
   background: transparent;
   color: var(--music-line-color);
-  font-size: var(--action-font-size, var(--music-line-size-large));
+  font-size: var(--music-line-size-small);
   font-weight: var(--font-weight-heavy);
   line-height: var(--music-line-height);
   opacity: 1;
@@ -231,10 +223,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .landing-action-word-center {
   color: var(--text);
   opacity: 1;
-}
-
-@keyframes music-lines-drift {
-  to { transform: translateX(-50%); }
 }
 
 .app-shell {

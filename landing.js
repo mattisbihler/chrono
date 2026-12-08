@@ -26,68 +26,27 @@ function renderMusicLines(artists) {
   sampleTrack.className = 'music-line-track music-line-track-small';
   musicLines.append(sampleTrack);
   const style = getComputedStyle(sampleTrack);
-  const fontSize = parseFloat(style.fontSize);
-  const lineHeight = parseFloat(style.lineHeight);
-  const rowGap = parseFloat(getComputedStyle(musicLines).rowGap);
-  const rowHeight = (lineHeight < 10 ? fontSize * lineHeight : lineHeight) + rowGap;
-  const wordmarkRow = 3;
-  const rowCount = Math.max(Math.ceil(window.innerHeight / rowHeight) + 1, wordmarkRow + 7);
-  const minimumDuration = parseFloat(style.getPropertyValue('--music-line-duration-min'));
-  const maximumDuration = parseFloat(style.getPropertyValue('--music-line-duration-max'));
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas text measurement is unavailable.');
   context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
   sampleTrack.remove();
 
-  for (let index = 0; index < rowCount; index += 1) {
-    const orderedArtists = artists.slice(index % artists.length).concat(artists.slice(0, index % artists.length));
-    const phrase = orderedArtists.join('   ▪   ');
-    let repetitions = 1;
-    while (context.measureText(`${phrase}   ▪   `.repeat(repetitions)).width < window.innerWidth * 1.25) {
-      repetitions += 1;
-    }
-
-    const text = `${phrase}   ▪   `.repeat(repetitions);
-    const track = document.createElement('div');
-    const firstCopy = document.createElement('span');
-    const secondCopy = document.createElement('span');
-    const duration = minimumDuration + Math.random() * (maximumDuration - minimumDuration);
-
-    track.className = index % 2 === 0
-      ? 'music-line-track music-line-track-small'
-      : 'music-line-track music-line-track-large';
-    if (index === wordmarkRow) {
-      track.classList.add('music-line-track-logo-slot');
-      track.dataset.role = 'logo-slot';
-    }
-    track.style.setProperty('--music-duration', `${duration}s`);
-    track.style.setProperty('--music-direction', Math.random() < 0.5 ? 'normal' : 'reverse');
-    firstCopy.textContent = text;
-    secondCopy.textContent = text;
-    track.append(firstCopy, secondCopy);
-    musicLines.append(track);
+  const phrase = artists.join('   ▪   ');
+  let repetitions = 1;
+  while (context.measureText(`${phrase}   ▪   `.repeat(repetitions)).width < window.innerWidth * 1.25) {
+    repetitions += 1;
   }
+  const track = document.createElement('div');
+  track.className = 'music-line-track music-line-track-small';
+  track.textContent = `${phrase}   ▪   `.repeat(repetitions);
+  musicLines.append(track);
 
-  const logoSlot = musicLines.querySelector('[data-role="logo-slot"]');
-  if (!logoSlot || !wordmark || !actions) throw new Error('Landing wordmark row or actions could not be found.');
-
-  wordmark.classList.toggle('music-line-track-large', logoSlot.classList.contains('music-line-track-large'));
-  wordmark.style.setProperty('--logo-top', `${logoSlot.offsetTop}px`);
-  const wordmarkStyle = getComputedStyle(wordmark);
-  context.font = `${wordmarkStyle.fontWeight} ${wordmarkStyle.fontSize} ${wordmarkStyle.fontFamily}`;
-  const tracks = Array.from(musicLines.children);
-  const firstActionSlot = tracks[wordmarkRow + 3];
-  const secondActionSlot = tracks[wordmarkRow + 5];
-  if (!firstActionSlot || !secondActionSlot) throw new Error('Landing action rows could not be positioned.');
-  actions.style.setProperty('--actions-top', `${firstActionSlot.offsetTop}px`);
-  actions.style.setProperty(
-    '--action-row-gap',
-    `${secondActionSlot.offsetTop - firstActionSlot.offsetTop - parseFloat(wordmarkStyle.lineHeight)}px`
-  );
-  actions.style.setProperty('--action-font-size', wordmarkStyle.fontSize);
+  if (!wordmark || !actions) throw new Error('Landing wordmark or actions could not be found.');
 
   let wordmarkRepetitions = 1;
+  const wordmarkStyle = getComputedStyle(wordmark);
+  context.font = `${wordmarkStyle.fontWeight} ${wordmarkStyle.fontSize} ${wordmarkStyle.fontFamily}`;
   const makeWordmark = () => Array(wordmarkRepetitions * 2 + 1).fill('CHRONO').join('   ▪   ');
   while (context.measureText(makeWordmark()).width < window.innerWidth * 1.25) {
     wordmarkRepetitions += 1;
@@ -96,6 +55,8 @@ function renderMusicLines(artists) {
 
   actions.querySelectorAll('[data-role="landing-action"]').forEach(action => {
     const label = action.getAttribute('aria-label');
+    const actionStyle = getComputedStyle(action);
+    context.font = `${actionStyle.fontWeight} ${actionStyle.fontSize} ${actionStyle.fontFamily}`;
     let repetitions = 1;
     const makeActionLine = () => Array(repetitions * 2 + 1).fill(label).join('   ▪   ');
     while (context.measureText(makeActionLine()).width < window.innerWidth * 1.25) {
