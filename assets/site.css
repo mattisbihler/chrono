@@ -299,7 +299,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--text);
   color: var(--bg);
 }
-.create-toolbar-primary .playlist-new { width: auto; }
 .create-toolbar .toolbar-download:disabled {
   border-color: var(--border);
   background: var(--surface);
@@ -387,7 +386,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .playlist-form input:hover, .song-search:hover, .song-fields input:hover { border-color: var(--border-hover); }
 .playlist-form input::placeholder { color: var(--text-muted); }
 .playlist-form button { width: var(--full-size); }
-.playlist-new { width: var(--full-size); }
 .status { min-height: var(--status-height); margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); }
 
 .app-shell[data-view="list"] .page-content { justify-content: flex-start; }

@@ -919,7 +919,6 @@ function showSongList() {
   renderSongList();
   form.hidden = true;
   updatePlaylistTitle();
-  $('new-playlist').hidden = false;
   $('generate').disabled = false;
   $('download').disabled = false;
   status.hidden = false;
@@ -1060,7 +1059,6 @@ function restorePlaylistState(savedState) {
   $('ai-response').hidden = settings.aiResponseVisible !== true;
   form.hidden = true;
   updatePlaylistTitle();
-  $('new-playlist').hidden = false;
   $('generate').disabled = false;
   $('download').disabled = false;
   $('status').hidden = false;
@@ -1534,11 +1532,6 @@ form.addEventListener('submit', event => {
     $('generate').disabled = false;
     say(error.message);
   });
-});
-$('new-playlist').addEventListener('click', () => {
-  form.hidden = false;
-  $('playlist-url').value = '';
-  $('playlist-url').focus();
 });
 $('color-mode').addEventListener('click', event => {
   monochrome = !monochrome;
