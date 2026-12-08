@@ -30,7 +30,7 @@ function renderMusicLines(artists) {
   const rowGap = parseFloat(getComputedStyle(musicLines).rowGap);
   const rowHeight = (lineHeight < 10 ? fontSize * lineHeight : lineHeight) + rowGap;
   const rowCount = Math.ceil(window.innerHeight / rowHeight) + 1;
-  const wordmarkRow = Math.floor(rowCount / 2);
+  const wordmarkRow = 0;
   const minimumDuration = parseFloat(style.getPropertyValue('--music-line-duration-min'));
   const maximumDuration = parseFloat(style.getPropertyValue('--music-line-duration-max'));
   const canvas = document.createElement('canvas');
@@ -77,10 +77,11 @@ function renderMusicLines(artists) {
   context.font = `${wordmarkStyle.fontWeight} ${wordmarkStyle.fontSize} ${wordmarkStyle.fontFamily}`;
 
   let wordmarkRepetitions = 1;
-  while (context.measureText('CHRONO   ·   '.repeat(wordmarkRepetitions)).width < window.innerWidth * 1.25) {
+  const makeWordmark = () => Array(wordmarkRepetitions * 2 + 1).fill('CHRONO').join('   ·   ');
+  while (context.measureText(makeWordmark()).width < window.innerWidth * 1.25) {
     wordmarkRepetitions += 1;
   }
-  wordmark.firstElementChild.textContent = 'CHRONO   ·   '.repeat(wordmarkRepetitions);
+  wordmark.firstElementChild.textContent = makeWordmark();
 }
 
 async function init() {
