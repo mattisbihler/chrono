@@ -649,13 +649,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   justify-content: space-between;
   align-items: center;
   overflow: hidden;
-  border: var(--line-width) solid var(--card-border);
   border-radius: var(--radius);
   background: var(--surface);
   text-align: center;
   overflow-wrap: anywhere;
   --card-background: var(--surface);
-  --card-border: var(--border);
   --card-foreground: var(--text);
 }
 .card-qr { width: var(--qr-size); aspect-ratio: var(--aspect-square); }
@@ -794,12 +792,12 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   white-space: nowrap;
 }
 .card-stats[data-count="1"] .card-stat-value { font-size: var(--font-size-card-year); }
-.app-shell[data-color="color"] .card[data-song-color="0"] { --card-border: var(--card-0-border); --card-background: var(--card-0-background); --card-foreground: var(--card-0-text); }
-.app-shell[data-color="color"] .card[data-song-color="1"] { --card-border: var(--card-1-border); --card-background: var(--card-1-background); --card-foreground: var(--card-1-text); }
-.app-shell[data-color="color"] .card[data-song-color="2"] { --card-border: var(--card-2-border); --card-background: var(--card-2-background); --card-foreground: var(--card-2-text); }
-.app-shell[data-color="color"] .card[data-song-color="3"] { --card-border: var(--card-3-border); --card-background: var(--card-3-background); --card-foreground: var(--card-3-text); }
-.app-shell[data-color="color"] .card[data-song-color="4"] { --card-border: var(--card-4-border); --card-background: var(--card-4-background); --card-foreground: var(--card-4-text); }
-.app-shell[data-color="color"] .card { border-color: var(--card-border); background: var(--card-background); color: var(--card-foreground); }
+.app-shell[data-color="color"] .card[data-song-color="0"] { --card-background: var(--card-0-background); --card-foreground: var(--card-0-text); }
+.app-shell[data-color="color"] .card[data-song-color="1"] { --card-background: var(--card-1-background); --card-foreground: var(--card-1-text); }
+.app-shell[data-color="color"] .card[data-song-color="2"] { --card-background: var(--card-2-background); --card-foreground: var(--card-2-text); }
+.app-shell[data-color="color"] .card[data-song-color="3"] { --card-background: var(--card-3-background); --card-foreground: var(--card-3-text); }
+.app-shell[data-color="color"] .card[data-song-color="4"] { --card-background: var(--card-4-background); --card-foreground: var(--card-4-text); }
+.app-shell[data-color="color"] .card { background: var(--card-background); color: var(--card-foreground); }
 .app-shell[data-color="color"] .card.qr-only,
 .app-shell[data-color="color"] .card.qr-back {
   --card-background: #fff;
@@ -957,13 +955,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
     width: var(--card-size);
     height: var(--card-size);
     aspect-ratio: auto;
-    border: var(--print-border-width) solid var(--print-fg);
     border-radius: var(--radius);
     background: var(--print-bg);
     color: var(--print-fg);
     break-inside: avoid;
     --card-background: var(--print-bg);
-    --card-border: var(--print-fg);
     --card-foreground: var(--print-fg);
   }
   .card-qr { width: var(--qr-size); }

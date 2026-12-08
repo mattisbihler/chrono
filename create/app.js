@@ -959,13 +959,9 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   const padding = 20 * scale;
   const colors = palette.color
     ? palette.cards[songs.indexOf(song) % palette.cards.length]
-    : { background: palette.printBackground, border: palette.printForeground, foreground: palette.printForeground };
-  const borderWidth = 0.2 * 150 / 25.4;
+    : { background: palette.printBackground, foreground: palette.printForeground };
   context.fillStyle = colors.background;
   context.fillRect(x, y, size, size);
-  context.strokeStyle = colors.border;
-  context.lineWidth = borderWidth;
-  context.strokeRect(x + borderWidth / 2, y + borderWidth / 2, size - borderWidth, size - borderWidth);
 
   const centerX = x + size / 2;
   const contentWidth = size - 2 * inset;
@@ -1046,12 +1042,8 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
 function drawPdfQrCard(context, song, x, y, size, palette) {
   const printBackground = palette.color ? '#ffffff' : palette.printBackground;
   const foreground = palette.color ? palette.cards[songs.indexOf(song) % palette.cards.length].foreground : palette.printForeground;
-  const borderWidth = 0.2 * 150 / 25.4;
   context.fillStyle = printBackground;
   context.fillRect(x, y, size, size);
-  context.strokeStyle = foreground;
-  context.lineWidth = borderWidth;
-  context.strokeRect(x + borderWidth / 2, y + borderWidth / 2, size - borderWidth, size - borderWidth);
 
   const scale = 150 / 96;
   context.textAlign = 'center';
@@ -1094,7 +1086,6 @@ function pdfPalette() {
     printForeground: value('--print-fg'),
     cards: [0, 1, 2, 3, 4].map(index => ({
       background: value(`--card-${index}-background`),
-      border: value(`--card-${index}-border`),
       foreground: value(`--card-${index}-text`)
     }))
   };

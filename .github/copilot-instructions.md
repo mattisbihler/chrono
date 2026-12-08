@@ -72,6 +72,7 @@ Behavior:
 - The divider line between artist and selected card data on the card front must be visible in both color and black-and-white mode, and must look the same in both.
 - The back of each QR card has a white background, even when the front is colorful.
 - QR card decoration is limited to the logo and a single circle around the QR code.
+- Generated card fronts and backs have no outer card outline.
 - Cards and print squares have `border-radius: 0`.
 - Print layouts follow section 6 exactly.
 
@@ -371,3 +372,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Place the landing wordmark on the top line with one CHRONO word centered horizontally.
 - 2026-12-08: Send only song ID, name, and artist to card-data prompts; require those identifiers in responses and prohibit searching for batches over 20.
 - 2026-12-08: In no-search year prompts, use the original musical work's composition or first-release year, not the year of the listed performance or arrangement.
+- 2026-12-08: Remove outer outlines from generated card fronts and backs while keeping the QR frame.
