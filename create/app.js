@@ -293,7 +293,9 @@ function aiReleaseDatePrompt(
     ];
 
   const fieldRules = [
-    hasDate && `- ${dateField}: String "${dateFormat}". The date this artist's version was first released, not a reissue, remaster or compilation. A cover or new arrangement gets its own date, not the date the work was composed.`,
+    hasDate && tracks.length > 20 && yearOnlyMode
+      ? '- year: String "YYYY". Always use the earliest known year the underlying musical work was originally composed or first released, not the year of this specific performance, recording, cover, or orchestral arrangement.'
+      : hasDate && `- ${dateField}: String "${dateFormat}". The date this artist's version was first released, not a reissue, remaster or compilation. A cover or new arrangement gets its own date, not the date the work was composed.`,
     hasType('duration') && '- Duration: whole seconds.',
     hasField(/word/i) && '- Word count: count the words in the lyrics. Never quote or return lyrics.',
     hasField(/shazam/i) && '- Shazam: cumulative recognitions, if publicly available.',
