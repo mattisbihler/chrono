@@ -280,6 +280,29 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   padding-bottom: var(--space-8);
 }
 
+.settings-content h1 { margin: 0; font-size: var(--font-size-title); }
+.settings-form { display: grid; gap: var(--space-3); }
+.settings-form label { font-weight: var(--font-weight-bold); }
+.settings-form input {
+  width: var(--full-size);
+  min-height: var(--control-height);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.settings-form input:hover { border-color: var(--border-hover); }
+.settings-help {
+  margin: var(--space-0);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+.settings-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.settings-actions button { padding: var(--space-2) var(--space-3); }
+.settings-actions .secondary { background: var(--surface); color: var(--text); }
+
 .playlist-form { display: grid; gap: var(--space-3); }
 .playlist-form input {
   width: var(--full-size);

@@ -1,4 +1,12 @@
-const CLIENT_ID = '0fdf3004865545cbbe13d06debb4d77c';
+const DEFAULT_CLIENT_ID = '0fdf3004865545cbbe13d06debb4d77c';
+function getClientId() {
+  try {
+    return localStorage.getItem('chrono.spotifyClientId')?.trim() || DEFAULT_CLIENT_ID;
+  } catch {
+    return DEFAULT_CLIENT_ID;
+  }
+}
+const CLIENT_ID = getClientId();
 const REDIRECT = new URL('.', location.href).href;
 const SCOPE = 'user-modify-playback-state user-read-playback-state';
 const $ = id => document.getElementById(id);
@@ -13,6 +21,12 @@ const store = {
     try { localStorage.removeItem(key); } catch {}
   }
 };
+const previousClientId = store.get('chrono.spotifyClientIdUsed');
+if ((previousClientId && previousClientId !== CLIENT_ID) ||
+    (!previousClientId && CLIENT_ID !== DEFAULT_CLIENT_ID)) {
+  ['access', 'refresh', 'exp', 'verifier', 'state'].forEach(store.del);
+}
+store.set('chrono.spotifyClientIdUsed', CLIENT_ID);
 
 let stream = null;
 let lastDevice = null;

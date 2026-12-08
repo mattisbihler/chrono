@@ -1,4 +1,18 @@
-const CLIENT_ID = '0fdf3004865545cbbe13d06debb4d77c';
+const DEFAULT_CLIENT_ID = '0fdf3004865545cbbe13d06debb4d77c';
+function getClientId() {
+  try {
+    return localStorage.getItem('chrono.spotifyClientId')?.trim() || DEFAULT_CLIENT_ID;
+  } catch {
+    return DEFAULT_CLIENT_ID;
+  }
+}
+const CLIENT_ID = getClientId();
+const previousClientId = sessionStorage.getItem('chrono.spotifyClientIdUsed');
+if ((previousClientId && previousClientId !== CLIENT_ID) ||
+    (!previousClientId && CLIENT_ID !== DEFAULT_CLIENT_ID)) {
+  ['token', 'expires', 'verifier', 'state', 'playlistUrl'].forEach(key => sessionStorage.removeItem(key));
+}
+sessionStorage.setItem('chrono.spotifyClientIdUsed', CLIENT_ID);
 const REDIRECT = new URL('.', location.href).href;
 const $ = id => document.getElementById(id);
 const offline = document.querySelector('main').dataset.source === 'offline';

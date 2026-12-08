@@ -10,6 +10,9 @@ phone scanner. The interface uses a minimal monochrome dark theme.
 ├── index.html          # Landing page
 ├── assets/
 │   └── site.css        # Shared design tokens, screen styles, and print layout
+├── settings/
+│   ├── index.html      # Spotify client ID settings
+│   └── app.js           # Saves the optional client ID override in browser storage
 ├── play/
 │   ├── index.html      # Camera scanner, Spotify sign-in, and playback controls
 │   └── app.js          # Scanner and Spotify playback
@@ -58,8 +61,9 @@ redirect URLs for the scanner and QR-card pages:
 - `https://mattisbihler.github.io/chrono/create/`
 
 Spotify requires an exact match, including scheme, hostname, path, and trailing
-slash. Both pages use the same public client ID configured in their respective
-`app.js` files.
+slash. Both pages use the same public client ID. The Settings page can save a
+custom client ID in this browser; clearing it restores the default ID from each
+page's `app.js`.
 
 Serve the project over HTTPS (or localhost during development); camera access
 and Spotify's authorization flow do not work when opening the pages as `file:`

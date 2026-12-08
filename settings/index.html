@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <meta name="robots" content="noindex">
+  <title>Settings · Chrono</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="app-shell" data-view="settings">
+    <header class="app-header">
+      <a class="back" href="../" aria-label="Back to home">←</a>
+    </header>
+    <section class="page-content settings-content">
+      <h1>Settings</h1>
+      <form class="settings-form" data-role="settings-form">
+        <label for="spotify-client-id">Spotify client ID</label>
+        <input id="spotify-client-id" data-role="spotify-client-id" type="text"
+          autocomplete="off" spellcheck="false" required>
+        <p class="settings-help">Your client ID is public. The app must allow these redirect URIs:
+          https://mattisbihler.github.io/chrono/play/ and
+          https://mattisbihler.github.io/chrono/create/</p>
+        <div class="settings-actions">
+          <button type="submit">Save</button>
+          <button class="secondary" data-role="reset-client-id" type="button">Use default</button>
+        </div>
+      </form>
+      <p class="status" data-role="settings-status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>
