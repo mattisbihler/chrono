@@ -42,13 +42,13 @@ function renderMusicLines(artists) {
 
   for (let index = 0; index < rowCount; index += 1) {
     const orderedArtists = artists.slice(index % artists.length).concat(artists.slice(0, index % artists.length));
-    const phrase = orderedArtists.join('   ·   ');
+    const phrase = orderedArtists.join('   ▪   ');
     let repetitions = 1;
-    while (context.measureText(`${phrase}   ·   `.repeat(repetitions)).width < window.innerWidth * 1.25) {
+    while (context.measureText(`${phrase}   ▪   `.repeat(repetitions)).width < window.innerWidth * 1.25) {
       repetitions += 1;
     }
 
-    const text = `${phrase}   ·   `.repeat(repetitions);
+    const text = `${phrase}   ▪   `.repeat(repetitions);
     const track = document.createElement('div');
     const firstCopy = document.createElement('span');
     const secondCopy = document.createElement('span');
@@ -88,7 +88,7 @@ function renderMusicLines(artists) {
   actions.style.setProperty('--action-font-size', wordmarkStyle.fontSize);
 
   let wordmarkRepetitions = 1;
-  const makeWordmark = () => Array(wordmarkRepetitions * 2 + 1).fill('CHRONO').join('   ·   ');
+  const makeWordmark = () => Array(wordmarkRepetitions * 2 + 1).fill('CHRONO').join('   ▪   ');
   while (context.measureText(makeWordmark()).width < window.innerWidth * 1.25) {
     wordmarkRepetitions += 1;
   }
@@ -97,7 +97,7 @@ function renderMusicLines(artists) {
   actions.querySelectorAll('[data-role="landing-action"]').forEach(action => {
     const label = action.getAttribute('aria-label');
     let repetitions = 1;
-    const makeActionLine = () => Array(repetitions * 2 + 1).fill(label).join('   ·   ');
+    const makeActionLine = () => Array(repetitions * 2 + 1).fill(label).join('   ▪   ');
     while (context.measureText(makeActionLine()).width < window.innerWidth * 1.25) {
       repetitions += 1;
     }
@@ -108,7 +108,7 @@ function renderMusicLines(artists) {
         const separator = document.createElement('span');
         separator.className = 'landing-action-separator';
         separator.setAttribute('aria-hidden', 'true');
-        separator.textContent = '   ·   ';
+        separator.textContent = '   ▪   ';
         action.append(separator);
       }
 

@@ -283,7 +283,8 @@ Define these in `:root` in `assets/site.css`:
 
 - The background shows alternating large and small, bold, grey artist-name lines with enough spacing to prevent descenders from overlapping; they drift very slowly in random directions and at random speeds.
 - Background artist-name font sizes stay fixed across window widths.
-- Landing actions appear as repeated-text rows like the CHRONO wordmark, with only each center label bright and no icons.
+- Landing actions appear as repeated-text rows like the CHRONO wordmark, with only each center label bright, square separators, and no icons.
+- Landing word rows use square separators between words.
 - Artist names are editable in `assets/artists.json`.
 - The white CHRONO wordmark replaces one artist-name line, uses that line's font size and spacing, and stays stationary while the other artist lines drift.
 - The wordmark is on the top artist-name line, with one CHRONO centered horizontally and repeated words balanced on both sides.
@@ -382,3 +383,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Keep landing background text sizes fixed across window widths.
 - 2026-12-08: Add icons and compact styling to the landing actions.
 - 2026-12-08: Show landing actions as logo-like repeated text rows with only the center label bright and no icons.
+- 2026-12-08: Replace circular landing-word separators with squares.
