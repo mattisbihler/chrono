@@ -1,0 +1,338 @@
+# .rules - Chrono
+
+Read this whole file before changing anything.
+
+## 0. How to work with this file
+
+1. These rules record decisions the user has already made. Treat them as requirements, not suggestions.
+2. Before any change, check it against section 2. If a request would undo a protected decision, stop and ask. Do not silently revert or "improve" it.
+3. Apply only the change that was requested. Section 3 describes the workflow.
+4. If the user adds a new rule, record it as described in section 13.
+
+## 1. Project overview
+
+Chrono is a small static website that creates Spotify song QR cards and plays them with a phone camera scanner.
+
+- Stack: HTML, CSS, vanilla JavaScript. No framework, no build step, no package manager.
+- Hosting: GitHub Pages at https://mattisbihler.github.io/chrono/ (the repository is private, but the Pages site is public).
+- Pages: `index.html` (landing), `play/` (scanner and Spotify playback), `create/` (playlist editor, card options, printing).
+- Shared styles: `assets/site.css` (design tokens, screen styles, print layout).
+- The Spotify client ID is public and lives in `play/app.js` and `create/app.js`. Never add a client secret.
+
+## 2. Protected decisions
+
+Each item below is a decision the user made. Do not reverse it.
+
+### 2.1 Scanner (play page)
+
+- Show only playback controls and the subtle playing indicator. Never show track title, artist, album, cover art, or any other metadata on this page.
+- Play and pause icons are centered horizontally and vertically in the button.
+- The play button has a 1px `--border` outline, like the frame around the QR code.
+- The play icon has square corners and matches the pause icon in shape and visual weight. No icon has rounded corners.
+- The playing indicator uses the same pastel colors as the song cards. They are the only colorful element on the website.
+- The back button on the create page uses the same component and styling as the back button on the play page. The play page is the reference.
+- If no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
+
+### 2.2 Spotify authentication
+
+- Redirect URIs must match exactly, including scheme, host, path, and trailing slash: `https://mattisbihler.github.io/chrono/play/` and `https://mattisbihler.github.io/chrono/create/`. Do not change them in code without asking, because they must also match the Spotify dashboard.
+- Keep the public client ID in each `app.js`. Never add a secret.
+- Do not log tokens, display tokens, or put tokens in URLs.
+
+### 2.3 Create page (playlist editor)
+
+Control layout, top to bottom:
+- Top row: Back (left), Download (right).
+- Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month.
+- Then the "Copy date research prompt" button.
+
+Defaults:
+- Black & white: off.
+- Month: off. Year-only display is the default. Turning Month on shows MM/YYYY.
+- Spacing: off.
+
+Behavior:
+- The select-all toggle selects or deselects all songs currently shown in the list, respecting any active filter or search.
+- A year distribution of all selected songs is shown at the top of the list.
+- Songs can be filtered by year and searched by song title or artist.
+- Release dates are editable in place in the list.
+- Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
+- "Copy date research prompt" copies the prompt together with the song details (index, title, artist). The field for pasting the AI's JSON response appears only after the prompt has been copied.
+- Imported JSON is validated against each song's index, title, and artist. Mismatches are reported to the user. They are not applied silently.
+- The AI prompt wording changes depending on whether Month or Year-only is selected.
+- The list is flat and compact: no border around the year field, all text fields look the same.
+- The "1 artist" option keeps its current behavior.
+
+### 2.4 Export and print
+
+- Clicking Download never changes, replaces, or re-renders the on-screen list. Print output is built in a hidden print container (or a print-only view) and is never shown on screen.
+- The divider line between artist and date on the card front must be visible in both color and black-and-white mode, and must look the same in both.
+- The back of each QR card has a white background, even when the front is colorful.
+- QR card decoration is limited to the logo and a single circle around the QR code.
+- Cards and print squares have `border-radius: 0`.
+- Print layouts follow section 6 exactly.
+
+### 2.5 Song card layout (front)
+
+Each card uses `display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; padding: 20px 16px;` and has three zones:
+
+- Top: the "CHRONO" header with `letter-spacing: 0.15em`.
+- Middle: title and artist in a wrapper with `margin: auto 0` and `gap: 8px`. The title is bold with `line-height: 1.2`, so two-line titles stay compact and centered.
+- Bottom: the divider line, a small square icon, and the release date (MM/YYYY, or YYYY in year-only mode), grouped with `gap: 10px`. No large empty space above the divider.
+
+Typography on the card: title and date are bold. The artist is a lighter weight or muted color (`#444`).
+
+The grid gap between cards on screen is `16px`.
+
+### 2.6 Visual theme
+
+- Dark, flat, monochrome. Full spec in section 7.
+- Pastel colors are the only accent colors. They appear only on song cards and the playing indicator.
+
+## 3. Working rules for the agent
+
+- Make the smallest change that satisfies the request. Do not refactor, rename, reformat, reorder, or "tidy up" unrelated code.
+- Do not remove or change a feature unless asked. If code looks unused, ask before deleting it.
+- Do not change visible text (labels, copy, prompts) unless asked. Rename a button only when the user asks for it.
+- Do not rename stored keys or change the JSON import/export format without asking. Saved data and the AI prompt depend on them.
+- When the user lists several changes, do them in the order given, one at a time, and confirm each one before starting the next.
+- Do not add dependencies, frameworks, build tools, analytics, trackers, or new third-party network calls without asking.
+- If a request conflicts with a rule in this file, stop, name the rule, and ask. Do not pick one silently.
+- After each change, report: the files changed, what changed (1 to 3 lines), and anything you could not do or could not verify.
+- After completing and verifying a requested change, create a git commit with a very short message explaining the change. Commit only files related to the request.
+- Do not describe a visual result as verified unless you actually checked it (print preview, screenshot, or browser test).
+
+## 4. HTML practices
+
+- Use semantic structure: `<header>`, `<main>`, `<section>`, `<footer>`. One `<h1>` per page.
+- Use `<button type="button">` for actions and `<a href>` for navigation. Never use a `<div>` or `<span>` as a button.
+- Every form control has a visible `<label>` or an `aria-label`. Icon-only buttons have both `aria-label` and `title`.
+- Show and hide UI with the `hidden` attribute, not with inline styles.
+- Use `<template>` for repeated markup (song rows, print cards) and clone it in JavaScript.
+- Decorative SVG and icons get `aria-hidden="true"`. Meaningful images get `alt` text.
+- Load scripts with `defer`: `<script src="app.js" defer></script>`. No inline `<script>` blocks containing logic, and no inline event handlers such as `onclick=`.
+- No inline `style=` attributes, except when JavaScript sets a single dynamic CSS custom property (for example `--pct`).
+- JavaScript hooks use `data-*` attributes (for example `data-role="play"`). Do not select elements by classes that are used for styling.
+- Each page includes `<meta name="viewport" content="width=device-width, initial-scale=1">`.
+- Keep the existing page structure when restyling. Restyling changes appearance, not structure.
+
+## 5. CSS practices
+
+- One stylesheet: `assets/site.css`. Organize it in this order, with a comment header for each section: 1 tokens, 2 base, 3 shared components, 4 play page, 5 create page, 6 song cards, 7 print.
+- All colors, spacing, font sizes, and borders come from custom properties defined in `:root`. Do not write hex, rgb, or hsl values outside `:root`. The only exception is the values already defined in `:root`.
+- Use the token names from section 7.1. When a new value is needed, add a token to `:root` and use it. Do not hardcode a new value.
+- Apply `box-sizing: border-box` to everything.
+- Use `gap` for spacing between flex and grid children, not margins.
+- Do not use `!important`, ID selectors for styling, or selectors nested more than three levels deep.
+- Class names are lowercase, hyphenated, and prefixed by component: `card-title`, `play-button`, `filter-chip`.
+- Never write `outline: none` without a visible replacement.
+- Use `rem`, `%`, and `fr` for screen layout. Use `mm` only for print.
+- The same component uses the same class on every page. For example, the back button on play and create share one class.
+- No decorative effects: no `border-radius`, `box-shadow`, gradients, blur, or glow.
+
+## 6. Print layout (A4)
+
+### 6.1 Geometry
+
+- Page: 210 mm by 297 mm. Use `@page { size: A4; margin: 0; }`.
+- `m` is the outer page margin and `g` is the gap between squares.
+- Default (Spacing off): `m = 0 mm`, `g = 0 mm`. Cards sit flush edge to edge.
+- Spacing on: use `--print-margin` and `--print-gap`. Suggested starting values are 5 mm and 3 mm unless the code already defines them (see section 12).
+- Always 4 columns. Square size: `s = (210 − 2m − 3g) / 4`.
+- Rows per page: `r = floor((297 − 2m + g) / (s + g))`.
+- Check: `2m + r·s + (r − 1)·g ≤ 297`. If this fails, reduce `r`.
+- Default values: `s = 52.5 mm`, `r = 5`, so 20 squares per page.
+- Spacing on with 5 mm and 3 mm: `s ≈ 47.75 mm`, `r = 5`.
+- Compute these values in JavaScript from `m` and `g`, using one pure function such as `calcPrintGrid({ margin, gap })`. Do not hardcode the numbers, so the spacing toggle scales the squares correctly.
+- Every square is an exact square (equal width and height) with `border-radius: 0`.
+
+### 6.2 Double-sided layout (mirrored)
+
+- Front page: text squares, filled left to right and top to bottom, 4 per row, `r` rows.
+- Back page: the QR codes for the same items on the same sheet, with each row's column order reversed (column `c` goes to column `3 − c`). Each QR code then sits directly behind its text square.
+- If the last row is incomplete, leave the missing slots as empty placeholders. Do not shift items to fill them. The reversal still aligns the back page correctly.
+- Alternate front and back pages until all items are printed.
+- Placeholder slots are invisible: no background, no border.
+
+### 6.3 Single-sided layout
+
+- Each row holds 4 squares in 2 pairs: `[Text][QR][Text][QR]`. Each text square sits next to its matching QR square on the same sheet.
+- Items per page: `2r`.
+
+### 6.4 Print details
+
+- Apply `-webkit-print-color-adjust: exact; print-color-adjust: exact;` to the print container and card elements, so backgrounds and borders print.
+- Use `break-inside: avoid` and explicit page breaks between sheets. A square must never split across pages.
+- The print container is hidden on screen and shown only inside `@media print`.
+
+## 7. Design guide
+
+### 7.1 Tokens
+
+Define these in `:root` in `assets/site.css`:
+
+```css
+:root {
+  /* Colors (monochrome). Never use pure #000 or #fff. */
+  --bg: #111111;
+  --surface: #1a1a1a;
+  --border: #2e2e2e;
+  --border-hover: #555555;
+  --text: #e6e6e6;
+  --text-muted: #8f8f8f;
+
+  /* Card colors */
+  --card-artist: #444444;      /* artist text on pastel cards */
+  --qr-background: #ffffff;    /* exception: QR scanners need maximum contrast. Do not change. */
+  /* Pastel accents: --pastel-1 ... --pastel-n. Copy the existing values here (see section 12). */
+
+  /* Shape */
+  --radius: 0;                 /* keep at 0. Do not introduce other radii. */
+  --border-width: 1px;
+  --focus-width: 2px;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Type */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --fs-body: 16px;
+  --fs-small: 14px;
+
+  /* Components */
+  --bar-height: 8px;
+  --disabled-opacity: 0.4;
+}
+```
+
+### 7.2 Shape and depth
+
+- `border-radius: 0` everywhere: buttons, chips, inputs, checkboxes, dropdowns, modals, images, progress bars, QR cards, and print squares.
+- No `box-shadow`, gradients, glows, or blur.
+- Separate elements with 1px solid borders and surface color only.
+
+### 7.3 Typography
+
+- Use the system sans-serif stack (`--font-sans`). No web fonts. No decorative fonts.
+- Body text: 16px, regular weight.
+- Titles and chip labels: bold.
+- Secondary text (labels, counts, placeholders): `--text-muted`.
+
+### 7.4 Components
+
+- Cards: `--surface` background, 1px `--border`, about 16px padding, 8px gap between items. Song cards follow section 2.5 instead.
+- Inputs: `--surface` background, 1px `--border`, generous padding. Focus shows a 2px `--text` outline. Do not place a border on an input inside an already bordered container.
+- Buttons: transparent or `--surface` background, 1px `--border`.
+- Primary buttons: `--text` background, `--bg` text.
+- Filter chips: transparent or `--surface`, 1px `--border`. Active state: 1px `--text` border.
+- Toggles: same visual language as chips.
+- Checkboxes: custom square. Unchecked: 1px `--border`. Checked: `--text` fill with a `--bg` checkmark.
+- Bar charts (year distribution): 8px bars filled with `--text`, on a `--surface` track.
+- List rows: compact height, separated by 1px `--border`. No radius.
+
+### 7.5 States and accessibility
+
+- Hover: the border changes to `--border-hover`.
+- Keyboard focus: a clearly visible 2px `--text` outline. Never remove it.
+- Disabled: `opacity: var(--disabled-opacity)`, with `cursor: not-allowed`. The control must still be readable.
+- Errors and success messages must be understandable without color. Use a word or icon, for example "Error:" or "Saved:".
+- Text contrast meets WCAG AA: at least 4.5:1 for normal text and 3:1 for large text and UI graphics. `--text-muted` on `--bg` is about 5.8:1, and on `--surface` about 5.4:1.
+- The card divider line must have at least 3:1 contrast against the card background, in color and in grayscale.
+
+### 7.6 Song cards (on screen and as print fronts)
+
+- Layout is defined in section 2.5.
+- Background: one pastel accent per card, taken from the pastel tokens. Pastel is the only color accent.
+- Text on pastel: title and date in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
+- The divider line has the same color and thickness in color and black-and-white modes. It must stay visible in grayscale.
+- The small square icon has no radius.
+- Grid gap between cards on screen: `16px`.
+
+### 7.7 QR card (back)
+
+- Background: `--qr-background` (white). This is the one exception to the "no pure #fff" rule.
+- A 1px `--border` outline frames the QR code, as on the play button.
+- Decoration: the logo and one circle around the QR code. Nothing else.
+
+### 7.8 Playing indicator
+
+- Square shapes, no radius.
+- Uses the same pastel colors as the song cards.
+
+### 7.9 Screen and print consistency
+
+- Colors and borders must look the same on screen and in print. When black-and-white mode changes the look, check both versions.
+
+## 8. Data, APIs, and security
+
+- Spotify: use the Web API with the public client ID. When Spotify returns HTTP 429, respect the `Retry-After` header.
+- MusicBrainz: stay at or below about one request per second. Queue requests and never send them in parallel. Cache results in memory, and in storage only if the existing code already does.
+- Insert external text (titles, artists, album names) with `textContent`, never `innerHTML`.
+- Imported JSON: wrap `JSON.parse` in `try/catch`. Validate the structure. Check that each item's index, title, and artist match the song list. Show a readable error that lists the mismatches.
+- Dates (recommended): store the year, the month if known, and the source (for example `musicbrainz`, `spotify`, `ai`, or `manual`). Display as YYYY or MM/YYYY depending on the current mode.
+- Never put tokens or personal data in URLs, in committed files, or in console output.
+- Do not add third-party scripts or trackers without asking.
+
+## 9. JavaScript practices
+
+- Start each `app.js` with `"use strict";` or wrap it in an IIFE. Avoid accidental globals.
+- Prefer `const`. Use `let` only when the value is reassigned.
+- Run one `init()` function on load.
+- Put constants at the top of each file: client ID, redirect URI, MusicBrainz base URL, print values.
+- Separate the work into layers: data (fetching, parsing, date resolution), state, and rendering.
+- Keep layout math (the print grid) in pure functions that can be checked from the browser console.
+- Attach event listeners in JavaScript. Use event delegation for lists.
+- Use `async`/`await` with `try/catch`. Show a short, plain message in the UI and log details with `console.error`.
+
+## 10. Verification checklist
+
+Run this before reporting a change as done:
+
+- Play page: no metadata visible. Play and pause are centered. The layout works at a 375 px width.
+- Create page: Download keeps the list on screen. Select-all works with filters active. Search and year filters work. Dates are editable. The JSON field appears only after the prompt has been copied.
+- Print preview on A4, margins none, background graphics on, for:
+  - single-sided and double-sided layouts
+  - Spacing off and on
+  - Black & white on and off
+  - Check: 4 per row, no overflow, no split squares, no radius, divider line visible in black and white. For double-sided, pages 1 and 2 must align when held up to a light.
+- Keyboard: Tab through every control. The focus outline is visible.
+- Contrast check for any new color.
+- No console errors.
+
+## 11. Summary of prohibited changes
+
+- Showing track metadata on the scanner.
+- Adding a Spotify client secret, or changing the redirect URIs.
+- Making Download replace or alter the on-screen list.
+- Adding any border-radius, box-shadow, or gradient.
+- Using pure #000 or #fff, except `--qr-background`.
+- Adding colors beyond the pastel palette.
+- Reintroducing `makeCircuit()` or circuit decorations.
+- Adding frameworks, libraries, or a build step.
+- Changing the page structure while restyling.
+
+## 12. Open questions (ask before implementing)
+
+- Pastel palette: copy the existing pastel values into `--pastel-*` tokens. Do not invent new ones.
+- "1 artist" option: confirm its current behavior before changing anything about it.
+- Print margin and gap: confirm the values (5 mm and 3 mm are suggestions).
+- Card spacing: music cards use `20px 16px` padding and a `16px` grid gap (section 2.5). Other cards follow the design guide (16px padding, 8px gap). Confirm this split.
+- QR background: this file treats the white QR background as an exception to the "no pure #fff" rule. Confirm.
+
+## 13. Extending this file
+
+- Add a rule only when the user explicitly states something new in their own message: a decision, preference, or constraint. Do not add rules based on your own preferences, on code you read, or on your suggestions.
+- Put the rule in the most relevant section. Add one line to section 14 with the date and a short summary.
+- If a new rule conflicts with an existing one, ask the user which one should apply. Then update the old rule and log the change. Do not keep both.
+- Never remove a protected decision (section 2) unless the user explicitly asks.
+- When the user answers an open question in section 12, move the answer into the right section and remove the question from section 12.
+
+## 14. Decision log
+
+- 2026-12-08: Initial rules file created from the project brief and README.
+- 2026-12-08: Commit completed requested changes with a short message.
