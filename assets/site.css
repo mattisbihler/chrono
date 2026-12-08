@@ -242,6 +242,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .status { min-height: var(--status-height); margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); }
 
 .app-shell[data-view="list"] .page-content { justify-content: flex-start; }
+.status:empty { display: none; }
+.app-shell[data-view="list"] .status:empty { display: block; }
 .song-list {
   display: grid;
   gap: var(--space-2);
@@ -685,8 +687,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
     -webkit-print-color-adjust: exact;
   }
 }
-
-.status:empty { display: none; }
 
 /* Debug view: remove this block with the optional /debug/ page. */
 .debug-shell { max-width: 68.75rem; }
