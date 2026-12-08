@@ -171,10 +171,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   font-size: var(--font-size-small);
 }
 .landing-settings { align-self: flex-start; }
-.landing-action-icon {
+.landing-action-icon.material-symbols-sharp {
   flex: 0 0 var(--space-5);
   width: var(--space-5);
   height: var(--space-5);
+  font-size: var(--space-5);
 }
 .playlist-library {
   width: var(--full-size);
@@ -251,6 +252,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-decoration: none;
 }
 .back:hover { border-color: var(--border-hover); }
+.back .material-symbols-sharp {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  font-size: var(--icon-size);
+}
 
 .create-toolbar {
   display: grid;
@@ -303,9 +309,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--text);
   color: var(--bg);
 }
-.toolbar-download-icon {
+.toolbar-download-icon.material-symbols-sharp {
   width: var(--icon-size);
   height: var(--icon-size);
+  font-size: var(--icon-size);
 }
 .create-toolbar .toolbar-download:disabled {
   border-color: var(--border);
