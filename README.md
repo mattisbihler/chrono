@@ -22,8 +22,9 @@ phone scanner. The interface uses a minimal monochrome dark theme.
 ```
 
 The scanner shows only playback controls and a subtle indicator, never the
-track's identifying details. QR cards can be printed from the browser's print
-dialog.
+track's identifying details. Choose **Play on** to use the current Spotify
+device, a connected device, or Spotify on the phone. QR cards can be printed
+from the browser's print dialog.
 
 The optional `/debug/` view uses the playlist editor with local `songs.json`
 sample data. It makes no Spotify or MusicBrainz requests; printable sample

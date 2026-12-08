@@ -23,6 +23,14 @@
       <div class="equalizer" id="equalizer" role="img" aria-label="Playback indicator" aria-live="off">
         <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
       </div>
+      <div class="device-picker">
+        <label for="device-select">Play on</label>
+        <select id="device-select" aria-label="Spotify playback device">
+          <option value="auto">Automatic</option>
+          <option value="phone">This phone</option>
+        </select>
+        <button class="device-refresh" id="btn-refresh-devices" type="button">Refresh devices</button>
+      </div>
       <button class="play-control" id="btn-pause" type="button" aria-label="Pause">Ⅱ</button>
       <button class="next-control" id="btn-next" type="button">Next Card</button>
     </section>

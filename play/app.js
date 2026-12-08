@@ -23,6 +23,9 @@ let playbackRevision = 0;
 let playbackSyncRevision = 0;
 let pendingPlaybackCommands = 0;
 let playbackSyncNotBefore = 0;
+let selectedDevice = 'auto';
+let spotifyDevices = [];
+let currentTrackUri = null;
 let jsQrPromise = null;
 const scanSize = 480;
 const scanInterval = 100;
@@ -124,30 +127,84 @@ function openSpotifyApp() {
 
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
-async function findDevice() {
+async function listSpotifyDevices() {
   const devicesResponse = await api('GET', '/me/player/devices');
-  if (!devicesResponse.ok) return null;
-  const devices = (await devicesResponse.json()).devices || [];
+  if (devicesResponse.status === 401) throw new Error('auth');
+  if (devicesResponse.status === 403) throw new Error('premium');
+  if (!devicesResponse.ok) throw new Error('fail');
+  spotifyDevices = (await devicesResponse.json()).devices || [];
+  return spotifyDevices;
+}
+
+function findPreferredDevice(devices) {
   return devices.find(item => item.is_active && !item.is_restricted) ||
     devices.find(item => item.id === lastDevice && !item.is_restricted) ||
     devices.find(item => item.type === 'Smartphone' && !item.is_restricted) ||
     devices.find(item => !item.is_restricted) || null;
 }
 
-async function wakeAndFindDevice() {
+async function findDevice() {
+  const devices = await listSpotifyDevices();
+  return findPreferredDevice(devices);
+}
+
+async function wakeAndFindDevice(phoneOnly = false) {
   if (!openSpotifyApp()) return null;
   for (let attempt = 0; attempt < 6; attempt += 1) {
     await delay(500);
-    const device = await findDevice();
+    const devices = await listSpotifyDevices();
+    const device = phoneOnly
+      ? devices.find(item => item.type === 'Smartphone' && !item.is_restricted)
+      : findPreferredDevice(devices);
     if (device) return device;
   }
   return null;
 }
 
-async function sendPlayerCommand(path, body) {
+async function selectedDeviceId() {
+  if (selectedDevice === 'auto') return lastDevice;
+  if (selectedDevice !== 'phone') return selectedDevice;
+
+  let device = spotifyDevices.find(item => item.type === 'Smartphone' && !item.is_restricted);
+  if (!device) {
+    device = await wakeAndFindDevice(true);
+    if (device) spotifyDevices = await listSpotifyDevices();
+  }
+  if (!device) throw new Error('phoneunavailable');
+  return device.id;
+}
+
+function renderDevices() {
+  const select = $('device-select');
+  const previous = selectedDevice;
+  select.replaceChildren(
+    new Option('Automatic', 'auto'),
+    new Option('This phone', 'phone')
+  );
+  spotifyDevices.filter(device => !device.is_restricted).forEach(device => {
+    const phone = device.type === 'Smartphone' ? ' · phone' : '';
+    const active = device.is_active ? ' · active' : '';
+    select.add(new Option(`${device.name}${phone}${active}`, device.id));
+  });
+  selectedDevice = [...select.options].some(option => option.value === previous) ? previous : 'auto';
+  select.value = selectedDevice;
+}
+
+async function refreshDevices() {
+  try {
+    await listSpotifyDevices();
+    renderDevices();
+    message();
+  } catch (error) {
+    showError(error);
+  }
+}
+
+async function sendPlayerCommand(path, body, device = lastDevice) {
   const send = device => api('PUT', path + (device ? '?device_id=' + encodeURIComponent(device) : ''), body);
-  let response = await send(lastDevice);
+  let response = await send(device);
   if (response.status === 404) {
+    if (selectedDevice !== 'auto') throw new Error('deviceunavailable');
     let device = await findDevice();
     if (!device) device = await wakeAndFindDevice();
     if (!device) throw new Error('nodevice');
@@ -164,10 +221,11 @@ async function sendPlayerCommand(path, body) {
   if (response.status === 403) throw new Error('premium');
   if (response.status === 429) throw new Error('rate');
   if (!response.ok) throw new Error('fail');
+  if (device) lastDevice = device;
 }
 
 async function playUri(uri) {
-  await sendPlayerCommand('/me/player/play', { uris: [uri] });
+  await sendPlayerCommand('/me/player/play', { uris: [uri] }, await selectedDeviceId());
 }
 
 function parseTrack(text) {
@@ -187,7 +245,9 @@ async function startTrack(id) {
     setPauseUi();
     show('play');
     message();
-    await playUri('spotify:track:' + id);
+    currentTrackUri = 'spotify:track:' + id;
+    await playUri(currentTrackUri);
+    void refreshDevices();
     if (document.querySelector('main').dataset.view === 'play') {
       playbackSyncNotBefore = Date.now() + 1500;
       void syncPlayback();
@@ -207,6 +267,8 @@ async function startTrack(id) {
 function errorText(error) {
   const reason = error?.message;
   if (reason === 'nodevice') return 'No active Spotify device found.';
+  if (reason === 'deviceunavailable') return 'That Spotify device is unavailable. Refresh the device list and try again.';
+  if (reason === 'phoneunavailable') return 'Spotify on this phone is unavailable. Open Spotify and refresh the device list.';
   if (reason === 'premium') return 'Spotify Premium is required for playback.';
   if (reason === 'rate') return 'Spotify is busy. Try again shortly.';
   if (reason === 'auth') return 'Please connect Spotify again.';
@@ -400,8 +462,38 @@ async function nextCard() {
   if (failure) showError(failure);
 }
 
+async function changeDevice() {
+  const previous = selectedDevice;
+  const previousDeviceId = lastDevice;
+  selectedDevice = $('device-select').value;
+  if (selectedDevice === 'auto') {
+    lastDevice = null;
+    return;
+  }
+  if (!currentTrackUri) return;
+  try {
+    const device = await selectedDeviceId();
+    const response = await api('PUT', '/me/player', { device_ids: [device], play: !paused });
+    if (response.status === 401) throw new Error('auth');
+    if (response.status === 403) throw new Error('premium');
+    if (response.status === 429) throw new Error('rate');
+    if (response.status === 404) throw new Error('deviceunavailable');
+    if (!response.ok) throw new Error('fail');
+    lastDevice = device;
+    playbackSyncNotBefore = Date.now() + 1500;
+    void syncPlayback();
+  } catch (error) {
+    selectedDevice = previous;
+    lastDevice = previousDeviceId;
+    $('device-select').value = previous;
+    showError(error);
+  }
+}
+
 $('btn-pause').addEventListener('click', togglePause);
 $('btn-next').addEventListener('click', nextCard);
+$('device-select').addEventListener('change', changeDevice);
+$('btn-refresh-devices').addEventListener('click', refreshDevices);
 window.addEventListener('pagehide', stopScan);
 
 (async function initialize() {
