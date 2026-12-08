@@ -181,10 +181,10 @@ async function selectedDeviceId() {
   if (selectedDevice === 'auto') return lastDevice;
   if (selectedDevice !== 'phone') return selectedDevice;
 
-  let device = spotifyDevices.find(item => item.type === 'Smartphone' && !item.is_restricted);
+  const devices = await listSpotifyDevices();
+  let device = devices.find(item => item.type === 'Smartphone' && !item.is_restricted);
   if (!device) {
     device = await wakeAndFindDevice(true);
-    if (device) spotifyDevices = await listSpotifyDevices();
   }
   if (!device) throw new Error('phoneunavailable');
   return device.id;
@@ -541,8 +541,15 @@ async function changeDevice() {
   }
   if (!currentTrackUri) return;
   try {
-    const device = await selectedDeviceId();
-    const response = await api('PUT', '/me/player', { device_ids: [device], play: !paused });
+    let device = await selectedDeviceId();
+    let response = await api('PUT', '/me/player', { device_ids: [device], play: !paused });
+    if (response.status === 404 && selectedDevice === 'phone') {
+      const availablePhone = await wakeAndFindDevice(true);
+      if (availablePhone) {
+        device = availablePhone.id;
+        response = await api('PUT', '/me/player', { device_ids: [device], play: !paused });
+      }
+    }
     if (response.status === 401) throw new Error('auth');
     if (response.status === 403) throw new Error('premium');
     if (response.status === 429) throw new Error('rate');
