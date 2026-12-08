@@ -204,7 +204,8 @@ function cardDataResponseFields(type, yearOnlyMode = yearOnly) {
 }
 
 function aiPromptBatchSize() {
-  return Number($('ai-batch-size').value);
+  const selectedSize = $('ai-batch-size').value;
+  return selectedSize === 'all' ? Math.max(songs.length, 1) : Number(selectedSize);
 }
 
 function cardDataEntries(song) {
@@ -245,41 +246,92 @@ function aiReleaseDatePrompt(
   startIndex = Number($('ai-batch').value) || 0
 ) {
   const batchSize = aiPromptBatchSize();
+  const hasType = id => selectedTypes.some(type => type.id === id);
   const tracks = songs.slice(startIndex, startIndex + batchSize).map((song, offset) => {
     const track = { index: startIndex + offset + 1, title: song.title, artist: song.artist };
-    if (selectedTypes.some(type => type.id === 'release-date')) {
+    if (hasType('release-date')) {
       track.current_release_date = song.releaseDate || null;
     }
-    if (selectedTypes.some(type => type.id === 'duration')) {
+    if (hasType('duration')) {
       track.current_duration_seconds = Number.isFinite(song.durationMs)
         ? Math.round(song.durationMs / 1000)
         : null;
     }
     return track;
   });
+
+  const fields = selectedTypes.flatMap(type => cardDataResponseFields(type, yearOnlyMode));
+  const hasField = pattern => fields.some(field => pattern.test(field));
+
   const sample = { index: tracks[0]?.index || 1, title: 'Song title', artist: 'Artist' };
-  selectedTypes.forEach(type => {
-    cardDataResponseFields(type, yearOnlyMode).forEach(field => {
-      sample[field] = field === 'peak_chart_name' ? 'Chart and country' :
-        field === 'year' ? '1984' :
-          field === 'release_date' ? '06/1984' :
-            field === 'duration_seconds' ? 213 :
-              field === 'peak_chart_position' ? 5 :
-                field === 'estimated_earnings_usd' ? 100000 : 1000;
-    });
+  const sampleValues = {
+    year: '1984',
+    release_date: '06/1984',
+    duration_seconds: 213,
+    peak_chart_name: 'Chart and country',
+    peak_chart_position: 5,
+    estimated_earnings_usd: 100000
+  };
+  fields.forEach(field => {
+    sample[field] = sampleValues[field] ?? 1000;
   });
+
   const requestedData = selectedTypes.map(type => {
     const label = typeof type.label === 'function' ? type.label(yearOnlyMode) : type.label;
-    return `${label}: ${cardDataResponseFields(type, yearOnlyMode).join(', ')}`;
+    return `- ${label}: ${cardDataResponseFields(type, yearOnlyMode).join(', ')}`;
   });
+
+  const hasDate = hasType('release-date');
+  const dateField = yearOnlyMode ? 'year' : 'release_date';
   const dateFormat = yearOnlyMode ? 'YYYY' : 'MM/YYYY';
-  return `Research the selected data for each song below using reputable public sources. Prefer primary or official sources. Do not guess: return null for any value that cannot be verified confidently. For release dates, use the song's original release, not a later reissue; format the selected date as ${dateFormat}. For duration, return whole seconds. Return counts, word counts, chart positions, and USD earnings as JSON numbers without commas or suffixes. For Shazam, use cumulative recognitions/searches where publicly available. For units sold, use documented sales/certifications rather than estimates. For chart position, report the best numeric peak and name the chart and country. Estimate earnings in USD only when a defensible public estimate exists; otherwise use null. Count words from the lyrics without quoting or returning any lyrics. Include a "sources" object mapping each researched field to an absolute source URL or null.\n\nSelected data fields:\n${requestedData.join('\n')}\n\nReturn only a JSON array, with one object per song, preserving index, title, and artist exactly, with all selected data fields present (use null when unavailable). Example: ${JSON.stringify({ ...sample, sources: { [cardDataResponseFields(selectedTypes[0], yearOnlyMode)[0]]: 'https://example.com/source' } })}\n\nSongs:\n${JSON.stringify(tracks, null, 2)}`;
+  const hasOtherData = selectedTypes.some(type => type.id !== 'release-date');
+
+  const researchRules = [
+    hasDate && `- Release date: For well-known songs, answer from your own knowledge without searching${yearOnlyMode ? '' : ' if you are sure of both month and year'}. Search only if you are unsure, the song is obscure, or it may be newer than your knowledge.`,
+    hasOtherData && '- Other data: Use your knowledge only for stable facts you are confident about. Search for anything that changes over time (counts, sales, chart positions, earnings), preferring official sources.',
+    '- Batch your work: answer everything you already know first, then search only for the gaps.',
+    '- If a value is still uncertain after this, return null.'
+  ];
+
+  const fieldRules = [
+    hasDate && `- ${dateField}: String "${dateFormat}". The date this artist's version was first released, not a reissue, remaster or compilation. A cover or new arrangement gets its own date, not the date the work was composed.`,
+    hasDate && "- current_release_date is the date of the listed release. It may be a reissue, so don't copy it without checking.",
+    hasType('duration') && '- Duration: whole seconds. current_duration_seconds is the value currently stored, for identifying the version.',
+    hasField(/word/i) && '- Word count: count the words in the lyrics. Never quote or return lyrics.',
+    hasField(/shazam/i) && '- Shazam: cumulative recognitions, if publicly available.',
+    hasField(/unit|sold|sales/i) && '- Units sold: documented sales or certifications, not estimates.',
+    hasField(/chart/i) && '- Chart: best peak position as a number, plus the chart name and country.',
+    hasField(/earnings/i) && '- Earnings: USD, only if a credible public estimate exists.',
+    '- Numeric values are plain JSON numbers without commas or suffixes.'
+  ];
+
+  const lines = rules => rules.filter(Boolean).join('\n');
+
+  return `Fill in the selected data fields for each song below.
+
+SELECTED FIELDS (label: JSON keys)
+${requestedData.join('\n')}
+
+HOW TO GET THE DATA
+${lines(researchRules)}
+
+FIELD RULES
+${lines(fieldRules)}
+
+OUTPUT
+Return only a JSON array with one object per input song, in the same order. Copy index, title and artist exactly. Include every selected field. Do not include the current_* input fields, sources, explanations or Markdown.
+
+Example: ${JSON.stringify([sample])}
+
+SONGS
+${JSON.stringify(tracks, null, 2)}`;
 }
 
 function renderAiPromptBatches() {
   const select = $('ai-batch');
   const batchSize = aiPromptBatchSize();
   const batchCount = Math.ceil(songs.length / batchSize);
+  $('ai-batch-picker').hidden = $('ai-batch-size').value === 'all';
   const options = Array.from({ length: batchCount }, (_, batchIndex) => {
     const start = batchIndex * batchSize;
     const first = start + 1;

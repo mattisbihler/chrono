@@ -51,13 +51,14 @@
         <div class="ai-tools">
           <label class="ai-batch-picker" for="ai-batch-size">Songs per batch
             <select id="ai-batch-size" aria-label="Songs per batch">
+              <option value="all" selected>One batch (all songs)</option>
               <option value="5">5</option>
-              <option value="10" selected>10</option>
+              <option value="10">10</option>
               <option value="20">20</option>
               <option value="50">50</option>
             </select>
           </label>
-          <label class="ai-batch-picker" for="ai-batch">Prompt batch
+          <label class="ai-batch-picker" id="ai-batch-picker" for="ai-batch" hidden>Prompt batch
             <select id="ai-batch" aria-label="Prompt batch"></select>
           </label>
           <button id="copy-ai-prompt" type="button">Copy batch research prompt</button>

@@ -508,6 +508,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text-muted);
   font-size: var(--font-size-small);
 }
+.ai-batch-picker[hidden] { display: none; }
 .ai-batch-picker select {
   width: var(--full-size);
   min-height: var(--control-height);
