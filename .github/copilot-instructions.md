@@ -59,6 +59,7 @@ Behavior:
 - The card-data selector controls which facts appear below the divider on card fronts.
 - Songs can be filtered by year and searched by song title or artist.
 - Selected card-data fields are editable in place in the list, with their corresponding icons.
+- The active playlist and song-data edits persist across reloads and navigation. Replace them only after a new playlist is explicitly started and successfully loaded.
 - Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
 - "Copy batch research prompt" copies the prompt with the current batch and selected data types, except song length, which is provided by Spotify and must never be included in an AI prompt. The AI receives only each song's original one-based playlist ID, name, and artist. For batches larger than 20 songs, the prompt tells the AI not to search and to answer only from its existing knowledge. For year-only prompts in this no-search mode, the year is the earliest known year the underlying musical work was composed or first released, not the year of a specific performance, recording, cover, or arrangement. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist IDs.
 - Imported JSON is validated against the copied batch's playlist IDs, names, artists, and selected field types. Mismatches are reported to the user. They are not applied silently.
@@ -375,3 +376,4 @@ Run this before reporting a change as done:
 - 2026-12-08: In no-search year prompts, use the original musical work's composition or first-release year, not the year of the listed performance or arrangement.
 - 2026-12-08: Remove outer outlines from generated card fronts and backs while keeping the QR frame.
 - 2026-12-08: Add an optional 4 mm printer margin independent of card spacing.
+- 2026-12-08: Keep the active playlist and its data edits persistent until a new playlist is explicitly loaded.

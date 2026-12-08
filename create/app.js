@@ -7,6 +7,7 @@ function getClientId() {
   }
 }
 const CLIENT_ID = getClientId();
+const PLAYLIST_STORAGE_KEY = 'chrono.createPlaylistState';
 const previousClientId = sessionStorage.getItem('chrono.spotifyClientIdUsed');
 if ((previousClientId && previousClientId !== CLIENT_ID) ||
     (!previousClientId && CLIENT_ID !== DEFAULT_CLIENT_ID)) {
@@ -774,6 +775,7 @@ async function enrichOriginalReleaseDates() {
     say('No exact MusicBrainz matches found; Spotify dates are used as fallback.');
   }
   if (!$('song-rows').contains(document.activeElement)) renderSongRows();
+  savePlaylistState();
 }
 
 function makeQr(song) {
@@ -846,7 +848,7 @@ function makeCard(song) {
 }
 
 function render(allSongs) {
-  songs = allSongs
+  const nextSongs = allSongs
     .filter(song => song?.type === 'track' && !song.is_local && song.external_urls?.spotify)
     .map(song => {
       const artists = (song.artists || []).map(item => item.name).filter(Boolean);
@@ -862,16 +864,18 @@ function render(allSongs) {
         selected: true
       };
     });
-  if (!songs.length) {
+  if (!nextSongs.length) {
     $('generate').disabled = false;
     say('No playable tracks found.');
     return;
   }
+  songs = nextSongs;
   aiPromptState = null;
   $('ai-response').hidden = true;
   $('ai-years').value = '';
   renderAiPromptBatches();
   showSongList();
+  savePlaylistState();
   say('Checking original release dates…');
   enrichOriginalReleaseDates();
 }
@@ -880,11 +884,132 @@ function showSongList() {
   selectedYearFilter = null;
   renderSongList();
   form.hidden = true;
+  $('new-playlist').hidden = false;
   $('generate').disabled = false;
   $('download').disabled = false;
   status.hidden = false;
   $('song-list').hidden = false;
   document.querySelector('main').dataset.view = 'list';
+}
+
+function savePlaylistState() {
+  if (!songs.length) return;
+  const savedState = {
+    version: 1,
+    songs,
+    settings: {
+      monochrome,
+      duplex,
+      singleArtist,
+      cardSpacing,
+      printerMargin,
+      yearOnly,
+      selectedYearFilter,
+      songSearch: $('song-search').value,
+      cardDataTypes: selectedCardDataTypes().map(type => type.id),
+      aiBatchSize: $('ai-batch-size').value,
+      aiBatch: $('ai-batch').value,
+      aiResponse: $('ai-years').value,
+      aiResponseVisible: !$('ai-response').hidden,
+      aiPromptState: aiPromptState && {
+        selectedTypeIds: aiPromptState.selectedTypes.map(type => type.id),
+        yearOnly: aiPromptState.yearOnly,
+        songIndices: aiPromptState.songIndices
+      }
+    }
+  };
+  try {
+    localStorage.setItem(PLAYLIST_STORAGE_KEY, JSON.stringify(savedState));
+  } catch (error) {
+    console.error('Could not save the playlist state.', error);
+    say('Could not save this playlist in this browser. Check available storage and try again.');
+  }
+}
+
+function restorePlaylistState() {
+  let savedState;
+  try {
+    const stored = localStorage.getItem(PLAYLIST_STORAGE_KEY);
+    if (!stored) return false;
+    savedState = JSON.parse(stored);
+  } catch (error) {
+    console.error('Could not read the saved playlist state.', error);
+    say('Could not restore the saved playlist from this browser.');
+    return false;
+  }
+
+  const validSong = song => song && typeof song.url === 'string' &&
+    typeof song.title === 'string' && typeof song.artist === 'string' &&
+    typeof song.primaryArtist === 'string' && typeof song.releaseDate === 'string' &&
+    typeof song.dateEdited === 'boolean' && typeof song.selected === 'boolean';
+  if (savedState?.version !== 1 || !Array.isArray(savedState.songs) ||
+      !savedState.songs.length || !savedState.songs.every(validSong)) {
+    console.error('The saved playlist state has an invalid format.');
+    say('The saved playlist could not be restored. Load the playlist again.');
+    return false;
+  }
+
+  const settings = savedState.settings || {};
+  songs = savedState.songs;
+  monochrome = settings.monochrome === true;
+  duplex = settings.duplex === true;
+  singleArtist = settings.singleArtist === true;
+  cardSpacing = settings.cardSpacing === true;
+  printerMargin = settings.printerMargin === true;
+  yearOnly = settings.yearOnly !== false;
+  selectedYearFilter = typeof settings.selectedYearFilter === 'string'
+    ? settings.selectedYearFilter
+    : null;
+  document.querySelector('main').dataset.color = monochrome ? 'monochrome' : 'color';
+  $('color-mode').setAttribute('aria-pressed', String(monochrome));
+  $('duplex-mode').setAttribute('aria-pressed', String(duplex));
+  $('artist-mode').setAttribute('aria-pressed', String(singleArtist));
+  $('spacing-mode').setAttribute('aria-pressed', String(cardSpacing));
+  $('print-margin-mode').setAttribute('aria-pressed', String(printerMargin));
+  $('year-only-mode').setAttribute('aria-pressed', String(yearOnly));
+  $('year-only-mode').textContent = yearOnly ? 'Year' : 'Month';
+  const dateLabel = yearOnly ? 'Show year only on cards' : 'Show month and year on cards';
+  $('year-only-mode').setAttribute('aria-label', dateLabel);
+  $('year-only-mode').title = dateLabel;
+  const selectedTypeIds = Array.isArray(settings.cardDataTypes) ? settings.cardDataTypes : ['release-date'];
+  document.querySelectorAll('[data-card-data]').forEach(input => {
+    input.checked = selectedTypeIds.includes(input.value);
+  });
+  if (!selectedCardDataTypes().length) {
+    document.querySelector('[data-card-data][value="release-date"]').checked = true;
+  }
+  $('song-search').value = typeof settings.songSearch === 'string' ? settings.songSearch : '';
+  $('ai-years').value = typeof settings.aiResponse === 'string' ? settings.aiResponse : '';
+  const batchSize = ['all', '5', '10', '20', '50'].includes(settings.aiBatchSize)
+    ? settings.aiBatchSize
+    : 'all';
+  $('ai-batch-size').value = batchSize;
+  renderAiPromptBatches();
+  if ([...$('ai-batch').options].some(option => option.value === settings.aiBatch)) {
+    $('ai-batch').value = settings.aiBatch;
+  }
+  const prompt = settings.aiPromptState;
+  if (prompt && Array.isArray(prompt.selectedTypeIds) && Array.isArray(prompt.songIndices) &&
+      prompt.songIndices.every(index => Number.isInteger(index) && index >= 0 && index < songs.length)) {
+    aiPromptState = {
+      selectedTypes: CARD_DATA_TYPES.filter(type => prompt.selectedTypeIds.includes(type.id)),
+      yearOnly: prompt.yearOnly !== false,
+      songIndices: prompt.songIndices
+    };
+  } else {
+    aiPromptState = null;
+  }
+  $('ai-response').hidden = settings.aiResponseVisible !== true;
+  form.hidden = true;
+  $('new-playlist').hidden = false;
+  $('generate').disabled = false;
+  $('download').disabled = false;
+  $('status').hidden = false;
+  $('song-list').hidden = false;
+  $('output').hidden = true;
+  document.querySelector('main').dataset.view = 'list';
+  renderSongList();
+  return true;
 }
 
 function printLayout() {
@@ -1337,6 +1462,12 @@ form.addEventListener('submit', event => {
     say(error.message);
   });
 });
+$('new-playlist').addEventListener('click', () => {
+  form.hidden = false;
+  $('new-playlist').hidden = true;
+  $('playlist-url').value = '';
+  $('playlist-url').focus();
+});
 $('color-mode').addEventListener('click', event => {
   monochrome = !monochrome;
   event.currentTarget.setAttribute('aria-pressed', String(monochrome));
@@ -1416,11 +1547,16 @@ document.querySelectorAll('[data-card-data]').forEach(input => {
     renderSongRows();
   });
 });
+document.addEventListener('input', savePlaylistState);
+document.addEventListener('change', savePlaylistState);
+document.addEventListener('click', savePlaylistState);
+window.addEventListener('pagehide', savePlaylistState);
 
 (async () => {
   try {
+    const restoredPlaylist = restorePlaylistState();
     const returnedFromLogin = await finishLogin();
-    if (!returnedFromLogin && sessionStorage.playlistUrl) {
+    if (!returnedFromLogin && !restoredPlaylist && sessionStorage.playlistUrl) {
       $('playlist-url').value = sessionStorage.playlistUrl;
     }
   } catch (error) {
