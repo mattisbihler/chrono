@@ -400,6 +400,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .status:empty { display: none; }
 .app-shell[data-view="list"] .status:empty { display: block; }
 .song-list {
+  position: relative;
   display: grid;
   gap: var(--space-3);
   padding-bottom: var(--space-8);
@@ -621,13 +622,29 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .song-rows { display: grid; gap: var(--space-2); }
 .song-row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: var(--space-6) minmax(0, 1fr) var(--space-10);
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2);
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+}
+.song-preview-button {
+  width: var(--space-10);
+  min-height: var(--space-10);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+}
+.song-preview-button .material-symbols-sharp {
+  width: var(--space-6);
+  height: var(--space-6);
+  font-size: var(--space-6);
 }
 .song-row > input[type="checkbox"] {
   width: 18px;
@@ -681,6 +698,12 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: 1.2;
 }
 .song-fields input:focus { border-color: var(--border-hover); }
+.spotify-preview-player {
+  position: absolute;
+  width: var(--line-width);
+  height: var(--line-width);
+  overflow: hidden;
+}
 
 .output { display: none; padding-bottom: calc(var(--control-height) + var(--space-12)); }
 .card-pages {

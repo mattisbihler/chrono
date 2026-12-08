@@ -33,6 +33,12 @@ let yearOnly = true;
 let selectedYearFilter = null;
 let aiPromptState = null;
 let musicBrainzLastRequest = 0;
+let spotifyIframeApi = null;
+let spotifyIframeApiLoading = false;
+let spotifyPreviewController = null;
+let spotifyPreviewReady = false;
+let previewSongIndex = null;
+let previewIsPlaying = false;
 const CARD_DATA_TYPES = [
   {
     id: 'release-date',
@@ -109,6 +115,108 @@ const CARD_DATA_SYMBOLS = {
 const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = size => encode(crypto.getRandomValues(new Uint8Array(size)));
+
+function spotifyTrackUri(song) {
+  const trackId = song.url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]+)/)?.[1];
+  return trackId ? `spotify:track:${trackId}` : '';
+}
+
+function updatePreviewButtons() {
+  document.querySelectorAll('[data-role="song-preview"]').forEach(button => {
+    const index = Number(button.dataset.songIndex);
+    const isPlaying = previewSongIndex === index && previewIsPlaying;
+    const song = songs[index];
+    const action = isPlaying ? 'Pause' : 'Play';
+    const icon = button.querySelector('.material-symbols-sharp');
+    icon.textContent = isPlaying ? 'pause' : 'play_arrow';
+    button.disabled = !spotifyPreviewReady;
+    button.setAttribute('aria-label', `${action} preview of ${song.title}`);
+    button.title = `${action} preview of ${song.title}`;
+    button.setAttribute('aria-pressed', String(isPlaying));
+  });
+}
+
+function setPreviewState(index, isPlaying) {
+  previewSongIndex = index;
+  previewIsPlaying = isPlaying;
+  updatePreviewButtons();
+}
+
+function handlePreviewPlaybackUpdate(event) {
+  const playingUri = event.data?.playingURI;
+  const index = songs.findIndex(song => spotifyTrackUri(song) === playingUri);
+  if (index !== -1) setPreviewState(index, !event.data.isPaused);
+}
+
+function createSpotifyPreviewController() {
+  if (!spotifyIframeApi || spotifyPreviewController || !songs.length) return;
+  const initialUri = spotifyTrackUri(songs[0]);
+  if (!initialUri) return;
+
+  try {
+    spotifyIframeApi.createController(
+      $('spotify-preview-player'),
+      { uri: initialUri, width: 1, height: 1 },
+      controller => {
+        spotifyPreviewController = controller;
+        controller.addListener('ready', () => {
+          spotifyPreviewReady = true;
+          updatePreviewButtons();
+        });
+        controller.addListener('playback_started', handlePreviewPlaybackUpdate);
+        controller.addListener('playback_update', handlePreviewPlaybackUpdate);
+        updatePreviewButtons();
+      }
+    );
+  } catch (error) {
+    console.error('Could not initialize the Spotify preview player.', error);
+    say('Spotify previews could not be initialized.');
+  }
+}
+
+function loadSpotifyIframeApi() {
+  if (spotifyIframeApiLoading || spotifyIframeApi) return;
+  spotifyIframeApiLoading = true;
+  window.onSpotifyIframeApiReady = api => {
+    spotifyIframeApi = api;
+    createSpotifyPreviewController();
+  };
+  const script = document.createElement('script');
+  script.src = 'https://open.spotify.com/embed/iframe-api/v1';
+  script.async = true;
+  script.onerror = () => {
+    spotifyIframeApiLoading = false;
+    console.error('Could not load the Spotify iFrame API.');
+    say('Spotify previews could not be loaded.');
+  };
+  document.head.append(script);
+}
+
+function toggleSongPreview(index) {
+  if (!spotifyPreviewReady) return;
+  try {
+    if (previewSongIndex === index && previewIsPlaying) {
+      spotifyPreviewController.pause();
+      setPreviewState(index, false);
+      return;
+    }
+
+    const song = songs[index];
+    const uri = spotifyTrackUri(song);
+    if (!uri) throw new Error('Spotify could not identify this track.');
+    if (previewSongIndex === index) {
+      spotifyPreviewController.resume();
+    } else {
+      spotifyPreviewController.loadEntity(uri);
+      spotifyPreviewController.play();
+    }
+    setPreviewState(index, true);
+  } catch (error) {
+    console.error('Could not play the Spotify preview.', error);
+    setPreviewState(index, false);
+    say(error.message);
+  }
+}
 
 async function login() {
   sessionStorage.verifier = random(48);
@@ -699,10 +807,23 @@ function renderSongRows() {
     });
 
     details.append(title, artist, ...selectedCardDataTypes().map(type => makeSongDataEditor(type, song, index)));
-    row.append(selected, details);
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.className = 'song-preview-button';
+    preview.dataset.role = 'song-preview';
+    preview.dataset.songIndex = String(index);
+    preview.setAttribute('aria-pressed', 'false');
+    const previewIcon = document.createElement('span');
+    previewIcon.className = 'material-symbols-sharp';
+    previewIcon.setAttribute('aria-hidden', 'true');
+    previewIcon.textContent = 'play_arrow';
+    preview.append(previewIcon);
+    preview.addEventListener('click', () => toggleSongPreview(index));
+    row.append(selected, details, preview);
     return row;
   });
   $('song-rows').replaceChildren(...rows);
+  updatePreviewButtons();
   updateVisibleSelectionButton(visible);
 }
 
@@ -917,6 +1038,8 @@ function updatePlaylistTitle() {
 function showSongList() {
   selectedYearFilter = null;
   renderSongList();
+  loadSpotifyIframeApi();
+  createSpotifyPreviewController();
   form.hidden = true;
   updatePlaylistTitle();
   $('generate').disabled = false;
@@ -1066,6 +1189,8 @@ function restorePlaylistState(savedState) {
   $('output').hidden = true;
   document.querySelector('main').dataset.view = 'list';
   renderSongList();
+  loadSpotifyIframeApi();
+  createSpotifyPreviewController();
   return true;
 }
 
