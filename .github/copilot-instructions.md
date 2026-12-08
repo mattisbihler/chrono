@@ -44,7 +44,8 @@ Each item below is a decision the user made. Do not reverse it.
 Control layout, top to bottom:
 - Top row: Back (left), Download (right).
 - Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month.
-- Then the "Copy date research prompt" button.
+- The card-data selector appears above the song list, with release year selected by default.
+- Then the "Copy card data research prompt" button.
 
 Defaults:
 - Black & white: off.
@@ -54,11 +55,12 @@ Defaults:
 Behavior:
 - The select-all toggle selects or deselects all songs currently shown in the list, respecting any active filter or search.
 - A year distribution of all selected songs is shown at the top of the list.
+- The card-data selector controls which facts appear below the divider on card fronts.
 - Songs can be filtered by year and searched by song title or artist.
 - Release dates are editable in place in the list.
 - Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
-- "Copy date research prompt" copies the prompt together with the song details (index, title, artist). The field for pasting the AI's JSON response appears only after the prompt has been copied.
-- Imported JSON is validated against each song's index, title, and artist. Mismatches are reported to the user. They are not applied silently.
+- "Copy card data research prompt" copies the prompt together with the song details and selected data types. The field for pasting the AI's JSON response appears only after the prompt has been copied.
+- Imported JSON is validated against each song's index, title, artist, and selected field types. Mismatches are reported to the user. They are not applied silently.
 - The AI prompt wording changes depending on whether Month or Year-only is selected.
 - The list is flat and compact: no border around the year field, all text fields look the same.
 - The "1 artist" option keeps its current behavior.
@@ -67,7 +69,7 @@ Behavior:
 ### 2.4 Export and print
 
 - Clicking Download never changes, replaces, or re-renders the on-screen list. Print output is built in a hidden print container (or a print-only view) and is never shown on screen.
-- The divider line between artist and date on the card front must be visible in both color and black-and-white mode, and must look the same in both.
+- The divider line between artist and selected card data on the card front must be visible in both color and black-and-white mode, and must look the same in both.
 - The back of each QR card has a white background, even when the front is colorful.
 - QR card decoration is limited to the logo and a single circle around the QR code.
 - Cards and print squares have `border-radius: 0`.
@@ -79,9 +81,9 @@ Each card uses `display: flex; flex-direction: column; justify-content: space-be
 
 - Top: the "CHRONO" header with `letter-spacing: 0.15em`.
 - Middle: title and artist in a wrapper with `margin: auto 0` and `gap: 8px`. The title is bold with `line-height: 1.2`, so two-line titles stay compact and centered.
-- Bottom: the divider line, a small square icon, and the release date (MM/YYYY, or YYYY in year-only mode), grouped with `gap: 10px`. No large empty space above the divider.
+- Bottom: the divider line, a small square icon, and the selected card data in a compact grid. A single selected value keeps the existing prominent date sizing. Release date is MM/YYYY, or YYYY in year-only mode. No large empty space above the divider.
 
-Typography on the card: title and date are bold. The artist is a lighter weight or muted color (`#444`).
+Typography on the card: title and selected data values are bold. The artist is a lighter weight or muted color (`#444`).
 
 The grid gap between cards on screen is `16px`.
 
@@ -249,7 +251,7 @@ Define these in `:root` in `assets/site.css`:
 
 - Layout is defined in section 2.5.
 - Background: one pastel accent per card, taken from the pastel tokens. Pastel is the only color accent.
-- Text on pastel: title and date in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
+- Text on pastel: title and selected data in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
 - The divider line has the same color and thickness in color and black-and-white modes. It must stay visible in grayscale.
 - The small square icon has no radius.
 - Grid gap between cards on screen: `16px`.
@@ -339,3 +341,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Initial rules file created from the project brief and README.
 - 2026-12-08: Commit completed requested changes with a short message.
 - 2026-12-08: Keep create-list status spacing after Download.
+- 2026-12-08: Card fronts show selected song data below the existing divider and icon.

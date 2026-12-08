@@ -12,7 +12,70 @@ let singleArtist = false;
 let cardSpacing = false;
 let yearOnly = true;
 let selectedYearFilter = null;
+let aiPromptState = null;
 let musicBrainzLastRequest = 0;
+const CARD_DATA_TYPES = [
+  {
+    id: 'release-date',
+    label: yearOnlyMode => yearOnlyMode ? 'Release year' : 'Release date',
+    responseFields: yearOnlyMode => [yearOnlyMode ? 'year' : 'release_date'],
+    format: song => yearOnly ? releaseYear(song.releaseDate) : song.releaseDate
+  },
+  {
+    id: 'duration',
+    label: 'Length',
+    responseFields: ['duration_seconds'],
+    format: song => formatDuration(song.durationMs),
+    validate: value => Number.isInteger(value) && value >= 0
+  },
+  {
+    id: 'shazam-tags',
+    label: 'Shazams',
+    responseFields: ['shazam_tags'],
+    format: song => formatCompactNumber(song.shazamTags),
+    validate: value => Number.isInteger(value) && value >= 0
+  },
+  {
+    id: 'spotify-streams',
+    label: 'Streams',
+    responseFields: ['spotify_streams'],
+    format: song => formatCompactNumber(song.spotifyStreams),
+    validate: value => Number.isInteger(value) && value >= 0
+  },
+  {
+    id: 'units-sold',
+    label: 'Units sold',
+    responseFields: ['units_sold'],
+    format: song => formatCompactNumber(song.unitsSold),
+    validate: value => Number.isInteger(value) && value >= 0
+  },
+  {
+    id: 'peak-chart',
+    label: 'Peak',
+    responseFields: ['peak_chart_position', 'peak_chart_name'],
+    format: song => song.peakChartPosition == null
+      ? ''
+      : `#${song.peakChartPosition}${song.peakChartName ? ` ${song.peakChartName}` : ''}`,
+    validate: (position, name) =>
+      (position === null || (Number.isInteger(position) && position > 0)) &&
+      (name === null || typeof name === 'string') &&
+      (position === null ? name === null : typeof name === 'string')
+  },
+  {
+    id: 'word-count',
+    label: 'Words',
+    responseFields: ['word_count'],
+    format: song => formatCompactNumber(song.wordCount),
+    validate: value => Number.isInteger(value) && value >= 0
+  },
+  {
+    id: 'earnings',
+    label: 'Est. USD',
+    responseFields: ['estimated_earnings_usd'],
+    format: song => formatCompactCurrency(song.estimatedEarningsUsd),
+    validate: value => typeof value === 'number' && Number.isFinite(value) && value >= 0
+  }
+];
 const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = size => encode(crypto.getRandomValues(new Uint8Array(size)));
@@ -84,27 +147,102 @@ function releaseYear(releaseDate) {
   return match ? match[1] || match[2] : '';
 }
 
-function aiReleaseDatePrompt() {
-  const dateField = yearOnly ? 'year' : 'release_date';
-  const dateDescription = yearOnly
-    ? 'the original release year'
-    : 'the original release month and year';
-  const reissueDescription = yearOnly ? 'year' : 'month and year';
-  const dateFormat = yearOnly ? 'a four-digit string' : 'a zero-padded MM/YYYY string';
-  const tracks = songs.map((song, index) => ({
-    index: index + 1,
-    title: song.title,
-    artist: song.artist,
-    current_release_date: song.releaseDate || null
+function formatDuration(durationMs) {
+  if (!Number.isFinite(durationMs) || durationMs < 0) return '';
+  const totalSeconds = Math.floor(durationMs / 1000);
+  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
+}
+
+function formatCompactNumber(value) {
+  return Number.isFinite(value)
+    ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+    : '';
+}
+
+function formatCompactCurrency(value) {
+  return Number.isFinite(value)
+    ? new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency: 'USD',
+      notation: 'compact',
+      maximumFractionDigits: 1
+    }).format(value)
+    : '';
+}
+
+function selectedCardDataTypes() {
+  const selectedIds = new Set([...document.querySelectorAll('[data-card-data]:checked')]
+    .map(input => input.value));
+  return CARD_DATA_TYPES.filter(type => selectedIds.has(type.id));
+}
+
+function cardDataResponseFields(type, yearOnlyMode = yearOnly) {
+  return typeof type.responseFields === 'function' ? type.responseFields(yearOnlyMode) : type.responseFields;
+}
+
+function cardDataEntries(song) {
+  return selectedCardDataTypes().map(type => ({
+    id: type.id,
+    label: typeof type.label === 'function' ? type.label(yearOnly) : type.label,
+    value: type.format(song) || '—'
   }));
-  return `Find ${dateDescription} for each song below. Prefer the song's original release ${reissueDescription}, not a later album reissue ${reissueDescription}. Do not guess: use null if you cannot identify it confidently. Return only a JSON array, with one object per song, preserving its index, title, and artist exactly, in this format: [{"index":1,"title":"Song title","artist":"Artist","${dateField}":"${yearOnly ? '1984' : '06/1984'}"}]. The "${dateField}" value must be ${dateFormat} or null.\n\nSongs:\n${JSON.stringify(tracks, null, 2)}`;
+}
+
+function validResearchSources(sources, requestedFields) {
+  if (sources === undefined) return true;
+  if (!sources || typeof sources !== 'object' || Array.isArray(sources)) return false;
+  return Object.entries(sources).every(([field, source]) => {
+    if (!requestedFields.includes(field)) return false;
+    if (source === null) return true;
+    if (typeof source !== 'string') return false;
+    try {
+      return ['http:', 'https:'].includes(new URL(source).protocol);
+    } catch {
+      return false;
+    }
+  });
+}
+
+function aiReleaseDatePrompt(selectedTypes = selectedCardDataTypes(), yearOnlyMode = yearOnly) {
+  const tracks = songs.map((song, index) => {
+    const track = { index: index + 1, title: song.title, artist: song.artist };
+    if (selectedTypes.some(type => type.id === 'release-date')) {
+      track.current_release_date = song.releaseDate || null;
+    }
+    if (selectedTypes.some(type => type.id === 'duration')) {
+      track.current_duration_seconds = Number.isFinite(song.durationMs)
+        ? Math.round(song.durationMs / 1000)
+        : null;
+    }
+    return track;
+  });
+  const sample = { index: 1, title: 'Song title', artist: 'Artist' };
+  selectedTypes.forEach(type => {
+    cardDataResponseFields(type, yearOnlyMode).forEach(field => {
+      sample[field] = field === 'peak_chart_name' ? 'Chart and country' :
+        field === 'year' ? '1984' :
+          field === 'release_date' ? '06/1984' :
+            field === 'duration_seconds' ? 213 :
+              field === 'peak_chart_position' ? 5 :
+                field === 'estimated_earnings_usd' ? 100000 : 1000;
+    });
+  });
+  const requestedData = selectedTypes.map(type => {
+    const label = typeof type.label === 'function' ? type.label(yearOnlyMode) : type.label;
+    return `${label}: ${cardDataResponseFields(type, yearOnlyMode).join(', ')}`;
+  });
+  const dateFormat = yearOnlyMode ? 'YYYY' : 'MM/YYYY';
+  return `Research the selected data for each song below using reputable public sources. Prefer primary or official sources. Do not guess: return null for any value that cannot be verified confidently. For release dates, use the song's original release, not a later reissue; format the selected date as ${dateFormat}. For duration, return whole seconds. Return counts, word counts, chart positions, and USD earnings as JSON numbers without commas or suffixes. For Shazam, use cumulative recognitions/searches where publicly available. For units sold, use documented sales/certifications rather than estimates. For chart position, report the best numeric peak and name the chart and country. Estimate earnings in USD only when a defensible public estimate exists; otherwise use null. Count words from the lyrics without quoting or returning any lyrics. Include a "sources" object mapping each researched field to an absolute source URL or null.\n\nSelected data fields:\n${requestedData.join('\n')}\n\nReturn only a JSON array, with one object per song, preserving index, title, and artist exactly, with all selected data fields present (use null when unavailable). Example: ${JSON.stringify({ ...sample, sources: { [cardDataResponseFields(selectedTypes[0], yearOnlyMode)[0]]: 'https://example.com/source' } })}\n\nSongs:\n${JSON.stringify(tracks, null, 2)}`;
 }
 
 async function copyAiReleaseDatePrompt() {
   $('ai-response').hidden = false;
+  const selectedTypes = selectedCardDataTypes();
+  const promptYearOnly = yearOnly;
+  aiPromptState = { selectedTypes, yearOnly: promptYearOnly };
   try {
-    await navigator.clipboard.writeText(aiReleaseDatePrompt());
-    say('Date research prompt copied. Paste it into an AI tool, then paste its JSON response below.');
+    await navigator.clipboard.writeText(aiReleaseDatePrompt(selectedTypes, promptYearOnly));
+    say('Card data research prompt copied. Paste it into an AI tool, then paste its sourced JSON response below.');
   } catch {
     say('Could not access the clipboard. Allow clipboard access and try again; the response field is ready below.');
   }
@@ -121,35 +259,72 @@ function importAiReleaseDates() {
     return;
   }
   if (!Array.isArray(records) || !records.length) {
-    say('No release year records found. Paste a JSON array from the AI prompt.');
+    say('No card data records found. Paste a JSON array from the AI prompt.');
     return;
   }
 
+  const selectedTypes = aiPromptState?.selectedTypes || selectedCardDataTypes();
+  const promptYearOnly = aiPromptState?.yearOnly ?? yearOnly;
+  const requestedFields = selectedTypes.flatMap(type => cardDataResponseFields(type, promptYearOnly));
   const seen = new Set();
   const updates = [];
   for (const record of records) {
     const index = Number(record?.index) - 1;
     const song = songs[index];
-    const date = yearOnly ? record?.year : record?.release_date;
-    const validDate = date === null || (typeof date === 'string' && (yearOnly
-      ? /^\d{4}$/.test(date)
-      : /^(0[1-9]|1[0-2])\/\d{4}$/.test(date)));
+    const fieldsValid = requestedFields.every(field => {
+      if (!Object.hasOwn(record || {}, field)) return false;
+      const value = record[field];
+      if (value === null) return true;
+      if (field === 'year') return typeof value === 'string' && /^\d{4}$/.test(value);
+      if (field === 'release_date') return typeof value === 'string' && /^(0[1-9]|1[0-2])\/\d{4}$/.test(value);
+      const type = selectedTypes.find(item => cardDataResponseFields(item, promptYearOnly).includes(field));
+      if (!type) return false;
+      if (type.id === 'peak-chart') {
+        return type.validate(record.peak_chart_position, record.peak_chart_name);
+      }
+      return type.validate(value);
+    });
     if (!Number.isInteger(index) || !song || seen.has(index) ||
-        record?.title !== song.title || record?.artist !== song.artist || !validDate) {
-      say(`Import stopped: each record must have a matching index, title, artist, and ${yearOnly ? 'four-digit year' : 'MM/YYYY release date'} (or null). No songs were changed.`);
+        !validResearchSources(record?.sources, requestedFields) ||
+        record?.title !== song.title || record?.artist !== song.artist || !fieldsValid) {
+      say('Import stopped: each record must match its index, title, artist, and selected fields. Counts must be non-negative integers, chart positions positive integers, earnings non-negative numbers, and dates in the requested format (or null). No songs were changed.');
       return;
     }
     seen.add(index);
-    if (date !== null) updates.push({ song, date });
+    updates.push({ song, record, selectedTypes });
   }
 
-  updates.forEach(({ song, date }) => {
-    song.releaseDate = date;
-    song.dateEdited = true;
+  let updatedValues = 0;
+  updates.forEach(({ song, record, selectedTypes }) => {
+    selectedTypes.forEach(type => {
+      const fields = cardDataResponseFields(type, promptYearOnly);
+      const values = fields.map(field => record[field]);
+      if (type.id === 'release-date') {
+        if (values[0] !== null) {
+          song.releaseDate = values[0];
+          song.dateEdited = true;
+          updatedValues += 1;
+        }
+      } else if (values.some(value => value !== null)) {
+        if (type.id === 'duration') song.durationMs = values[0] * 1000;
+        if (type.id === 'shazam-tags') song.shazamTags = values[0];
+        if (type.id === 'spotify-streams') song.spotifyStreams = values[0];
+        if (type.id === 'units-sold') song.unitsSold = values[0];
+        if (type.id === 'peak-chart') {
+          song.peakChartPosition = values[0];
+          song.peakChartName = values[1];
+        }
+        if (type.id === 'word-count') song.wordCount = values[0];
+        if (type.id === 'earnings') song.estimatedEarningsUsd = values[0];
+        updatedValues += 1;
+      }
+    });
+    if (record.sources && typeof record.sources === 'object' && !Array.isArray(record.sources)) {
+      song.dataSources = { ...(song.dataSources || {}), ...record.sources };
+    }
   });
   renderSongList();
-  const dateLabel = yearOnly ? 'release year' : 'release date';
-  say(`Imported ${updates.length} ${dateLabel}${updates.length === 1 ? '' : 's'}; ${records.length - updates.length} ${records.length - updates.length === 1 ? 'song was' : 'songs were'} left unchanged.`);
+  say(`Imported ${updatedValues} selected data value${updatedValues === 1 ? '' : 's'} across ${updates.length} song${updates.length === 1 ? '' : 's'}.`);
 }
 
 function renderYearDistribution() {
@@ -430,10 +605,6 @@ function makeCard(song) {
   artist.textContent = singleArtist ? song.primaryArtist : song.artist;
   middle.append(title, artist);
 
-  const year = document.createElement('div');
-  year.className = 'card-year';
-  year.textContent = yearOnly ? releaseYear(song.releaseDate) : song.releaseDate;
-
   const footer = document.createElement('div');
   footer.className = 'card-footer';
 
@@ -441,7 +612,25 @@ function makeCard(song) {
   divider.className = 'card-divider';
   divider.setAttribute('aria-hidden', 'true');
 
-  footer.append(divider, year);
+  const stats = document.createElement('div');
+  stats.className = 'card-stats';
+  const entries = cardDataEntries(song);
+  stats.dataset.count = String(entries.length);
+  entries.forEach(({ id, label, value }) => {
+    const stat = document.createElement('div');
+    stat.className = 'card-stat';
+    stat.dataset.field = id;
+    const statLabel = document.createElement('span');
+    statLabel.className = 'card-stat-label';
+    statLabel.textContent = label;
+    const statValue = document.createElement('span');
+    statValue.className = 'card-stat-value';
+    statValue.textContent = value;
+    stat.append(statLabel, statValue);
+    stats.append(stat);
+  });
+
+  footer.append(divider, stats);
   card.append(wordmark, middle, footer);
   return card;
 }
@@ -457,6 +646,7 @@ function render(allSongs) {
         artist: artists.join(', '),
         primaryArtist: artists[0] || '',
         isrc: song.external_ids?.isrc || '',
+        durationMs: song.duration_ms,
         releaseDate: formatReleaseDate(song.album?.release_date),
         dateEdited: false,
         selected: true
@@ -501,6 +691,7 @@ async function loadOfflineSongs() {
       artist: song.artist,
       primaryArtist: song.artist.split(',')[0].trim(),
       isrc: '',
+      durationMs: null,
       releaseDate: song.current_release_date,
       dateEdited: false,
       selected: true
@@ -571,7 +762,7 @@ function wrapPdfText(context, text, maxWidth, maxLines) {
   return lines;
 }
 
-function drawPdfCard(context, song, x, y, size, palette, yearOnly) {
+function drawPdfCard(context, song, x, y, size, palette) {
   const scale = 150 / 96;
   const inset = 16 * scale;
   const padding = 20 * scale;
@@ -599,9 +790,19 @@ function drawPdfCard(context, song, x, y, size, palette, yearOnly) {
   const artistFont = `${10 * 4 / 3 * scale}px ${palette.font}`;
   const titleLine = 11 * 4 / 3 * scale * 1.2;
   const artistLine = 10 * 4 / 3 * scale * 1.2;
-  const footerGap = 10 * scale;
-  const dateFontSize = 22 * 4 / 3 * scale;
-  const footerHeight = 6 * scale + footerGap + dateFontSize;
+  const entries = cardDataEntries(song);
+  const statRows = Math.ceil(entries.length / 2);
+  const singleStat = entries.length === 1;
+  const singleReleaseDate = singleStat && entries[0].id === 'release-date';
+  const labelFontSize = (singleStat ? 7 : 6) * 4 / 3 * scale;
+  const valueFontSize = (singleStat ? 22 : 8) * 4 / 3 * scale;
+  const statRowHeight = singleReleaseDate
+    ? valueFontSize
+    : singleStat
+    ? labelFontSize * 1.1 + valueFontSize * 1.1 + scale
+    : valueFontSize * 1.1;
+  const statsHeight = entries.length ? statRows * statRowHeight + Math.max(0, statRows - 1) * 4 * scale : 0;
+  const footerHeight = 6 * scale + 10 * scale + statsHeight;
   const footerTop = y + size - padding - footerHeight;
   context.font = titleFont;
   const titleLines = wrapPdfText(context, song.title, contentWidth, 2);
@@ -633,10 +834,38 @@ function drawPdfCard(context, song, x, y, size, palette, yearOnly) {
   context.fillRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
   context.strokeRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
 
-  const releaseDate = yearOnly ? releaseYear(song.releaseDate) : song.releaseDate;
-  context.fillStyle = colors.foreground;
-  context.font = `700 ${dateFontSize}px ${palette.font}`;
-  context.fillText(releaseDate, centerX, footerTop + 6 * scale + footerGap + dateFontSize / 2);
+  entries.forEach(({ id, label, value }, index) => {
+    const column = singleStat ? 0 : index % 2;
+    const row = singleStat ? 0 : Math.floor(index / 2);
+    const columnCount = singleStat ? 1 : 2;
+    const cellWidth = contentWidth / columnCount;
+    const cellX = x + inset + cellWidth * (column + 0.5);
+    const cellTop = footerTop + 16 * scale + row * (statRowHeight + 4 * scale);
+    context.fillStyle = colors.foreground;
+    context.font = `${labelFontSize}px ${palette.font}`;
+    if (singleStat && !singleReleaseDate) {
+      context.fillText(label, cellX, cellTop + labelFontSize * 0.55);
+    } else if (!singleStat) {
+      const valueWidth = cellWidth - 8 * scale - context.measureText(label).width;
+      context.font = `700 ${valueFontSize}px ${palette.font}`;
+      const valueLines = wrapPdfText(context, value, valueWidth, 1);
+      const valueText = valueLines[0] || '—';
+      const labelWidth = context.measureText(label).width;
+      const totalWidth = labelWidth + 4 * scale + context.measureText(valueText).width;
+      const labelLeft = cellX - totalWidth / 2;
+      context.font = `${labelFontSize}px ${palette.font}`;
+      context.textAlign = 'left';
+      context.fillText(label, labelLeft, cellTop + valueFontSize * 0.55);
+      context.font = `700 ${valueFontSize}px ${palette.font}`;
+      context.fillText(valueText, labelLeft + labelWidth + 4 * scale, cellTop + valueFontSize * 0.55);
+      context.textAlign = 'center';
+      return;
+    }
+    context.font = `700 ${valueFontSize}px ${palette.font}`;
+    const valueLines = wrapPdfText(context, value, cellWidth - 4 * scale, 1);
+    context.fillText(valueLines[0] || '—', cellX, cellTop +
+      (singleReleaseDate ? valueFontSize / 2 : labelFontSize + scale + valueFontSize * 0.55));
+  });
 }
 
 function drawPdfQrCard(context, song, x, y, size, palette) {
@@ -787,14 +1016,14 @@ async function createCardsPdf(selectedSongs) {
         const column = index % cardsPerRow;
         const x = (margin + column * (cardSize + gap)) * scale;
         const y = (margin + row * (cardSize + gap)) * scale;
-        drawPdfCard(context, song, x, y, cardSize * scale, palette, yearOnly);
+        drawPdfCard(context, song, x, y, cardSize * scale, palette);
       });
     } else {
       batch.forEach((song, index) => {
         const row = Math.floor(index / 2);
         const pairColumn = (index % 2) * 2;
         const y = (margin + row * (cardSize + gap)) * scale;
-        drawPdfCard(context, song, (margin + pairColumn * (cardSize + gap)) * scale, y, cardSize * scale, palette, yearOnly);
+        drawPdfCard(context, song, (margin + pairColumn * (cardSize + gap)) * scale, y, cardSize * scale, palette);
         drawPdfQrCard(context, song, (margin + (pairColumn + 1) * (cardSize + gap)) * scale, y, cardSize * scale, palette);
       });
     }
@@ -992,6 +1221,16 @@ $('download').addEventListener('click', () => {
   });
 });
 $('song-search').addEventListener('input', renderSongRows);
+document.querySelectorAll('[data-card-data]').forEach(input => {
+  input.addEventListener('change', () => {
+    if (!selectedCardDataTypes().length) {
+      input.checked = true;
+      say('Select at least one datapoint to show on card fronts.');
+      return;
+    }
+    say('');
+  });
+});
 
 (async () => {
   if (offline) {

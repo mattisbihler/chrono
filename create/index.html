@@ -31,13 +31,27 @@
       </form>
       <p class="status" id="status" role="status" aria-live="polite"></p>
       <section class="song-list" id="song-list" hidden aria-label="Playlist songs">
+        <fieldset class="card-data-options">
+          <legend>Show on card fronts</legend>
+          <div class="card-data-option-list">
+            <label class="card-data-option"><input type="checkbox" data-card-data value="release-date" checked> Release year / date</label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="duration"> Song length</label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="shazam-tags"> Shazam searches</label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="spotify-streams"> Spotify streams</label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"> Units sold</label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"> Peak chart position</label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"> Song word count</label>
+            <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"> Estimated earnings</label>
+          </div>
+        </fieldset>
+        <p class="card-data-note">Missing or unresearched values show as —. Use the prompt to research data that Spotify does not provide.</p>
         <div class="ai-tools">
-          <button id="copy-ai-prompt" type="button">Copy date research prompt</button>
+          <button id="copy-ai-prompt" type="button">Copy card data research prompt</button>
           <div class="ai-response" id="ai-response" hidden>
             <textarea id="ai-years" rows="5"
-              placeholder="Paste the AI's JSON response here..."
-              aria-label="AI release date results"></textarea>
-            <button id="import-ai-years" type="button">Apply release dates</button>
+              placeholder="Paste the AI's sourced JSON response here..."
+              aria-label="AI card data results"></textarea>
+            <button id="import-ai-years" type="button">Apply card data</button>
           </div>
         </div>
         <div class="year-chart" id="year-chart" role="img"

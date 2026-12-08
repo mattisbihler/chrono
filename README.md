@@ -32,11 +32,20 @@ removed by deleting the `debug/` directory and its landing-page link.
 
 The playlist editor checks MusicBrainz for matching recordings' first-release
 dates and falls back to Spotify's album release date when no match is found.
-Dates can be edited in the song list. Use **Copy date research prompt** to copy
-a prompt and the playlist's song details to an AI tool; the JSON response field
-appears afterward. Imported results are checked against each song's index,
-title, and artist. The **Year**/**Month** option switches printed cards between
-year-only and month/year display.
+The card-data selector above the song list controls which facts appear below
+the divider on the fronts; release year is selected by default. Spotify track
+data supplies song length. Use **Copy card data research prompt** to request
+other selected metrics with sources, then paste the JSON response into the field
+that appears. Imported values are checked against each song's index, title,
+artist, and selected field types.
+
+Spotify's Web API does not expose stream totals or Shazam recognitions. The
+[Spotontrack API](https://www.spotontrack.com/api-documentation) provides some
+of these analytics but requires a paid subscription and an API key, which must
+not be embedded in this public static site. Sales and earnings may not have
+reliable public figures; the research prompt asks for null rather than
+unsupported claims. The **Year**/**Month** option switches release dates
+between year-only and month/year display.
 
 ## Spotify setup
 

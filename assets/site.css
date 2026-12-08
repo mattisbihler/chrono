@@ -53,6 +53,9 @@
   --font-size-card-title: 11pt;
   --font-size-card-artist: 10pt;
   --font-size-card-year: 22pt;
+  --font-size-card-stat: 8pt;
+  --font-size-card-stat-label: 6pt;
+  --space-card-stat-gap: 1px;
   --font-weight-medium: 600;
   --font-weight-bold: 700;
   --line-height-body: 1.5;
@@ -249,6 +252,63 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   gap: var(--space-2);
   padding-bottom: var(--space-8);
   border-radius: var(--radius);
+}
+.card-data-options {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+}
+.card-data-options legend {
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-bold);
+}
+.card-data-option-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+.card-data-option {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.2;
+}
+.card-data-option input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  margin: 0;
+  appearance: none;
+  display: grid;
+  place-content: center;
+  border: var(--line-width) solid var(--border-hover);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+.card-data-option input:checked {
+  border-color: var(--text);
+  background: var(--text);
+}
+.card-data-option input:checked::after {
+  width: 5px;
+  height: 9px;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+.card-data-note {
+  margin: var(--space-0);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
 }
 .song-search {
   width: var(--full-size);
@@ -518,12 +578,46 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   content: "";
   transform: translate(-50%, -50%);
 }
-.card-year {
+.card-stats {
   width: 100%;
-  font-size: var(--font-size-title);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-1) var(--space-2);
+}
+.card-stats[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+.card-stats[data-count="1"] .card-stat {
+  flex-direction: column;
+  gap: var(--space-card-stat-gap);
+}
+.card-stats[data-count="1"] .card-stat[data-field="release-date"] .card-stat-label { display: none; }
+.card-stat {
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-1);
+}
+.card-stat-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--font-size-card-stat-label);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  opacity: 0.72;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-stat-value {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--font-size-card-stat);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.card-stats[data-count="1"] .card-stat-value { font-size: var(--font-size-card-year); }
 .app-shell[data-color="color"] .card[data-song-color="0"] { --card-border: var(--card-0-border); --card-background: var(--card-0-background); --card-foreground: var(--card-0-text); }
 .app-shell[data-color="color"] .card[data-song-color="1"] { --card-border: var(--card-1-border); --card-background: var(--card-1-background); --card-foreground: var(--card-1-text); }
 .app-shell[data-color="color"] .card[data-song-color="2"] { --card-border: var(--card-2-border); --card-background: var(--card-2-background); --card-foreground: var(--card-2-text); }
@@ -680,7 +774,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   .card-artist { color: #444; }
   .card-title { font-size: var(--font-size-card-title); }
   .card-artist { font-size: var(--font-size-card-artist); }
-  .card-year { font-size: var(--font-size-card-year); }
+  .card-stat-label { font-size: var(--font-size-card-stat-label); }
+  .card-stat-value { font-size: var(--font-size-card-stat); }
+  .card-stats[data-count="1"] .card-stat-value { font-size: var(--font-size-card-year); }
   .card-divider::after { background: var(--print-bg); }
   .app-shell[data-color="color"] .card {
     print-color-adjust: exact;
