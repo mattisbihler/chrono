@@ -79,8 +79,8 @@ Behavior:
 
 Each card uses `display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; padding: 20px 16px;`. The front has no logo; show the CHRONO logo only on the back, above the QR code. The front has two zones:
 
-- Middle: title and artist in a wrapper with `margin: auto 0` and `gap: 8px`. Each reserves the height of two lines, so all cards have consistent name and artist areas. The title is bold with `line-height: 1.2`, so two-line titles stay compact and centered.
-- Bottom: the divider line, the existing small square icon, and selected data values paired with 16x16 line icons in a compact grid. A single selected value keeps the existing prominent sizing. Release date is MM/YYYY, or YYYY in year-only mode. No large empty space above the divider.
+- Middle: title and artist in a wrapper with `margin: auto 0` and `gap: 8px`. Each reserves the height of two lines, so all cards have consistent name and artist areas. Align a one-line title to the bottom of its reserved area so its visible gap to the artist matches a two-line title. The title is bold with `line-height: 1.2`, so two-line titles stay compact and centered.
+- Bottom: the divider line, the existing small square icon, and selected data values in a compact grid. When multiple values are selected, pair each with a 16x16 line icon; when exactly one value is selected, omit its icon and keep the prominent sizing. Release date is MM/YYYY, or YYYY in year-only mode. No large empty space above the divider.
 
 Typography on the card: title and selected data values are bold. The artist is a lighter weight or muted color (`#444`).
 
@@ -258,7 +258,7 @@ Define these in `:root` in `assets/site.css`:
 - Text on pastel: title and selected data in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
 - The divider line has the same color and thickness in color and black-and-white modes. It must stay visible in grayscale.
 - The small square icon has no radius.
-- Card-data labels use Material Symbols Sharp: `calendar_today`, `hourglass_empty`, `graphic_eq`, `smart_display`, `sell`, `leaderboard`, `chat_bubble`, and `attach_money`, in that order. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels.
+- When multiple card-data values are shown, use Material Symbols Sharp icons: `calendar_today`, `hourglass_empty`, `graphic_eq`, `smart_display`, `sell`, `leaderboard`, `chat_bubble`, and `attach_money`, in that order. Omit the data icon when exactly one value is shown. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels when icons are present.
 - Grid gap between cards on screen: `16px`.
 
 ### 7.7 QR card (back)
@@ -363,6 +363,7 @@ Run this before reporting a change as done:
 - 2026-12-08: Vary landing artist-line sizes and add vertical spacing to prevent overlap.
 - 2026-12-08: Center a larger static white CHRONO wordmark with repeats on both sides.
 - 2026-12-08: Replace one moving artist line with a stationary white CHRONO wordmark using the same font size.
+- 2026-12-08: Omit the card-data icon when exactly one value is selected and bottom-align one-line titles in their reserved area.
 - 2026-12-08: Remove the debug view and its offline sample mode.
 - 2026-12-08: Use Material Symbols Sharp for card-data and playback icons.
 - 2026-12-08: Generate card-data research prompts in batches of 10 and merge responses by playlist index.

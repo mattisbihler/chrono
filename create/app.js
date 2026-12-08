@@ -690,11 +690,11 @@ function makeCard(song) {
   entries.forEach(({ id, label, value }) => {
     const stat = document.createElement('div');
     stat.className = 'card-stat';
-    const icon = makeCardDataIcon(id, label);
     const statValue = document.createElement('span');
     statValue.className = 'card-stat-value';
     statValue.textContent = value;
-    stat.append(icon, statValue);
+    if (entries.length > 1) stat.append(makeCardDataIcon(id, label));
+    stat.append(statValue);
     stats.append(stat);
   });
 
@@ -854,8 +854,9 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   let middleY = (y + padding + footerTop) / 2 - middleHeight / 2;
   context.fillStyle = colors.foreground;
   context.font = titleFont;
-  titleLines.forEach((text, index) => context.fillText(text, centerX, middleY + titleLine * (index + 0.5)));
-  middleY += titleLines.length * titleLine + 8 * scale;
+  const titleTop = middleY + (2 - titleLines.length) * titleLine;
+  titleLines.forEach((text, index) => context.fillText(text, centerX, titleTop + titleLine * (index + 0.5)));
+  middleY += 2 * titleLine + 8 * scale;
   context.globalAlpha = palette.color ? 0.72 : 1;
   context.fillStyle = palette.color ? colors.foreground : '#444444';
   context.font = artistFont;
@@ -883,16 +884,21 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
     const cellTop = footerTop + 16 * scale + row * (statRowHeight + 4 * scale);
     context.font = `700 ${valueFontSize}px ${palette.font}`;
     const iconGap = 4 * scale;
-    const valueWidth = cellWidth - 8 * scale - iconSize - iconGap;
+    const valueWidth = singleStat ? cellWidth : cellWidth - 8 * scale - iconSize - iconGap;
     const valueLines = wrapPdfText(context, value, valueWidth, 1);
     const valueText = valueLines[0] || '—';
-    const totalWidth = iconSize + iconGap + context.measureText(valueText).width;
-    const left = cellX - totalWidth / 2;
-    const iconTop = cellTop + (statRowHeight - iconSize) / 2;
-    drawCardDataIcon(context, id, left, iconTop, iconSize, iconColor);
-    context.textAlign = 'left';
-    context.fillText(valueText, left + iconSize + iconGap, cellTop + statRowHeight / 2);
-    context.textAlign = 'center';
+    if (singleStat) {
+      context.textAlign = 'center';
+      context.fillText(valueText, cellX, cellTop + statRowHeight / 2);
+    } else {
+      const totalWidth = iconSize + iconGap + context.measureText(valueText).width;
+      const left = cellX - totalWidth / 2;
+      const iconTop = cellTop + (statRowHeight - iconSize) / 2;
+      drawCardDataIcon(context, id, left, iconTop, iconSize, iconColor);
+      context.textAlign = 'left';
+      context.fillText(valueText, left + iconSize + iconGap, cellTop + statRowHeight / 2);
+      context.textAlign = 'center';
+    }
   });
 }
 
