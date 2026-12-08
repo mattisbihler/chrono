@@ -91,6 +91,7 @@ const CARD_DATA_TYPES = [
     validate: value => typeof value === 'number' && Number.isFinite(value) && value >= 0
   }
 ];
+const PDF_DPI = 300;
 const CARD_DATA_SYMBOLS = {
   'release-date': 'calendar_today',
   duration: 'hourglass_empty',
@@ -1023,6 +1024,347 @@ function printLayout() {
   return { margin, gap, cardSize, rowsPerPage, cardsPerRow, slotsPerPage, songsPerPage };
 }
 
+function wrapPdfText(context, text, maxWidth, maxLines) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  let truncated = false;
+  for (const word of words) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (context.measureText(candidate).width <= maxWidth) {
+      line = candidate;
+      continue;
+    }
+    if (line) {
+      lines.push(line);
+      line = '';
+      if (lines.length === maxLines) {
+        truncated = true;
+        break;
+      }
+    }
+    for (const character of Array.from(word)) {
+      if (line && context.measureText(line + character).width > maxWidth) {
+        lines.push(line);
+        line = '';
+        if (lines.length === maxLines) {
+          truncated = true;
+          break;
+        }
+      }
+      line += character;
+    }
+    if (truncated) break;
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  if (truncated && lines.length) {
+    let last = lines[lines.length - 1];
+    while (last && context.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+    lines[lines.length - 1] = `${last}…`;
+  }
+  return lines;
+}
+
+function drawCardDataIcon(context, id, x, y, size, color) {
+  context.save();
+  context.font = `300 ${size}px "Material Symbols Sharp"`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = color;
+  context.fillText(CARD_DATA_SYMBOLS[id], x + size / 2, y + size / 2);
+  context.restore();
+}
+
+function drawPdfCard(context, song, x, y, size, palette, iconColor) {
+  const scale = PDF_DPI / 96;
+  const inset = 16 * scale;
+  const padding = 20 * scale;
+  const colors = palette.color
+    ? palette.cards[songs.indexOf(song) % palette.cards.length]
+    : { background: palette.printBackground, foreground: palette.printForeground };
+  context.fillStyle = colors.background;
+  context.fillRect(x, y, size, size);
+
+  const centerX = x + size / 2;
+  const contentWidth = size - 2 * inset;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+
+  const titleFont = `${700} ${11 * 4 / 3 * scale}px ${palette.font}`;
+  const artistFont = `${10 * 4 / 3 * scale}px ${palette.font}`;
+  const titleLine = 11 * 4 / 3 * scale * 1.2;
+  const artistLine = 10 * 4 / 3 * scale * 1.2;
+  const entries = cardDataEntries(song);
+  const statRows = Math.ceil(entries.length / 2);
+  const singleStat = entries.length === 1;
+  const iconSize = 16 * scale;
+  const valueFontSize = (singleStat ? 22 : 8) * 4 / 3 * scale;
+  const statRowHeight = Math.max(iconSize, valueFontSize * 1.1);
+  const statsHeight = entries.length ? statRows * statRowHeight + Math.max(0, statRows - 1) * 4 * scale : 0;
+  const footerHeight = 6 * scale + 10 * scale + statsHeight;
+  const footerTop = y + size - padding - footerHeight;
+  context.font = titleFont;
+  const titleLines = wrapPdfText(context, song.title, contentWidth, 2);
+  context.font = artistFont;
+  const artist = singleArtist ? song.primaryArtist : song.artist;
+  const artistLines = wrapPdfText(context, artist, contentWidth, 2);
+
+  const middleHeight = 2 * titleLine + 8 * scale + 2 * artistLine;
+  let middleY = (y + padding + footerTop) / 2 - middleHeight / 2;
+  context.fillStyle = colors.foreground;
+  context.font = titleFont;
+  const titleTop = middleY + (2 - titleLines.length) * titleLine;
+  titleLines.forEach((text, index) => context.fillText(text, centerX, titleTop + titleLine * (index + 0.5)));
+  middleY += 2 * titleLine + 8 * scale;
+  context.globalAlpha = palette.color ? 0.72 : 1;
+  context.fillStyle = palette.color ? colors.foreground : '#444444';
+  context.font = artistFont;
+  artistLines.forEach((text, index) => context.fillText(text, centerX, middleY + artistLine * (index + 0.5)));
+  context.globalAlpha = 1;
+
+  context.strokeStyle = colors.foreground;
+  context.lineWidth = scale;
+  context.beginPath();
+  context.moveTo(x + inset, footerTop + 3 * scale);
+  context.lineTo(x + size - inset, footerTop + 3 * scale);
+  context.stroke();
+  context.fillStyle = colors.background;
+  context.strokeStyle = colors.foreground;
+  context.lineWidth = scale;
+  context.fillRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
+  context.strokeRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
+
+  entries.forEach(({ id, value }, index) => {
+    const column = singleStat ? 0 : index % 2;
+    const row = singleStat ? 0 : Math.floor(index / 2);
+    const columnCount = singleStat ? 1 : 2;
+    const cellWidth = contentWidth / columnCount;
+    const cellX = x + inset + cellWidth * (column + 0.5);
+    const cellTop = footerTop + 16 * scale + row * (statRowHeight + 4 * scale);
+    context.font = `700 ${valueFontSize}px ${palette.font}`;
+    const iconGap = 4 * scale;
+    const valueWidth = singleStat ? cellWidth : cellWidth - 8 * scale - iconSize - iconGap;
+    const valueLines = wrapPdfText(context, value, valueWidth, 1);
+    const valueText = valueLines[0] || '—';
+    if (singleStat) {
+      context.textAlign = 'center';
+      context.fillText(valueText, cellX, cellTop + statRowHeight / 2);
+    } else {
+      const totalWidth = iconSize + iconGap + context.measureText(valueText).width;
+      const left = cellX - totalWidth / 2;
+      const iconTop = cellTop + (statRowHeight - iconSize) / 2;
+      drawCardDataIcon(context, id, left, iconTop, iconSize, iconColor);
+      context.textAlign = 'left';
+      context.fillText(valueText, left + iconSize + iconGap, cellTop + statRowHeight / 2);
+      context.textAlign = 'center';
+    }
+  });
+}
+
+function drawPdfQrCard(context, song, x, y, size, palette) {
+  const printBackground = palette.color ? '#ffffff' : palette.printBackground;
+  const foreground = palette.color ? palette.cards[songs.indexOf(song) % palette.cards.length].foreground : palette.printForeground;
+  context.fillStyle = printBackground;
+  context.fillRect(x, y, size, size);
+
+  const scale = PDF_DPI / 96;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = foreground;
+  context.globalAlpha = 0.55;
+  context.font = `${9 * scale}px ${palette.font}`;
+  context.fillText('CHRONO', x + size / 2, y + 20 * scale + 9 * scale / 2);
+  context.globalAlpha = 1;
+
+  const code = qrcode(0, 'M');
+  code.addData(song.url);
+  code.make();
+  const modules = code.getModuleCount();
+  const qrSize = size * 0.43;
+  const qrX = x + (size - qrSize) / 2;
+  const qrY = y + (size - qrSize) / 2;
+  const moduleSize = qrSize / modules;
+  context.fillStyle = foreground;
+  for (let row = 0; row < modules; row += 1) {
+    for (let column = 0; column < modules; column += 1) {
+      if (code.isDark(row, column)) {
+        context.fillRect(qrX + column * moduleSize, qrY + row * moduleSize, moduleSize, moduleSize);
+      }
+    }
+  }
+  const frameSize = qrSize * 1.4;
+  context.strokeStyle = foreground;
+  context.lineWidth = scale;
+  context.strokeRect(x + (size - frameSize) / 2, y + (size - frameSize) / 2, frameSize, frameSize);
+}
+
+function pdfPalette() {
+  const style = getComputedStyle(document.documentElement);
+  const value = name => style.getPropertyValue(name).trim();
+  return {
+    color: document.querySelector('main').dataset.color === 'color',
+    font: value('--font-sans'),
+    printBackground: value('--print-bg'),
+    printForeground: value('--print-fg'),
+    cards: [0, 1, 2, 3, 4].map(index => ({
+      background: value(`--card-${index}-background`),
+      foreground: value(`--card-${index}-text`)
+    }))
+  };
+}
+
+async function compressPdfPage(canvas) {
+  if (typeof CompressionStream === 'undefined') {
+    throw new Error('PDF download is not supported by this browser version. Update Safari and try again.');
+  }
+  const { width, height } = canvas;
+  const rgba = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, width, height).data;
+  const rowLength = width * 3;
+  const rgb = new Uint8Array((rowLength + 1) * height);
+  for (let row = 0; row < height; row += 1) {
+    const outputOffset = row * (rowLength + 1);
+    const inputOffset = row * width * 4;
+    rgb[outputOffset] = 0;
+    for (let column = 0; column < width; column += 1) {
+      const input = inputOffset + column * 4;
+      const output = outputOffset + 1 + column * 3;
+      rgb[output] = rgba[input];
+      rgb[output + 1] = rgba[input + 1];
+      rgb[output + 2] = rgba[input + 2];
+    }
+  }
+  const stream = new Blob([rgb]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function assemblePdf(images, width, height) {
+  const pageWidth = (210 * 72 / 25.4).toFixed(3);
+  const pageHeight = (297 * 72 / 25.4).toFixed(3);
+  const objectCount = 2 + images.length * 3;
+  const chunks = [];
+  const offsets = [0];
+  let length = 0;
+  const append = value => {
+    const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value;
+    chunks.push(bytes);
+    length += bytes.length;
+  };
+
+  append('%PDF-1.5\n');
+  offsets[1] = length;
+  append('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  offsets[2] = length;
+  const kids = images.map((_, index) => `${3 + index * 3} 0 R`).join(' ');
+  append(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${images.length} >>\nendobj\n`);
+
+  images.forEach((image, index) => {
+    const pageObject = 3 + index * 3;
+    const contentObject = pageObject + 1;
+    const imageObject = pageObject + 2;
+    offsets[pageObject] = length;
+    append(`${pageObject} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im0 ${imageObject} 0 R >> >> /Contents ${contentObject} 0 R >>\nendobj\n`);
+    const content = `q\n${pageWidth} 0 0 ${pageHeight} 0 0 cm\n/Im0 Do\nQ`;
+    offsets[contentObject] = length;
+    append(`${contentObject} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
+    offsets[imageObject] = length;
+    append(`${imageObject} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns ${width} >> /Length ${image.length} >>\nstream\n`);
+    append(image);
+    append('\nendstream\nendobj\n');
+  });
+
+  const xrefOffset = length;
+  append(`xref\n0 ${objectCount + 1}\n0000000000 65535 f \n`);
+  for (let index = 1; index <= objectCount; index += 1) {
+    append(`${String(offsets[index]).padStart(10, '0')} 00000 n \n`);
+  }
+  append(`trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+
+async function createCardsPdf(selectedSongs) {
+  const iconFonts = await document.fonts.load(
+    '300 16px "Material Symbols Sharp"',
+    Object.values(CARD_DATA_SYMBOLS).join(' ')
+  );
+  if (!iconFonts.length) throw new Error('Material Symbols could not be loaded for card export.');
+  const layout = printLayout();
+  const { margin, gap, cardSize, cardsPerRow, songsPerPage } = layout;
+  const width = Math.round(210 * PDF_DPI / 25.4);
+  const height = Math.round(297 * PDF_DPI / 25.4);
+  const scale = PDF_DPI / 25.4;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  const palette = pdfPalette();
+  const iconColor = getComputedStyle(document.documentElement)
+    .getPropertyValue('--card-stat-icon-color').trim();
+  const images = [];
+
+  for (let start = 0; start < selectedSongs.length; start += songsPerPage) {
+    const batch = selectedSongs.slice(start, start + songsPerPage);
+    context.fillStyle = palette.printBackground;
+    context.fillRect(0, 0, width, height);
+    if (duplex) {
+      batch.forEach((song, index) => {
+        const row = Math.floor(index / cardsPerRow);
+        const column = index % cardsPerRow;
+        const x = (margin + column * (cardSize + gap)) * scale;
+        const y = (margin + row * (cardSize + gap)) * scale;
+        drawPdfCard(context, song, x, y, cardSize * scale, palette, iconColor);
+      });
+    } else {
+      batch.forEach((song, index) => {
+        const row = Math.floor(index / 2);
+        const pairColumn = (index % 2) * 2;
+        const y = (margin + row * (cardSize + gap)) * scale;
+        drawPdfCard(context, song, (margin + pairColumn * (cardSize + gap)) * scale, y, cardSize * scale, palette, iconColor);
+        drawPdfQrCard(context, song, (margin + (pairColumn + 1) * (cardSize + gap)) * scale, y, cardSize * scale, palette);
+      });
+    }
+    images.push(await compressPdfPage(canvas));
+
+    if (duplex) {
+      context.fillStyle = palette.printBackground;
+      context.fillRect(0, 0, width, height);
+      for (let rowStart = 0; rowStart < batch.length; rowStart += cardsPerRow) {
+        const row = batch.slice(rowStart, rowStart + cardsPerRow);
+        for (let column = cardsPerRow - 1; column >= 0; column -= 1) {
+          const song = row[column];
+          if (!song) continue;
+          const rowIndex = Math.floor(rowStart / cardsPerRow);
+          const x = (margin + (cardsPerRow - 1 - column) * (cardSize + gap)) * scale;
+          const y = (margin + rowIndex * (cardSize + gap)) * scale;
+          drawPdfQrCard(context, song, x, y, cardSize * scale, palette);
+        }
+      }
+      images.push(await compressPdfPage(canvas));
+    }
+  }
+  return assemblePdf(images, width, height);
+}
+
+async function shareOrDownloadPdf(pdf) {
+  const file = new File([pdf], 'chrono-cards.pdf', { type: 'application/pdf' });
+  if (navigator.canShare?.({ files: [file] }) && navigator.share) {
+    try {
+      await navigator.share({ files: [file], title: 'Chrono cards' });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      if (error.name !== 'NotAllowedError') throw error;
+    }
+  }
+  const url = URL.createObjectURL(pdf);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 function buildPrintPages() {
   const selectedSongs = songs.filter(song => song.selected);
   if (!selectedSongs.length) {
@@ -1167,7 +1509,21 @@ $('toggle-visible-selection').addEventListener('click', () => {
   renderSongList();
 });
 $('download').addEventListener('click', () => {
-  if (buildPrintPages()) window.setTimeout(() => window.print(), 0);
+  const selectedSongs = songs.filter(song => song.selected);
+  if (!selectedSongs.length) {
+    say('Select at least one song to download.');
+    status.hidden = false;
+    return;
+  }
+  $('download').disabled = true;
+  createCardsPdf(selectedSongs).then(shareOrDownloadPdf).catch(error => {
+    if (error.name === 'AbortError') return;
+    console.error(error);
+    say(`Error: ${error.message}`);
+    status.hidden = false;
+  }).finally(() => {
+    $('download').disabled = false;
+  });
 });
 $('song-search').addEventListener('input', renderSongRows);
 document.querySelectorAll('[data-card-data]').forEach(input => {
