@@ -390,10 +390,9 @@ Run this before reporting a change as done:
 - 2026-12-08: Keep landing artist text static on one line and action labels smaller than CHRONO.
 - 2026-12-08: Replace the landing artist backdrop and repeated-text actions with three compact icon buttons beneath a modest CHRONO wordmark.
 - 2026-12-08: Group card options and card-data selection in collapsed export settings, keep AI tools in a separate dropdown, keep year filters in one scrollable row, and improve spacing between sections.
-- 2026-12-08: Keep the New Playlist button in place while entering a new playlist URL.
 - 2026-12-08: Separate AI prompt and JSON import tools into their own collapsed dropdown.
 - 2026-12-08: Match landing action button height to the shared button height.
-- 2026-12-08: Start new playlists from the landing page instead of the create-page toolbar.
+- 2026-12-08: Replace the create-page New Playlist button with landing-page Create New.
 - 2026-12-08: Place the landing Settings button at the top-left.
 - 2026-12-08: Place Create New below Play and above the imported-playlist list.
 - 2026-12-08: Show the selected playlist name in the create-page top bar.
