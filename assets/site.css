@@ -76,8 +76,10 @@
   --reduced-motion-duration: 0.01ms;
   --landing-logo-background: #050505;
   --music-line-color: #555555;
-  --music-line-size: clamp(3rem, 10vw, 9rem);
-  --music-line-height: 0.82;
+  --music-line-size-small: clamp(2.5rem, 8vw, 7rem);
+  --music-line-size-large: clamp(3.5rem, 11vw, 10rem);
+  --music-line-height: 1.05;
+  --music-line-gap: var(--space-2);
   --music-line-opacity: 0.34;
   --music-line-duration-min: 160s;
   --music-line-duration-max: 240s;
@@ -146,6 +148,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   inset: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--music-line-gap);
   overflow: hidden;
   pointer-events: none;
   user-select: none;
@@ -156,13 +159,15 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   flex: none;
   width: max-content;
   color: var(--music-line-color);
-  font-size: var(--music-line-size);
+  font-size: var(--music-line-size-small);
   font-weight: var(--font-weight-heavy);
   line-height: var(--music-line-height);
   opacity: var(--music-line-opacity);
   white-space: nowrap;
   animation: music-lines-drift var(--music-duration) linear infinite var(--music-direction);
 }
+
+.music-line-track-large { font-size: var(--music-line-size-large); }
 
 .music-line-track span {
   display: block;

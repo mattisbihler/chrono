@@ -21,12 +21,13 @@ function renderMusicLines(artists) {
   if (artists.length === 0) return;
 
   const sampleTrack = document.createElement('div');
-  sampleTrack.className = 'music-line-track';
+  sampleTrack.className = 'music-line-track music-line-track-small';
   musicLines.append(sampleTrack);
   const style = getComputedStyle(sampleTrack);
   const fontSize = parseFloat(style.fontSize);
   const lineHeight = parseFloat(style.lineHeight);
-  const rowHeight = lineHeight < 10 ? fontSize * lineHeight : lineHeight;
+  const rowGap = parseFloat(getComputedStyle(musicLines).rowGap);
+  const rowHeight = (lineHeight < 10 ? fontSize * lineHeight : lineHeight) + rowGap;
   const rowCount = Math.ceil(window.innerHeight / rowHeight) + 1;
   const minimumDuration = parseFloat(style.getPropertyValue('--music-line-duration-min'));
   const maximumDuration = parseFloat(style.getPropertyValue('--music-line-duration-max'));
@@ -50,7 +51,9 @@ function renderMusicLines(artists) {
     const secondCopy = document.createElement('span');
     const duration = minimumDuration + Math.random() * (maximumDuration - minimumDuration);
 
-    track.className = 'music-line-track';
+    track.className = index % 2 === 0
+      ? 'music-line-track music-line-track-small'
+      : 'music-line-track music-line-track-large';
     track.style.setProperty('--music-duration', `${duration}s`);
     track.style.setProperty('--music-direction', Math.random() < 0.5 ? 'normal' : 'reverse');
     firstCopy.textContent = text;

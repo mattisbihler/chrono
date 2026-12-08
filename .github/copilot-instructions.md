@@ -277,7 +277,7 @@ Define these in `:root` in `assets/site.css`:
 
 ### 7.10 Landing page
 
-- The background shows large, bold, closely spaced grey artist-name lines drifting very slowly in random directions and at random speeds.
+- The background shows alternating large and small, bold, grey artist-name lines with enough spacing to prevent descenders from overlapping; they drift very slowly in random directions and at random speeds.
 - Artist names are editable in `assets/artists.json`.
 - The Chrono logo has a near-black background to keep the moving text from distracting it.
 
@@ -358,3 +358,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Show the CHRONO logo only on QR card backs, above the QR code.
 - 2026-12-08: Reserve consistent two-line heights for song names and artists on every card.
 - 2026-12-08: Slow the landing artist-name drift.
+- 2026-12-08: Vary landing artist-line sizes and add vertical spacing to prevent overlap.
