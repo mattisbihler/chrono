@@ -77,9 +77,8 @@ Behavior:
 
 ### 2.5 Song card layout (front)
 
-Each card uses `display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; padding: 20px 16px;` and has three zones:
+Each card uses `display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; padding: 20px 16px;`. The front has no logo; show the CHRONO logo only on the back, above the QR code. The front has two zones:
 
-- Top: the "CHRONO" header with `letter-spacing: 0.15em`.
 - Middle: title and artist in a wrapper with `margin: auto 0` and `gap: 8px`. The title is bold with `line-height: 1.2`, so two-line titles stay compact and centered.
 - Bottom: the divider line, the existing small square icon, and selected data values paired with 16x16 line icons in a compact grid. A single selected value keeps the existing prominent sizing. Release date is MM/YYYY, or YYYY in year-only mode. No large empty space above the divider.
 
@@ -356,3 +355,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Replace visible card-data labels with consistent sharp 16x16 line icons.
 - 2026-12-08: Add slow drifting artist lines behind the landing logo; names live in assets/artists.json.
 - 2026-12-08: Add an optional face-down motion gate before playback, unavailable without an accessible orientation sensor.
+- 2026-12-08: Show the CHRONO logo only on QR card backs, above the QR code.

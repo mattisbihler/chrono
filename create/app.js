@@ -651,8 +651,6 @@ function makeCard(song) {
   card.className = 'card';
   card.dataset.songColor = String(songs.indexOf(song) % 5);
 
-  const wordmark = makeWordmark();
-
   const title = document.createElement('div');
   title.className = 'card-title';
   title.textContent = song.title;
@@ -688,7 +686,7 @@ function makeCard(song) {
   });
 
   footer.append(divider, stats);
-  card.append(wordmark, middle, footer);
+  card.append(middle, footer);
   return card;
 }
 
@@ -863,11 +861,6 @@ function drawPdfCard(context, song, x, y, size, palette) {
   const contentWidth = size - 2 * inset;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillStyle = colors.foreground;
-  context.globalAlpha = 0.55;
-  context.font = `${9 * scale}px ${palette.font}`;
-  context.fillText('CHRONO', centerX, y + padding + 9 * scale / 2);
-  context.globalAlpha = 1;
 
   const titleFont = `${700} ${11 * 4 / 3 * scale}px ${palette.font}`;
   const artistFont = `${10 * 4 / 3 * scale}px ${palette.font}`;
@@ -889,7 +882,7 @@ function drawPdfCard(context, song, x, y, size, palette) {
   const artistLines = wrapPdfText(context, artist, contentWidth, 2);
 
   const middleHeight = titleLines.length * titleLine + 8 * scale + artistLines.length * artistLine;
-  let middleY = (y + padding + 9 * scale + footerTop) / 2 - middleHeight / 2;
+  let middleY = (y + padding + footerTop) / 2 - middleHeight / 2;
   context.fillStyle = colors.foreground;
   context.font = titleFont;
   titleLines.forEach((text, index) => context.fillText(text, centerX, middleY + titleLine * (index + 0.5)));
