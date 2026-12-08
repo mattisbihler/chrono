@@ -814,7 +814,14 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   overflow: hidden;
   background: var(--surface);
 }
-.viewfinder video { width: var(--full-size); height: var(--full-size); object-fit: cover; }
+.viewfinder video {
+  width: var(--full-size);
+  height: var(--full-size);
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+.viewfinder.is-ready video { opacity: 1; }
 .frame {
   position: absolute;
   inset: var(--frame-inset);
@@ -885,6 +892,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
+}
+.play-control .material-symbols-sharp {
+  width: 56px;
+  height: 56px;
+  font-size: 56px;
 }
 .next-control {
   width: var(--full-size);

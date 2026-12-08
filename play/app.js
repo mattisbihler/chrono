@@ -453,8 +453,18 @@ async function startScan() {
     if (decoderResult.status === 'rejected') throw decoderResult.reason;
     decoder.decode = decoderResult.value;
     const video = $('video');
-    video.srcObject = stream;
+    const viewfinder = video.parentElement;
+    const activeStream = stream;
+    viewfinder.classList.remove('is-ready');
+    video.srcObject = activeStream;
     await video.play();
+    if (video.readyState >= video.HAVE_CURRENT_DATA) {
+      viewfinder.classList.add('is-ready');
+    } else {
+      video.addEventListener('loadeddata', () => {
+        if (video.srcObject === activeStream) viewfinder.classList.add('is-ready');
+      }, { once: true });
+    }
     lastScan = 0;
     requestAnimationFrame(() => tick(decoder));
   } catch (error) {
@@ -466,6 +476,7 @@ async function startScan() {
 }
 
 function stopScan() {
+  $('video').parentElement.classList.remove('is-ready');
   if (stream) {
     stream.getTracks().forEach(track => track.stop());
     stream = null;
