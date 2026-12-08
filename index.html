@@ -6,9 +6,6 @@
   <meta name="theme-color" content="#111111">
   <meta name="robots" content="noindex">
   <title>Chrono</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=play_arrow,qr_code_2,settings&display=block">
   <link rel="stylesheet" href="assets/site.css">
   <script src="landing.js" defer></script>
 </head>
@@ -19,9 +16,9 @@
       <span aria-hidden="true">CHRONO · CHRONO · CHRONO</span>
     </h1>
     <section class="landing-actions" aria-label="Actions">
-      <a class="button" href="play/"><span class="material-symbols-sharp landing-action-icon" aria-hidden="true">play_arrow</span><span>Play</span></a>
-      <a class="button secondary" href="create/"><span class="material-symbols-sharp landing-action-icon" aria-hidden="true">qr_code_2</span><span>Create QR Codes</span></a>
-      <a class="button secondary" href="settings/"><span class="material-symbols-sharp landing-action-icon" aria-hidden="true">settings</span><span>Settings</span></a>
+      <a class="button landing-action" href="play/" data-role="landing-action" aria-label="Play">Play</a>
+      <a class="button landing-action" href="create/" data-role="landing-action" aria-label="Create QR Codes">Create QR Codes</a>
+      <a class="button landing-action" href="settings/" data-role="landing-action" aria-label="Settings">Settings</a>
     </section>
   </main>
 </body>

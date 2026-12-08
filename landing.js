@@ -30,8 +30,8 @@ function renderMusicLines(artists) {
   const lineHeight = parseFloat(style.lineHeight);
   const rowGap = parseFloat(getComputedStyle(musicLines).rowGap);
   const rowHeight = (lineHeight < 10 ? fontSize * lineHeight : lineHeight) + rowGap;
-  const rowCount = Math.ceil(window.innerHeight / rowHeight) + 1;
   const wordmarkRow = 3;
+  const rowCount = Math.max(Math.ceil(window.innerHeight / rowHeight) + 1, wordmarkRow + 7);
   const minimumDuration = parseFloat(style.getPropertyValue('--music-line-duration-min'));
   const maximumDuration = parseFloat(style.getPropertyValue('--music-line-duration-max'));
   const canvas = document.createElement('canvas');
@@ -74,9 +74,18 @@ function renderMusicLines(artists) {
 
   wordmark.classList.toggle('music-line-track-large', logoSlot.classList.contains('music-line-track-large'));
   wordmark.style.setProperty('--logo-top', `${logoSlot.offsetTop}px`);
-  actions.style.setProperty('--logo-bottom', `${logoSlot.offsetTop + logoSlot.offsetHeight}px`);
   const wordmarkStyle = getComputedStyle(wordmark);
   context.font = `${wordmarkStyle.fontWeight} ${wordmarkStyle.fontSize} ${wordmarkStyle.fontFamily}`;
+  const tracks = Array.from(musicLines.children);
+  const firstActionSlot = tracks[wordmarkRow + 3];
+  const secondActionSlot = tracks[wordmarkRow + 5];
+  if (!firstActionSlot || !secondActionSlot) throw new Error('Landing action rows could not be positioned.');
+  actions.style.setProperty('--actions-top', `${firstActionSlot.offsetTop}px`);
+  actions.style.setProperty(
+    '--action-row-gap',
+    `${secondActionSlot.offsetTop - firstActionSlot.offsetTop - parseFloat(wordmarkStyle.lineHeight)}px`
+  );
+  actions.style.setProperty('--action-font-size', wordmarkStyle.fontSize);
 
   let wordmarkRepetitions = 1;
   const makeWordmark = () => Array(wordmarkRepetitions * 2 + 1).fill('CHRONO').join('   ·   ');
@@ -84,6 +93,34 @@ function renderMusicLines(artists) {
     wordmarkRepetitions += 1;
   }
   wordmark.firstElementChild.textContent = makeWordmark();
+
+  actions.querySelectorAll('[data-role="landing-action"]').forEach(action => {
+    const label = action.getAttribute('aria-label');
+    let repetitions = 1;
+    const makeActionLine = () => Array(repetitions * 2 + 1).fill(label).join('   ·   ');
+    while (context.measureText(makeActionLine()).width < window.innerWidth * 1.25) {
+      repetitions += 1;
+    }
+
+    action.replaceChildren();
+    for (let index = 0; index < repetitions * 2 + 1; index += 1) {
+      if (index > 0) {
+        const separator = document.createElement('span');
+        separator.className = 'landing-action-separator';
+        separator.setAttribute('aria-hidden', 'true');
+        separator.textContent = '   ·   ';
+        action.append(separator);
+      }
+
+      const word = document.createElement('span');
+      word.className = index === repetitions
+        ? 'landing-action-word landing-action-word-center'
+        : 'landing-action-word';
+      word.setAttribute('aria-hidden', 'true');
+      word.textContent = label;
+      action.append(word);
+    }
+  });
 }
 
 async function init() {
