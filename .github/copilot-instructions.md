@@ -43,6 +43,7 @@ Each item below is a decision the user made. Do not reverse it.
 
 Control layout, top to bottom:
 - Top row: Back (left), Download (right).
+- Download is an icon-only square matching the Back button's dimensions.
 - Export settings are grouped in a collapsed-by-default menu containing card options and card-data selection.
 - AI research-prompt and JSON import tools are grouped in a separate collapsed-by-default dropdown.
 - Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month.
@@ -396,3 +397,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Place the landing Settings button at the top-left.
 - 2026-12-08: Place Create New below Play and above the imported-playlist list.
 - 2026-12-08: Show the selected playlist name in the create-page top bar.
+- 2026-12-08: Make Download a square icon button the same size as Back.

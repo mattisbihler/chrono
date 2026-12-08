@@ -292,12 +292,20 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
 }
 .create-toolbar-primary .toolbar-download {
-  min-height: 44px;
+  width: var(--control-height);
+  height: var(--control-height);
+  min-height: var(--control-height);
   margin-left: auto;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-0);
+  display: grid;
+  place-items: center;
   border-color: var(--text);
   background: var(--text);
   color: var(--bg);
+}
+.toolbar-download-icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 .create-toolbar .toolbar-download:disabled {
   border-color: var(--border);

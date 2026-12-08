@@ -17,7 +17,11 @@
       <div class="create-toolbar-primary">
         <a class="back" id="back" href="../" aria-label="Back to home">←</a>
         <h1 class="create-playlist-title" data-role="playlist-title" hidden></h1>
-        <button class="toolbar-download" id="download" type="button" disabled>Download</button>
+        <button class="toolbar-download" id="download" type="button" aria-label="Download" title="Download" disabled>
+          <svg class="toolbar-download-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M5 20h14v-2H5v2zm7-18v10.17l3.59-3.58L17 10l-5 5-5-5 1.41-1.41L11 12.17V2h1z" fill="currentColor"></path>
+          </svg>
+        </button>
       </div>
     </header>
     <section class="page-content">
