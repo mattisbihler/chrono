@@ -19,14 +19,6 @@
         <button class="playlist-new" id="new-playlist" type="button" hidden>New Playlist</button>
         <button class="toolbar-download" id="download" type="button" disabled>Download</button>
       </div>
-      <div class="create-toolbar-options" aria-label="Card options">
-        <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white printing" title="Black and white printing" aria-pressed="false">B/W</button>
-        <button class="toolbar-toggle" id="duplex-mode" type="button" aria-label="Double-sided cards" title="Double-sided cards" aria-pressed="false">2-sided</button>
-        <button class="toolbar-toggle" id="artist-mode" type="button" aria-label="Show primary artist only" title="Show primary artist only" aria-pressed="false">1 artist</button>
-        <button class="toolbar-toggle" id="spacing-mode" type="button" aria-label="Add spacing between cards" title="Add spacing between cards" aria-pressed="false">Spacing</button>
-        <button class="toolbar-toggle" id="year-only-mode" type="button" aria-label="Show year only on cards" title="Show year only on cards" aria-pressed="true">Year</button>
-        <button class="toolbar-toggle" id="print-margin-mode" type="button" aria-label="Add a 4 mm printer margin" title="Add a 4 mm printer margin" aria-pressed="false">4mm</button>
-      </div>
     </header>
     <section class="page-content">
       <form class="playlist-form" id="playlist-form">
@@ -36,41 +28,54 @@
       </form>
       <p class="status" id="status" role="status" aria-live="polite"></p>
       <section class="song-list" id="song-list" hidden aria-label="Playlist songs">
-        <fieldset class="card-data-options">
-          <legend>Show on card fronts</legend>
-          <div class="card-data-option-list">
-            <label class="card-data-option"><input type="checkbox" data-card-data value="release-date" checked><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">calendar_today</span><span>Release year / date</span></span></label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="duration"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">hourglass_empty</span><span>Song length</span></span></label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="shazam-tags"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">graphic_eq</span><span>Shazam searches</span></span></label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="spotify-streams"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">smart_display</span><span>Spotify streams</span></span></label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">sell</span><span>Units sold</span></span></label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">leaderboard</span><span>Peak chart position</span></span></label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">chat_bubble</span><span>Song word count</span></span></label>
-            <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">attach_money</span><span>Estimated earnings</span></span></label>
+        <details class="export-settings">
+          <summary>Export settings</summary>
+          <div class="export-settings-content">
+            <div class="create-toolbar-options" aria-label="Card options">
+              <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white printing" title="Black and white printing" aria-pressed="false">B/W</button>
+              <button class="toolbar-toggle" id="duplex-mode" type="button" aria-label="Double-sided cards" title="Double-sided cards" aria-pressed="false">2-sided</button>
+              <button class="toolbar-toggle" id="artist-mode" type="button" aria-label="Show primary artist only" title="Show primary artist only" aria-pressed="false">1 artist</button>
+              <button class="toolbar-toggle" id="spacing-mode" type="button" aria-label="Add spacing between cards" title="Add spacing between cards" aria-pressed="false">Spacing</button>
+              <button class="toolbar-toggle" id="year-only-mode" type="button" aria-label="Show year only on cards" title="Show year only on cards" aria-pressed="true">Year</button>
+              <button class="toolbar-toggle" id="print-margin-mode" type="button" aria-label="Add a 4 mm printer margin" title="Add a 4 mm printer margin" aria-pressed="false">4mm</button>
+            </div>
+            <fieldset class="card-data-options">
+              <legend>Show on card fronts</legend>
+              <div class="card-data-option-list">
+                <label class="card-data-option"><input type="checkbox" data-card-data value="release-date" checked><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">calendar_today</span><span>Release year / date</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="duration"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">hourglass_empty</span><span>Song length</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="shazam-tags"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">graphic_eq</span><span>Shazam searches</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="spotify-streams"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">smart_display</span><span>Spotify streams</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">sell</span><span>Units sold</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">leaderboard</span><span>Peak chart position</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">chat_bubble</span><span>Song word count</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">attach_money</span><span>Estimated earnings</span></span></label>
+              </div>
+            </fieldset>
+            <p class="card-data-note">Missing or unresearched values show as —. Use the prompt to research data that Spotify does not provide.</p>
+            <div class="ai-tools">
+              <label class="ai-batch-picker" for="ai-batch-size">Songs per batch
+                <select id="ai-batch-size" aria-label="Songs per batch">
+                  <option value="all" selected>One batch (all songs)</option>
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                  <option value="20">20</option>
+                  <option value="50">50</option>
+                </select>
+              </label>
+              <label class="ai-batch-picker" id="ai-batch-picker" for="ai-batch" hidden>Prompt batch
+                <select id="ai-batch" aria-label="Prompt batch"></select>
+              </label>
+              <button id="copy-ai-prompt" type="button">Copy batch research prompt</button>
+              <div class="ai-response" id="ai-response" hidden>
+                <textarea id="ai-years" rows="5"
+                  placeholder="Paste the sourced JSON array for this batch..."
+                  aria-label="Pasted card data JSON batch"></textarea>
+                <button id="import-ai-years" type="button">Merge batch data</button>
+              </div>
+            </div>
           </div>
-        </fieldset>
-        <p class="card-data-note">Missing or unresearched values show as —. Use the prompt to research data that Spotify does not provide.</p>
-        <div class="ai-tools">
-          <label class="ai-batch-picker" for="ai-batch-size">Songs per batch
-            <select id="ai-batch-size" aria-label="Songs per batch">
-              <option value="all" selected>One batch (all songs)</option>
-              <option value="5">5</option>
-              <option value="10">10</option>
-              <option value="20">20</option>
-              <option value="50">50</option>
-            </select>
-          </label>
-          <label class="ai-batch-picker" id="ai-batch-picker" for="ai-batch" hidden>Prompt batch
-            <select id="ai-batch" aria-label="Prompt batch"></select>
-          </label>
-          <button id="copy-ai-prompt" type="button">Copy batch research prompt</button>
-          <div class="ai-response" id="ai-response" hidden>
-            <textarea id="ai-years" rows="5"
-              placeholder="Paste the sourced JSON array for this batch..."
-              aria-label="Pasted card data JSON batch"></textarea>
-            <button id="import-ai-years" type="button">Merge batch data</button>
-          </div>
-        </div>
+        </details>
         <div class="year-chart" id="year-chart" role="img"
           aria-label="Distribution of selected songs by release year"></div>
         <div class="song-list-controls">
