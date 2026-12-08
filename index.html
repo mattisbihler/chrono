@@ -31,6 +31,19 @@
         <span>Settings</span>
       </a>
     </section>
+    <section class="playlist-library" aria-labelledby="playlist-library-heading">
+      <h2 id="playlist-library-heading">Imported playlists</h2>
+      <p class="playlist-library-status" data-role="playlist-library-status" role="status" aria-live="polite" hidden></p>
+      <ul class="playlist-library-list" data-role="playlist-library-list"></ul>
+      <p class="playlist-library-empty" data-role="playlist-library-empty">No imported playlists yet.</p>
+    </section>
   </main>
+  <template id="playlist-library-row">
+    <li class="playlist-library-row">
+      <a class="playlist-library-open" data-role="playlist-open"></a>
+      <button class="playlist-library-remove" data-role="playlist-remove" type="button">Remove</button>
+    </li>
+  </template>
+  <script src="landing.js" defer></script>
 </body>
 </html>

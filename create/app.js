@@ -8,6 +8,7 @@ function getClientId() {
 }
 const CLIENT_ID = getClientId();
 const PLAYLIST_STORAGE_KEY = 'chrono.createPlaylistState';
+const PLAYLIST_LIBRARY_KEY = 'chrono.playlistLibrary';
 const previousClientId = sessionStorage.getItem('chrono.spotifyClientIdUsed');
 if ((previousClientId && previousClientId !== CLIENT_ID) ||
     (!previousClientId && CLIENT_ID !== DEFAULT_CLIENT_ID)) {
@@ -20,6 +21,9 @@ const form = $('playlist-form');
 const status = $('status');
 const say = text => { status.textContent = text; };
 let songs = [];
+let activePlaylistId = null;
+let activePlaylistName = '';
+let activePlaylistUrl = '';
 let monochrome = false;
 let duplex = false;
 let singleArtist = false;
@@ -137,7 +141,8 @@ async function create() {
   $('generate').disabled = true;
   say('Loading playlist…');
   const songs = [];
-  let next = `https://api.spotify.com/v1/playlists/${playlist[1]}/items?limit=50`;
+  const playlistId = playlist[1];
+  let next = `https://api.spotify.com/v1/playlists/${playlistId}/items?limit=50`;
   while (next) {
     const response = await fetch(next, {
       headers: { Authorization: 'Bearer ' + sessionStorage.token }
@@ -157,7 +162,26 @@ async function create() {
     songs.push(...data.items.map(item => item.item || item.track));
     next = data.next;
   }
-  render(songs);
+  let detailsResponse;
+  while (true) {
+    detailsResponse = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}?fields=name`, {
+      headers: { Authorization: 'Bearer ' + sessionStorage.token }
+    });
+    if (detailsResponse.status !== 429) break;
+    await new Promise(resolve => setTimeout(resolve, 1000 * (Number(detailsResponse.headers.get('Retry-After')) || 5)));
+  }
+  if (detailsResponse.status === 401) {
+    sessionStorage.removeItem('token');
+    await login();
+    return;
+  }
+  if (detailsResponse.status === 403) throw new Error('You do not have access to this playlist.');
+  if (!detailsResponse.ok) throw new Error(`Could not load playlist details (${detailsResponse.status}).`);
+  const details = await detailsResponse.json();
+  if (typeof details.name !== 'string' || !details.name.trim()) {
+    throw new Error('Spotify did not return a name for this playlist.');
+  }
+  render(songs, { id: playlistId, name: details.name.trim(), url });
 }
 
 function formatReleaseDate(releaseDate) {
@@ -848,7 +872,7 @@ function makeCard(song) {
   return card;
 }
 
-function render(allSongs) {
+function render(allSongs, playlist) {
   const nextSongs = allSongs
     .filter(song => song?.type === 'track' && !song.is_local && song.external_urls?.spotify)
     .map(song => {
@@ -871,6 +895,9 @@ function render(allSongs) {
     return;
   }
   songs = nextSongs;
+  activePlaylistId = playlist.id;
+  activePlaylistName = playlist.name;
+  activePlaylistUrl = playlist.url;
   aiPromptState = null;
   $('ai-response').hidden = true;
   $('ai-years').value = '';
@@ -897,6 +924,9 @@ function savePlaylistState() {
   if (!songs.length) return;
   const savedState = {
     version: 1,
+    playlistId: activePlaylistId,
+    playlistName: activePlaylistName,
+    playlistUrl: activePlaylistUrl,
     songs,
     settings: {
       monochrome,
@@ -920,25 +950,42 @@ function savePlaylistState() {
     }
   };
   try {
-    localStorage.setItem(PLAYLIST_STORAGE_KEY, JSON.stringify(savedState));
+    if (!activePlaylistId) {
+      localStorage.setItem(PLAYLIST_STORAGE_KEY, JSON.stringify(savedState));
+      return;
+    }
+    const library = readPlaylistLibrary();
+    const playlist = {
+      id: activePlaylistId,
+      name: activePlaylistName,
+      state: savedState
+    };
+    const playlists = library.playlists.filter(item => item.id !== activePlaylistId);
+    playlists.push(playlist);
+    localStorage.setItem(PLAYLIST_LIBRARY_KEY, JSON.stringify({ version: 1, playlists }));
+    localStorage.removeItem(PLAYLIST_STORAGE_KEY);
   } catch (error) {
     console.error('Could not save the playlist state.', error);
     say('Could not save this playlist in this browser. Check available storage and try again.');
   }
 }
 
-function restorePlaylistState() {
-  let savedState;
-  try {
-    const stored = localStorage.getItem(PLAYLIST_STORAGE_KEY);
-    if (!stored) return false;
-    savedState = JSON.parse(stored);
-  } catch (error) {
-    console.error('Could not read the saved playlist state.', error);
-    say('Could not restore the saved playlist from this browser.');
-    return false;
+function readPlaylistLibrary() {
+  const stored = localStorage.getItem(PLAYLIST_LIBRARY_KEY);
+  if (!stored) return { version: 1, playlists: [] };
+  const library = JSON.parse(stored);
+  if (library?.version !== 1 || !Array.isArray(library.playlists) ||
+      !library.playlists.every(playlist =>
+        playlist && typeof playlist.id === 'string' &&
+        typeof playlist.name === 'string' && playlist.state &&
+        typeof playlist.state === 'object')) {
+    throw new Error('The saved playlist library has an invalid format.');
   }
+  return library;
+}
 
+function restorePlaylistState(savedState) {
+  if (!savedState) return false;
   const validSong = song => song && typeof song.url === 'string' &&
     typeof song.title === 'string' && typeof song.artist === 'string' &&
     typeof song.primaryArtist === 'string' && typeof song.releaseDate === 'string' &&
@@ -951,6 +998,9 @@ function restorePlaylistState() {
   }
 
   const settings = savedState.settings || {};
+  activePlaylistId = typeof savedState.playlistId === 'string' ? savedState.playlistId : null;
+  activePlaylistName = typeof savedState.playlistName === 'string' ? savedState.playlistName : '';
+  activePlaylistUrl = typeof savedState.playlistUrl === 'string' ? savedState.playlistUrl : '';
   songs = savedState.songs;
   monochrome = settings.monochrome === true;
   duplex = settings.duplex === true;
@@ -1451,6 +1501,25 @@ async function finishLogin() {
   return true;
 }
 
+function restoreRequestedPlaylist() {
+  const playlistId = new URLSearchParams(location.search).get('playlist');
+  if (!playlistId) return false;
+  const playlist = readPlaylistLibrary().playlists.find(item => item.id === playlistId);
+  if (!playlist) {
+    say('This saved playlist could not be found in this browser.');
+    return false;
+  }
+  activePlaylistId = playlist.id;
+  activePlaylistName = playlist.name;
+  activePlaylistUrl = playlist.state.playlistUrl || '';
+  return restorePlaylistState(playlist.state);
+}
+
+function readLegacyPlaylistState() {
+  const stored = localStorage.getItem(PLAYLIST_STORAGE_KEY);
+  return stored ? JSON.parse(stored) : null;
+}
+
 form.addEventListener('submit', event => {
   event.preventDefault();
   create().catch(error => {
@@ -1545,7 +1614,13 @@ window.addEventListener('pagehide', savePlaylistState);
 
 (async () => {
   try {
-    const restoredPlaylist = restorePlaylistState();
+    const params = new URLSearchParams(location.search);
+    let restoredPlaylist = false;
+    if (params.has('playlist')) {
+      restoredPlaylist = restoreRequestedPlaylist();
+    } else if (!params.has('new')) {
+      restoredPlaylist = restorePlaylistState(readLegacyPlaylistState());
+    }
     const returnedFromLogin = await finishLogin();
     if (!returnedFromLogin && !restoredPlaylist && sessionStorage.playlistUrl) {
       $('playlist-url').value = sessionStorage.playlistUrl;

@@ -63,7 +63,7 @@ Behavior:
 - Songs can be filtered by year and searched by song title or artist.
 - Selected card-data fields are editable in place in the list, with their corresponding icons.
 - The active playlist and song-data edits persist across reloads and navigation. Replace them only after a new playlist is explicitly started and successfully loaded.
-- The New Playlist button stays in its toolbar position while the playlist URL form is open.
+- New playlists are started from the landing page; do not show a New Playlist button on the create page.
 - Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
 - "Copy batch research prompt" copies the prompt with the current batch and selected data types, except song length, which is provided by Spotify and must never be included in an AI prompt. The AI receives only each song's original one-based playlist ID, name, and artist. For batches larger than 20 songs, the prompt tells the AI not to search and to answer only from its existing knowledge. For year-only prompts in this no-search mode, the year is the earliest known year the underlying musical work was composed or first released, not the year of a specific performance, recording, cover, or arrangement. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist IDs.
 - Imported JSON is validated against the copied batch's playlist IDs, names, artists, and selected field types. Mismatches are reported to the user. They are not applied silently.
@@ -391,3 +391,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Keep the New Playlist button in place while entering a new playlist URL.
 - 2026-12-08: Separate AI prompt and JSON import tools into their own collapsed dropdown.
 - 2026-12-08: Match landing action button height to the shared button height.
+- 2026-12-08: Start new playlists from the landing page instead of the create-page toolbar.

@@ -169,6 +169,51 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   width: var(--space-5);
   height: var(--space-5);
 }
+.playlist-library {
+  width: var(--full-size);
+  display: grid;
+  gap: var(--space-2);
+}
+.playlist-library h2 {
+  margin: var(--space-0);
+  font-size: var(--font-size-small);
+}
+.playlist-library-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+.playlist-library-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--line-width) solid var(--border);
+  background: var(--surface);
+}
+.playlist-library-open {
+  min-width: 0;
+  padding: var(--space-2);
+  color: var(--text);
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.playlist-library-remove {
+  min-height: 36px;
+  padding: var(--space-2) var(--space-3);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+.playlist-library-empty, .playlist-library-status {
+  margin: var(--space-0);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
 
 .app-shell {
   width: var(--full-size);
