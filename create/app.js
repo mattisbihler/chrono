@@ -35,9 +35,10 @@ let aiPromptState = null;
 let musicBrainzLastRequest = 0;
 let spotifyIframeApi = null;
 let spotifyIframeApiLoading = false;
-let spotifyPreviewController = null;
-let spotifyPreviewReady = false;
-let previewSongIndex = null;
+const spotifyPreviewControllers = new Map();
+let spotifyPreviewObserver = null;
+const visiblePreviewRows = new Set();
+let previewSongUri = null;
 let previewIsPlaying = false;
 const CARD_DATA_TYPES = [
   {
@@ -124,54 +125,112 @@ function spotifyTrackUri(song) {
 function updatePreviewButtons() {
   document.querySelectorAll('[data-role="song-preview"]').forEach(button => {
     const index = Number(button.dataset.songIndex);
-    const isPlaying = previewSongIndex === index && previewIsPlaying;
     const song = songs[index];
+    const uri = spotifyTrackUri(song);
+    const player = spotifyPreviewControllers.get(uri);
+    const isPlaying = previewSongUri === uri && previewIsPlaying;
     const action = isPlaying ? 'Pause' : 'Play';
     const icon = button.querySelector('.material-symbols-sharp');
     icon.textContent = isPlaying ? 'pause' : 'play_arrow';
-    button.disabled = !spotifyPreviewReady;
+    button.disabled = !player?.ready;
     button.setAttribute('aria-label', `${action} preview of ${song.title}`);
     button.title = `${action} preview of ${song.title}`;
     button.setAttribute('aria-pressed', String(isPlaying));
   });
 }
 
-function setPreviewState(index, isPlaying) {
-  previewSongIndex = index;
+function setPreviewState(uri, isPlaying) {
+  previewSongUri = uri;
   previewIsPlaying = isPlaying;
   updatePreviewButtons();
 }
 
-function handlePreviewPlaybackUpdate(event) {
-  const playingUri = event.data?.playingURI;
-  const index = songs.findIndex(song => spotifyTrackUri(song) === playingUri);
-  if (index !== -1) setPreviewState(index, !event.data.isPaused);
+function handlePreviewPlaybackUpdate(uri, event) {
+  if (event.data?.isPaused && previewSongUri !== uri) return;
+  setPreviewState(uri, !event.data?.isPaused);
+  pruneSpotifyPreviewPlayers();
 }
 
-function createSpotifyPreviewController() {
-  if (!spotifyIframeApi || spotifyPreviewController || !songs.length) return;
-  const initialUri = spotifyTrackUri(songs[0]);
-  if (!initialUri) return;
-
+function createSpotifyPreviewController(song) {
+  const uri = spotifyTrackUri(song);
+  if (!spotifyIframeApi || !uri || spotifyPreviewControllers.has(uri)) return;
+  const container = document.createElement('div');
+  container.className = 'spotify-preview-player';
+  $('spotify-preview-players').append(container);
+  const player = { controller: null, container, ready: false };
+  spotifyPreviewControllers.set(uri, player);
   try {
     spotifyIframeApi.createController(
-      $('spotify-preview-player'),
-      { uri: initialUri, width: 1, height: 1 },
+      container,
+      { uri, width: 1, height: 1 },
       controller => {
-        spotifyPreviewController = controller;
+        if (spotifyPreviewControllers.get(uri) !== player) {
+          controller.destroy();
+          return;
+        }
+        player.controller = controller;
         controller.addListener('ready', () => {
-          spotifyPreviewReady = true;
+          player.ready = true;
           updatePreviewButtons();
         });
-        controller.addListener('playback_started', handlePreviewPlaybackUpdate);
-        controller.addListener('playback_update', handlePreviewPlaybackUpdate);
+        controller.addListener('playback_started', event => handlePreviewPlaybackUpdate(uri, event));
+        controller.addListener('playback_update', event => handlePreviewPlaybackUpdate(uri, event));
         updatePreviewButtons();
       }
     );
   } catch (error) {
+    spotifyPreviewControllers.delete(uri);
+    container.remove();
     console.error('Could not initialize the Spotify preview player.', error);
     say('Spotify previews could not be initialized.');
   }
+}
+
+function pruneSpotifyPreviewPlayers() {
+  const visibleUris = new Set([...visiblePreviewRows].map(row =>
+    spotifyTrackUri(songs[Number(row.dataset.songIndex)])
+  ));
+  for (const [uri, player] of spotifyPreviewControllers) {
+    if (visibleUris.has(uri) || (uri === previewSongUri && previewIsPlaying)) continue;
+    player.controller?.destroy();
+    player.container.remove();
+    spotifyPreviewControllers.delete(uri);
+    if (uri === previewSongUri) {
+      previewSongUri = null;
+      previewIsPlaying = false;
+    }
+  }
+  updatePreviewButtons();
+}
+
+function observePreviewRows() {
+  if (!spotifyIframeApi) return;
+  const rows = document.querySelectorAll('[data-role="song-row"]');
+  if (!('IntersectionObserver' in window)) {
+    visiblePreviewRows.clear();
+    rows.forEach(row => {
+      visiblePreviewRows.add(row);
+      createSpotifyPreviewController(songs[Number(row.dataset.songIndex)]);
+    });
+    return;
+  }
+  if (!spotifyPreviewObserver) {
+    spotifyPreviewObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          visiblePreviewRows.add(entry.target);
+          createSpotifyPreviewController(songs[Number(entry.target.dataset.songIndex)]);
+        } else {
+          visiblePreviewRows.delete(entry.target);
+        }
+      });
+      pruneSpotifyPreviewPlayers();
+    }, { rootMargin: '400px 0px' });
+  } else {
+    spotifyPreviewObserver.disconnect();
+    visiblePreviewRows.clear();
+  }
+  rows.forEach(row => spotifyPreviewObserver.observe(row));
 }
 
 function loadSpotifyIframeApi() {
@@ -179,7 +238,7 @@ function loadSpotifyIframeApi() {
   spotifyIframeApiLoading = true;
   window.onSpotifyIframeApiReady = api => {
     spotifyIframeApi = api;
-    createSpotifyPreviewController();
+    observePreviewRows();
   };
   const script = document.createElement('script');
   script.src = 'https://open.spotify.com/embed/iframe-api/v1';
@@ -193,27 +252,26 @@ function loadSpotifyIframeApi() {
 }
 
 function toggleSongPreview(index) {
-  if (!spotifyPreviewReady) return;
+  const song = songs[index];
+  const uri = spotifyTrackUri(song);
+  const player = spotifyPreviewControllers.get(uri);
+  if (!player?.ready) return;
   try {
-    if (previewSongIndex === index && previewIsPlaying) {
-      spotifyPreviewController.pause();
-      setPreviewState(index, false);
+    if (previewSongUri === uri && previewIsPlaying) {
+      player.controller.pause();
+      setPreviewState(uri, false);
       return;
     }
 
-    const song = songs[index];
-    const uri = spotifyTrackUri(song);
-    if (!uri) throw new Error('Spotify could not identify this track.');
-    if (previewSongIndex === index) {
-      spotifyPreviewController.resume();
-    } else {
-      spotifyPreviewController.loadEntity(uri);
-      spotifyPreviewController.play();
+    if (previewSongUri && previewSongUri !== uri) {
+      spotifyPreviewControllers.get(previewSongUri)?.controller?.pause();
     }
-    setPreviewState(index, true);
+    if (previewSongUri === uri) player.controller.resume();
+    else player.controller.play();
+    setPreviewState(uri, true);
   } catch (error) {
     console.error('Could not play the Spotify preview.', error);
-    setPreviewState(index, false);
+    setPreviewState(uri, false);
     say(error.message);
   }
 }
@@ -778,6 +836,8 @@ function renderSongRows() {
   const rows = visible.map(({ song, index }) => {
     const row = document.createElement('article');
     row.className = 'song-row';
+    row.dataset.role = 'song-row';
+    row.dataset.songIndex = String(index);
 
     const selected = document.createElement('input');
     selected.type = 'checkbox';
@@ -823,6 +883,7 @@ function renderSongRows() {
     return row;
   });
   $('song-rows').replaceChildren(...rows);
+  observePreviewRows();
   updatePreviewButtons();
   updateVisibleSelectionButton(visible);
 }
@@ -1039,7 +1100,6 @@ function showSongList() {
   selectedYearFilter = null;
   renderSongList();
   loadSpotifyIframeApi();
-  createSpotifyPreviewController();
   form.hidden = true;
   updatePlaylistTitle();
   $('generate').disabled = false;
@@ -1190,7 +1250,6 @@ function restorePlaylistState(savedState) {
   document.querySelector('main').dataset.view = 'list';
   renderSongList();
   loadSpotifyIframeApi();
-  createSpotifyPreviewController();
   return true;
 }
 

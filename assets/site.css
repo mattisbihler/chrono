@@ -698,8 +698,13 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: 1.2;
 }
 .song-fields input:focus { border-color: var(--border-hover); }
-.spotify-preview-player {
+.spotify-preview-players {
   position: absolute;
+  width: var(--line-width);
+  height: var(--line-width);
+  overflow: hidden;
+}
+.spotify-preview-player {
   width: var(--line-width);
   height: var(--line-width);
   overflow: hidden;
