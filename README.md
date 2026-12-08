@@ -36,20 +36,13 @@ prompt** to request other selected metrics with sources, then paste the JSON
 response into the field that appears. Imported values are checked against each
 song's index, title, artist, and selected field types.
 
-The research prompt recommends a source for each selected metric. Spotify
-stream totals are not available in this app's Web API; [Kworb's Spotify daily
-chart totals](https://kworb.net/spotify/country/global_daily_totals.html) are a
-useful public reference, but are chart-derived and may not represent every
-play. [Spotontrack's API](https://v3.spotontrack.com/api-documentation) offers
-track stream counts and chart history but requires a paid subscription and an
-API key, which must not be embedded in this public static site. For peak chart
-positions, use the relevant chart publisher's historical archive; `billboard.py`
-is a community scraper, not a Billboard API, and MusicBrainz/Wikidata are not
-complete chart-history sources. Shazam chart rankings are not cumulative
-recognition counts, while official sales certifications are not exact sales
-figures. Track-level earnings are generally not public, so the prompt requests
-null rather than unsupported estimates. The **Year**/**Month** option switches
-release dates between year-only and month/year display.
+Spotify's Web API does not expose stream totals or Shazam recognitions. The
+[Spotontrack API](https://www.spotontrack.com/api-documentation) provides some
+of these analytics but requires a paid subscription and an API key, which must
+not be embedded in this public static site. Sales and earnings may not have
+reliable public figures; the research prompt asks for null rather than
+unsupported claims. The **Year**/**Month** option switches release dates
+between year-only and month/year display.
 
 ## Spotify setup
 
