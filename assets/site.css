@@ -972,9 +972,13 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
 }
 .viewfinder video {
+  position: absolute;
+  inset: var(--space-0);
+  display: block;
   width: var(--full-size);
   height: var(--full-size);
   object-fit: cover;
+  object-position: center;
   opacity: 0;
   transition: opacity 400ms ease;
 }
