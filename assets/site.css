@@ -405,6 +405,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .playlist-form input::placeholder { color: var(--text-muted); }
 .playlist-form button { width: var(--full-size); }
 .status { min-height: var(--status-height); margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); }
+.page-content > .status { margin-top: var(--space-2); }
 
 .app-shell[data-view="list"] .page-content { justify-content: flex-start; }
 .status:empty { display: none; }
