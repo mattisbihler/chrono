@@ -544,7 +544,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   transition: transform var(--card-preview-transition) ease-out;
 }
 .card-preview.is-dragging .card-preview-scene { transition: none; }
-.card-preview .card-preview-face.card {
+.card-preview .card-preview-face {
   position: absolute;
   inset: var(--space-0);
   width: var(--full-size);
@@ -553,18 +553,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-.card-preview .card-preview-back.card { transform: rotateY(180deg); }
-.app-shell[data-color="monochrome"] .card-preview-front {
-  --card-background: var(--print-bg);
-  --card-foreground: var(--print-fg);
-  background: var(--print-bg);
-  color: var(--print-fg);
-}
-.app-shell[data-color="monochrome"] .card-preview-front .card-artist { opacity: 1; }
-.app-shell[data-color="monochrome"] .card-preview-back {
-  --card-foreground: var(--print-fg);
-  color: var(--print-fg);
-}
+.card-preview .card-preview-back { transform: rotateY(180deg); }
 .card-preview-help {
   margin: var(--space-0);
   color: var(--text-muted);

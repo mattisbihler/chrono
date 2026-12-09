@@ -900,18 +900,55 @@ function renderSongRows() {
   renderCardPreview();
 }
 
-function renderCardPreview() {
+async function loadCardDataFont(errorMessage = 'Material Symbols could not be loaded for card rendering.') {
+  const iconFonts = await document.fonts.load(
+    '300 16px "Material Symbols Sharp"',
+    Object.values(CARD_DATA_SYMBOLS).join(' ')
+  );
+  if (!iconFonts.length) throw new Error(errorMessage);
+}
+
+let cardPreviewRenderId = 0;
+async function renderCardPreview() {
   const scene = document.querySelector('[data-role="card-preview-scene"]');
   const song = songs.find(item => item.selected) || songs[0];
+  const renderId = ++cardPreviewRenderId;
   if (!song) {
     scene.replaceChildren();
     return;
   }
-  const front = makeCard(song);
-  front.classList.add('card-preview-face', 'card-preview-front');
-  const back = makeQrCard(song, 'qr-back');
-  back.classList.add('card-preview-face', 'card-preview-back');
-  scene.replaceChildren(front, back);
+
+  try {
+    await loadCardDataFont();
+    if (renderId !== cardPreviewRenderId) return;
+    const previewSize = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--card-preview-max-size')
+    );
+    const pixelSize = Math.round(previewSize * PDF_DPI / 96);
+    const palette = pdfPalette();
+    const iconColor = getComputedStyle(document.documentElement)
+      .getPropertyValue('--card-stat-icon-color').trim();
+    const front = document.createElement('canvas');
+    front.className = 'card-preview-face card-preview-front';
+    front.width = pixelSize;
+    front.height = pixelSize;
+    front.setAttribute('role', 'img');
+    front.setAttribute('aria-label', `Front of ${song.title} by ${song.artist}`);
+    drawPdfCard(front.getContext('2d', { alpha: false }), song, 0, 0, pixelSize, palette, iconColor);
+    const back = document.createElement('canvas');
+    back.className = 'card-preview-face card-preview-back';
+    back.width = pixelSize;
+    back.height = pixelSize;
+    back.setAttribute('role', 'img');
+    back.setAttribute('aria-label', `QR code for ${song.title} by ${song.artist}`);
+    drawPdfQrCard(back.getContext('2d', { alpha: false }), song, 0, 0, pixelSize, palette);
+    if (renderId !== cardPreviewRenderId) return;
+    scene.replaceChildren(front, back);
+  } catch (error) {
+    console.error('Could not render the card preview.', error);
+    say(`Error: ${error.message}`);
+    status.hidden = false;
+  }
 }
 
 function renderSongList() {
@@ -943,7 +980,7 @@ function initCardPreviewInteraction() {
   });
   preview.addEventListener('pointermove', event => {
     if (event.pointerId !== pointerId) return;
-    const degreesPerPixel = 180 / Math.max(preview.clientWidth, 1);
+    const degreesPerPixel = 200 / Math.max(preview.clientWidth, 1);
     setAngle((event.clientX - pointerStartX) * degreesPerPixel);
   });
   preview.addEventListener('pointerup', event => {
@@ -1595,11 +1632,7 @@ function assemblePdf(images, width, height) {
 }
 
 async function createCardsPdf(selectedSongs) {
-  const iconFonts = await document.fonts.load(
-    '300 16px "Material Symbols Sharp"',
-    Object.values(CARD_DATA_SYMBOLS).join(' ')
-  );
-  if (!iconFonts.length) throw new Error('Material Symbols could not be loaded for card export.');
+  await loadCardDataFont('Material Symbols could not be loaded for card export.');
   const layout = printLayout();
   const { margin, gap, cardSize, cardsPerRow, songsPerPage } = layout;
   const width = Math.round(210 * PDF_DPI / 25.4);
