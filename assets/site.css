@@ -75,6 +75,9 @@
   --animation-delay-short: 180ms;
   --animation-delay-long: 360ms;
   --reduced-motion-duration: 0.01ms;
+  --card-preview-max-size: 320px;
+  --card-preview-perspective: 900px;
+  --card-preview-transition: 300ms;
   --music-line-color: #555555;
   --music-line-size-small: 2.5rem;
   --music-line-size-large: 3.5rem;
@@ -510,6 +513,61 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   margin: var(--space-0);
   color: var(--text-muted);
   font-size: var(--font-size-small);
+}
+.card-preview-panel {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
+.card-preview-title {
+  margin: var(--space-0);
+  font-size: var(--font-size-body);
+}
+.card-preview {
+  width: min(100%, var(--card-preview-max-size));
+  aspect-ratio: var(--aspect-square);
+  perspective: var(--card-preview-perspective);
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.card-preview.is-dragging { cursor: grabbing; }
+.card-preview-scene {
+  position: relative;
+  width: var(--full-size);
+  height: var(--full-size);
+  transform: rotateY(var(--preview-angle, 0deg));
+  transform-style: preserve-3d;
+  transition: transform var(--card-preview-transition) ease-out;
+}
+.card-preview.is-dragging .card-preview-scene { transition: none; }
+.card-preview .card-preview-face.card {
+  position: absolute;
+  inset: var(--space-0);
+  width: var(--full-size);
+  height: var(--full-size);
+  aspect-ratio: auto;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.card-preview .card-preview-back.card { transform: rotateY(180deg); }
+.app-shell[data-color="monochrome"] .card-preview-front {
+  --card-background: var(--print-bg);
+  --card-foreground: var(--print-fg);
+  background: var(--print-bg);
+  color: var(--print-fg);
+}
+.app-shell[data-color="monochrome"] .card-preview-front .card-artist { opacity: 1; }
+.app-shell[data-color="monochrome"] .card-preview-back {
+  --card-foreground: var(--print-fg);
+  color: var(--print-fg);
+}
+.card-preview-help {
+  margin: var(--space-0);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  text-align: center;
 }
 .song-search {
   width: var(--full-size);

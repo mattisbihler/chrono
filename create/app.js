@@ -854,6 +854,7 @@ function renderSongRows() {
       song.selected = selected.checked;
       renderYearDistribution();
       updateVisibleSelectionButton(visibleSongs());
+      renderCardPreview();
     });
 
     const details = document.createElement('div');
@@ -893,12 +894,74 @@ function renderSongRows() {
   observePreviewRows();
   updatePreviewButtons();
   updateVisibleSelectionButton(visible);
+  renderCardPreview();
+}
+
+function renderCardPreview() {
+  const scene = document.querySelector('[data-role="card-preview-scene"]');
+  const song = songs.find(item => item.selected) || songs[0];
+  if (!song) {
+    scene.replaceChildren();
+    return;
+  }
+  const front = makeCard(song);
+  front.classList.add('card-preview-face', 'card-preview-front');
+  const back = makeQrCard(song, 'qr-back');
+  back.classList.add('card-preview-face', 'card-preview-back');
+  scene.replaceChildren(front, back);
 }
 
 function renderSongList() {
   renderYearDistribution();
   renderSongRows();
 }
+
+function initCardPreviewInteraction() {
+  const preview = document.querySelector('[data-role="card-preview"]');
+  const scene = document.querySelector('[data-role="card-preview-scene"]');
+  let pointerId = null;
+  let pointerStartX = 0;
+  let keyboardAngle = 0;
+  const setAngle = angle => scene.style.setProperty('--preview-angle', `${angle}deg`);
+  const returnToFront = () => {
+    pointerId = null;
+    keyboardAngle = 0;
+    preview.classList.remove('is-dragging');
+    setAngle(0);
+  };
+
+  preview.addEventListener('pointerdown', event => {
+    if (pointerId !== null) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    pointerId = event.pointerId;
+    pointerStartX = event.clientX;
+    preview.classList.add('is-dragging');
+    preview.setPointerCapture(pointerId);
+  });
+  preview.addEventListener('pointermove', event => {
+    if (event.pointerId !== pointerId) return;
+    const degreesPerPixel = 180 / Math.max(preview.clientWidth, 1);
+    setAngle((event.clientX - pointerStartX) * degreesPerPixel);
+  });
+  preview.addEventListener('pointerup', event => {
+    if (event.pointerId === pointerId) returnToFront();
+  });
+  preview.addEventListener('pointercancel', event => {
+    if (event.pointerId === pointerId) returnToFront();
+  });
+  preview.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    preview.classList.add('is-dragging');
+    keyboardAngle += event.key === 'ArrowRight' ? 30 : -30;
+    setAngle(keyboardAngle);
+  });
+  preview.addEventListener('keyup', event => {
+    if (['ArrowLeft', 'ArrowRight'].includes(event.key)) returnToFront();
+  });
+  preview.addEventListener('blur', returnToFront);
+}
+initCardPreviewInteraction();
 
 function musicBrainzCacheKey(song) {
   return `chrono:musicbrainz:${encodeURIComponent(`${song.isrc}|${song.title}|${song.primaryArtist}`.toLocaleLowerCase())}`;
@@ -1728,22 +1791,27 @@ $('color-mode').addEventListener('click', event => {
   monochrome = !monochrome;
   event.currentTarget.setAttribute('aria-pressed', String(monochrome));
   document.querySelector('main').dataset.color = monochrome ? 'monochrome' : 'color';
+  renderCardPreview();
 });
 $('duplex-mode').addEventListener('click', event => {
   duplex = !duplex;
   event.currentTarget.setAttribute('aria-pressed', String(duplex));
+  renderCardPreview();
 });
 $('artist-mode').addEventListener('click', event => {
   singleArtist = !singleArtist;
   event.currentTarget.setAttribute('aria-pressed', String(singleArtist));
+  renderCardPreview();
 });
 $('spacing-mode').addEventListener('click', event => {
   cardSpacing = !cardSpacing;
   event.currentTarget.setAttribute('aria-pressed', String(cardSpacing));
+  renderCardPreview();
 });
 $('print-margin-mode').addEventListener('click', event => {
   printerMargin = !printerMargin;
   event.currentTarget.setAttribute('aria-pressed', String(printerMargin));
+  renderCardPreview();
 });
 $('year-only-mode').addEventListener('click', event => {
   yearOnly = !yearOnly;
@@ -1753,6 +1821,7 @@ $('year-only-mode').addEventListener('click', event => {
   const label = yearOnly ? 'Show year only on cards' : 'Show month and year on cards';
   event.currentTarget.setAttribute('aria-label', label);
   event.currentTarget.title = label;
+  renderCardPreview();
 });
 $('copy-ai-prompt').addEventListener('click', copyAiReleaseDatePrompt);
 $('import-ai-years').addEventListener('click', importAiReleaseDates);
@@ -1799,8 +1868,14 @@ document.querySelectorAll('[data-card-data]').forEach(input => {
     renderSongRows();
   });
 });
-document.addEventListener('input', savePlaylistState);
-document.addEventListener('change', savePlaylistState);
+document.addEventListener('input', event => {
+  if (event.target.closest('#song-rows')) renderCardPreview();
+  savePlaylistState();
+});
+document.addEventListener('change', event => {
+  if (event.target.closest('#song-rows')) renderCardPreview();
+  savePlaylistState();
+});
 document.addEventListener('click', savePlaylistState);
 window.addEventListener('pagehide', savePlaylistState);
 
