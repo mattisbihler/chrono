@@ -53,6 +53,7 @@
   --font-size-title: 2rem;
   --font-size-card-title: 11pt;
   --font-size-card-artist: 10pt;
+  --font-size-card-wordmark: 9px;
   --font-size-card-year: 22pt;
   --font-size-card-stat: 8pt;
   --icon-card-data-size: 16px;
@@ -853,12 +854,17 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .qr-only .card-qr svg, .qr-back .card-qr svg { position: relative; z-index: 1; }
 .card-placeholder { visibility: hidden; }
-.card-wordmark {
+.card-playlist-title, .card-wordmark {
   width: 100%;
-  font-size: 9px;
+  font-size: var(--font-size-card-wordmark);
   letter-spacing: 0.15em;
   line-height: var(--line-height-tight);
   opacity: 0.55;
+}
+.card-playlist-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .card-middle {
   width: 100%;

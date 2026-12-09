@@ -86,7 +86,7 @@ Behavior:
 
 ### 2.5 Song card layout (front)
 
-Each card uses `display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; padding: 20px 16px;`. The front has no logo; show the CHRONO logo only on the back, above the QR code. The front has two zones:
+Each card uses `display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; padding: 20px 16px;`. The front has no logo; show the CHRONO logo only on the back, above the QR code. Show the playlist name at the top of the front, in the same small size as the back's CHRONO logo. The front has two content zones:
 
 - Middle: title and artist in a wrapper with `margin: auto 0` and `gap: 8px`. Each reserves the height of two lines, so all cards have consistent name and artist areas. Align a one-line title to the bottom of its reserved area so its visible gap to the artist matches a two-line title. The title is bold with `line-height: 1.2`, so two-line titles stay compact and centered.
 - Bottom: the divider line, the existing small square icon, and selected data values in a compact grid. When multiple values are selected, pair each with a 16x16 line icon; when exactly one value is selected, omit its icon and keep the prominent sizing. Release date is MM/YYYY, or YYYY in year-only mode. No large empty space above the divider.
@@ -397,3 +397,4 @@ Run this before reporting a change as done:
 - 2026-12-08: Place Create New below Play and above the imported-playlist list.
 - 2026-12-08: Show the selected playlist name in the create-page top bar.
 - 2026-12-08: Make Download a square icon button the same size as Back.
+- 2026-12-09: Show the playlist name above the song title on each card front, at the same size as the back wordmark.

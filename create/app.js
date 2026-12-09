@@ -104,6 +104,7 @@ const CARD_DATA_TYPES = [
   }
 ];
 const PDF_DPI = 300;
+const CARD_WORDMARK_FONT_SIZE = 9;
 const CARD_DATA_SYMBOLS = {
   'release-date': 'calendar_today',
   duration: 'hourglass_empty',
@@ -930,7 +931,10 @@ async function renderCardPreview() {
     front.width = pixelSize;
     front.height = pixelSize;
     front.setAttribute('role', 'img');
-    front.setAttribute('aria-label', `Front of ${song.title} by ${song.artist}`);
+    front.setAttribute(
+      'aria-label',
+      `${activePlaylistName ? `${activePlaylistName}: ` : ''}Front of ${song.title} by ${song.artist}`
+    );
     drawPdfCard(front.getContext('2d', { alpha: false }), song, 0, 0, pixelSize, palette, iconColor);
     const back = document.createElement('canvas');
     back.className = 'card-preview-face card-preview-back';
@@ -1123,6 +1127,10 @@ function makeCard(song) {
   card.className = 'card';
   card.dataset.songColor = String(songs.indexOf(song) % 5);
 
+  const playlistTitle = document.createElement('div');
+  playlistTitle.className = 'card-playlist-title';
+  playlistTitle.textContent = activePlaylistName;
+
   const title = document.createElement('div');
   title.className = 'card-title';
   title.textContent = song.title;
@@ -1158,7 +1166,7 @@ function makeCard(song) {
   });
 
   footer.append(divider, stats);
-  card.append(middle, footer);
+  card.append(playlistTitle, middle, footer);
   return card;
 }
 
@@ -1437,6 +1445,16 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   const contentWidth = size - 2 * inset;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
+  context.font = `${CARD_WORDMARK_FONT_SIZE * scale}px ${palette.font}`;
+  context.globalAlpha = 0.55;
+  context.fillStyle = colors.foreground;
+  const playlistTitle = wrapPdfText(context, activePlaylistName, contentWidth, 1)[0] || '';
+  context.fillText(
+    playlistTitle,
+    centerX,
+    y + padding + CARD_WORDMARK_FONT_SIZE * scale / 2
+  );
+  context.globalAlpha = 1;
 
   const titleFont = `${700} ${11 * 4 / 3 * scale}px ${palette.font}`;
   const artistFont = `${10 * 4 / 3 * scale}px ${palette.font}`;
@@ -1520,8 +1538,12 @@ function drawPdfQrCard(context, song, x, y, size, palette) {
   context.textBaseline = 'middle';
   context.fillStyle = foreground;
   context.globalAlpha = 0.55;
-  context.font = `${9 * scale}px ${palette.font}`;
-  context.fillText('CHRONO', x + size / 2, y + 20 * scale + 9 * scale / 2);
+  context.font = `${CARD_WORDMARK_FONT_SIZE * scale}px ${palette.font}`;
+  context.fillText(
+    'CHRONO',
+    x + size / 2,
+    y + 20 * scale + CARD_WORDMARK_FONT_SIZE * scale / 2
+  );
   context.globalAlpha = 1;
 
   const code = qrcode(0, 'M');
