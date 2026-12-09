@@ -291,6 +291,9 @@ async function startTrack(id) {
       return;
     }
     currentTrackUri = 'spotify:track:' + id;
+    $('track-title').textContent = '';
+    $('track-artist').textContent = '';
+    setCardFlipped(false);
     if (store.get(FLIP_TO_PLAY_KEY) === 'true') {
       show('play');
       const turnedOver = await waitForTurnOver();
@@ -349,6 +352,28 @@ function setPauseUi() {
   $('equalizer').classList.toggle('playing', !paused);
 }
 
+function setCardFlipped(flipped) {
+  const card = document.querySelector('[data-role="play-card"]');
+  const back = document.querySelector('[data-role="play-card-back"]');
+  const front = document.querySelector('[data-role="play-card-front"]');
+  const button = $('btn-flip');
+  card.classList.toggle('is-flipped', flipped);
+  back.setAttribute('aria-hidden', String(flipped));
+  front.setAttribute('aria-hidden', String(!flipped));
+  button.setAttribute('aria-pressed', String(flipped));
+  button.setAttribute('aria-label', flipped ? 'Turn card back' : 'Turn over card');
+  button.title = flipped ? 'Turn card back' : 'Turn over card';
+}
+
+function showTrackDetails(track) {
+  if (!track || track.uri !== currentTrackUri) return;
+  $('track-title').textContent = track.name || '';
+  $('track-artist').textContent = (track.artists || [])
+    .map(artist => artist.name)
+    .filter(Boolean)
+    .join(', ');
+}
+
 async function togglePause() {
   if (paused && store.get(FLIP_TO_PLAY_KEY) === 'true') {
     const turnedOver = await waitForTurnOver();
@@ -396,6 +421,7 @@ async function syncPlayback() {
       const state = await response.json();
       if (revision !== playbackRevision || syncRevision !== playbackSyncRevision) return;
       paused = !state.is_playing;
+      showTrackDetails(state.item);
     }
     else {
       if (response.status === 401) showError(new Error('auth'));
@@ -578,6 +604,9 @@ async function changeDevice() {
 
 $('btn-pause').addEventListener('click', togglePause);
 $('btn-next').addEventListener('click', nextCard);
+$('btn-flip').addEventListener('click', () => {
+  setCardFlipped($('btn-flip').getAttribute('aria-pressed') !== 'true');
+});
 $('device-select').addEventListener('change', changeDevice);
 $('btn-refresh-devices').addEventListener('click', refreshDevices);
 window.addEventListener('pagehide', stopScan);
