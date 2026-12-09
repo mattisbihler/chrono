@@ -1871,6 +1871,15 @@ $('toggle-visible-selection').addEventListener('click', () => {
   visible.forEach(({ song }) => { song.selected = shouldSelect; });
   renderSongList();
 });
+$('toggle-year-filters').addEventListener('click', event => {
+  const filters = $('year-distribution');
+  filters.hidden = !filters.hidden;
+  const expanded = !filters.hidden;
+  event.currentTarget.setAttribute('aria-expanded', String(expanded));
+  const label = `${expanded ? 'Hide' : 'Show'} year filters`;
+  event.currentTarget.setAttribute('aria-label', label);
+  event.currentTarget.title = label;
+});
 $('download').addEventListener('click', () => {
   const selectedSongs = songs.filter(song => song.selected);
   if (!selectedSongs.length) {

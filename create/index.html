@@ -8,7 +8,7 @@
   <title>Create QR Codes · Chrono</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,arrow_back,attach_money,calendar_today,chat_bubble,download,graphic_eq,hourglass_empty,leaderboard,pause,play_arrow,sell,settings,smart_display&display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,arrow_back,attach_money,calendar_today,chat_bubble,download,filter_list,graphic_eq,hourglass_empty,leaderboard,pause,play_arrow,sell,settings,smart_display&display=block">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
@@ -95,11 +95,16 @@
         <div class="year-chart" id="year-chart" role="img"
           aria-label="Distribution of selected songs by release year"></div>
         <div class="song-list-controls">
+          <button class="song-filter-toggle" id="toggle-year-filters" type="button"
+            aria-label="Show year filters" title="Show year filters"
+            aria-expanded="false" aria-controls="year-distribution">
+            <span class="material-symbols-sharp" aria-hidden="true">filter_list</span>
+          </button>
           <input class="song-search" id="song-search" type="search"
             placeholder="Filter songs or artists..." aria-label="Filter songs or artists">
           <button id="toggle-visible-selection" type="button" aria-label="Select all visible songs">Select all</button>
         </div>
-        <div class="year-distribution" id="year-distribution" aria-label="Selected songs by release year"></div>
+        <div class="year-distribution" id="year-distribution" aria-label="Filter songs by release year" hidden></div>
         <div class="song-rows" id="song-rows"></div>
         <div class="spotify-preview-players" id="spotify-preview-players" aria-hidden="true"></div>
       </section>
