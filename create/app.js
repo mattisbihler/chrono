@@ -1099,6 +1099,7 @@ function makeQr(song) {
   code.addData(song.url);
   code.make();
   qr.innerHTML = code.createSvgTag({ scalable: true, margin: 0 });
+  qr.querySelector('svg').setAttribute('shape-rendering', 'crispEdges');
   return qr;
 }
 
@@ -1531,11 +1532,17 @@ function drawPdfQrCard(context, song, x, y, size, palette) {
   const qrX = x + (size - qrSize) / 2;
   const qrY = y + (size - qrSize) / 2;
   const moduleSize = qrSize / modules;
+  const moduleOverlap = 0.5;
   context.fillStyle = foreground;
   for (let row = 0; row < modules; row += 1) {
     for (let column = 0; column < modules; column += 1) {
       if (code.isDark(row, column)) {
-        context.fillRect(qrX + column * moduleSize, qrY + row * moduleSize, moduleSize, moduleSize);
+        context.fillRect(
+          qrX + column * moduleSize - moduleOverlap,
+          qrY + row * moduleSize - moduleOverlap,
+          moduleSize + moduleOverlap * 2,
+          moduleSize + moduleOverlap * 2
+        );
       }
     }
   }
