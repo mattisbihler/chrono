@@ -26,7 +26,6 @@ Each item below is a decision the user made. Do not reverse it.
 ### 2.1 Scanner (play page)
 
 - After scanning, replace the camera square with a distinct card preview in the same square. Its back side shows the play indicator instead of a QR code; its turned-over side shows the track title, artist, and non-null card stats. Below it, show square icon-only controls for turning over the card, play/pause, and next card.
-- Render the turned-over play-card front with the shared create-preview renderer and Supabase card data. Keep the create QR-card back styling, replacing the QR code with the centered playing indicator.
 - In the normal/back-side view, show only playback controls and the subtle playing indicator. When the card is turned over, show the track title, artist, and any non-null card stats; never show album or cover art.
 - Play and pause use Material Symbols Sharp (`play_arrow` and `pause`) and are centered horizontally and vertically in the button.
 - The play button has a 1px `--border` outline, like the frame around the QR code.
@@ -404,5 +403,4 @@ Run this before reporting a change as done:
 - 2026-12-09: Allow only song title and artist on the turned-over play-page card preview.
 - 2026-12-09: Replace the scanner square after scanning with a distinct flip-card preview and three square icon controls.
 - 2026-12-09: Show Supabase card stats on the turned-over play-page card.
-- 2026-12-09: Use the create-preview card renderer for play-card fronts and QR-card back styling with a centered playing indicator.
 - 2026-12-09: Keep card color mode, black-and-white, and primary-artist settings playlist-wide in Export settings.

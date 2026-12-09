@@ -328,20 +328,20 @@ function parseCardId(value) {
 
 function cardStatEntries(card) {
   const fields = [
-    ['release_date', 'release-date', 'Release date', 'calendar_today', formatReleaseYear],
-    ['song_length', 'duration', 'Song length', 'hourglass_empty', value => value],
-    ['shazam_searches', 'shazam-tags', 'Shazam searches', 'graphic_eq', formatCardNumber],
-    ['spotify_streams', 'spotify-streams', 'Spotify streams', 'smart_display', formatCardNumber],
-    ['units_sold', 'units-sold', 'Units sold', 'sell', formatCardNumber],
-    ['peak_chart_position', 'peak-chart', 'Peak chart position', 'leaderboard', formatCardNumber],
-    ['song_word_count', 'word-count', 'Song word count', 'chat_bubble', formatCardNumber],
-    ['estimated_earnings', 'earnings', 'Estimated earnings', 'attach_money', value =>
+    ['release_date', 'Release date', 'calendar_today', value => value],
+    ['song_length', 'Song length', 'hourglass_empty', value => value],
+    ['shazam_searches', 'Shazam searches', 'graphic_eq', formatCardNumber],
+    ['spotify_streams', 'Spotify streams', 'smart_display', formatCardNumber],
+    ['units_sold', 'Units sold', 'sell', formatCardNumber],
+    ['peak_chart_position', 'Peak chart position', 'leaderboard', formatCardNumber],
+    ['song_word_count', 'Song word count', 'chat_bubble', formatCardNumber],
+    ['estimated_earnings', 'Estimated earnings', 'attach_money', value =>
       new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(value)]
   ];
-  return fields.flatMap(([key, id, label, icon, format]) => {
+  return fields.flatMap(([key, label, icon, format]) => {
     const value = card[key];
     if (value === null || value === undefined || value === '') return [];
-    return [{ id, label, icon, value: format(value) }];
+    return [{ label, icon, value: format(value) }];
   });
 }
 
@@ -352,86 +352,47 @@ function formatCardNumber(value) {
     : String(value);
 }
 
-function formatReleaseYear(value) {
-  const date = String(value || '').trim();
-  const match = date.match(/^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/) ||
-    date.match(/^\d{1,2}\/(\d{4})$/);
-  return match ? match[1] || match[2] : '';
+function renderCardStats(card) {
+  const stats = cardStatEntries(card).map(({ label, icon, value }) => {
+    const stat = document.createElement('div');
+    stat.className = 'play-card-stat';
+    stat.setAttribute('role', 'group');
+    stat.setAttribute('aria-label', `${label}: ${value}`);
+    const symbol = document.createElement('span');
+    symbol.className = 'play-card-stat-icon material-symbols-sharp';
+    symbol.setAttribute('aria-hidden', 'true');
+    symbol.textContent = icon;
+    const text = document.createElement('span');
+    text.className = 'play-card-stat-copy';
+    const name = document.createElement('span');
+    name.className = 'play-card-stat-label';
+    name.textContent = label;
+    const content = document.createElement('span');
+    content.className = 'play-card-stat-value';
+    content.textContent = value;
+    text.append(name, content);
+    stat.append(symbol, text);
+    return stat;
+  });
+  const container = role('play-card-stats');
+  container.replaceChildren(...stats);
+  container.hidden = stats.length === 0;
 }
 
-function playCardPalette() {
-  const style = getComputedStyle(document.documentElement);
-  const value = name => style.getPropertyValue(name).trim();
-  return {
-    font: value('--font-sans'),
-    qrBackground: value('--qr-background'),
-    printBackground: value('--print-bg'),
-    printForeground: value('--print-fg'),
-    cards: [0, 1, 2, 3, 4].map(index => ({
-      background: value(`--card-${index}-background`),
-      foreground: value(`--card-${index}-text`)
-    }))
-  };
-}
-
-async function applyCardToPreview(card) {
-  const palette = playCardPalette();
-  const cardColor = /^#[\da-f]{6}$/i.test(card.card_color || '')
-    ? card.card_color.toLowerCase()
-    : palette.cards[0].background;
-  const knownColor = palette.cards.find(item => item.background.toLowerCase() === cardColor);
-  const monochrome = card.is_black_and_white;
-  const colors = monochrome
-    ? { background: palette.printBackground, foreground: palette.printForeground }
-    : {
-      background: cardColor,
-      foreground: knownColor?.foreground || palette.printForeground
-    };
-  const entries = cardStatEntries(card);
-  if (entries.length) {
-    const font = await document.fonts.load(
-      '300 16px "Material Symbols Sharp"',
-      entries.map(({ icon }) => icon).join(' ')
-    );
-    if (!font.length) throw new Error('Material Symbols could not be loaded for card rendering.');
-  }
-
-  const pixelSize = window.chronoCardRenderer.pixelsForMillimeters(52.5);
-  const front = role('play-card-front-render');
-  front.width = pixelSize;
-  front.height = pixelSize;
-  const artists = card.artists.join(', ');
-  const statsLabel = entries.map(({ label, value }) => `${label}: ${value}`).join(', ');
-  front.setAttribute(
-    'aria-label',
-    `${card.playlist ? `${card.playlist}: ` : ''}Front of ${card.title} by ${artists}` +
-      (statsLabel ? `. ${statsLabel}` : '')
-  );
-  window.chronoCardRenderer.drawFront(front.getContext('2d', { alpha: false }), {
-    song: { title: card.title },
-    x: 0,
-    y: 0,
-    size: pixelSize,
-    palette,
-    iconColor: getComputedStyle(document.documentElement)
-      .getPropertyValue('--card-stat-icon-color').trim(),
-    colors,
-    playlistName: card.playlist || '',
-    entries,
-    artist: card.show_single_artist ? card.artists[0] || '' : card.artists.join(', '),
-    monochrome
-  });
-
-  const back = role('play-card-back-render');
-  back.width = pixelSize;
-  back.height = pixelSize;
-  window.chronoCardRenderer.drawBackBase(back.getContext('2d', { alpha: false }), {
-    x: 0,
-    y: 0,
-    size: pixelSize,
-    palette,
-    foreground: colors.foreground
-  });
+function applyCardToPreview(card) {
+  const playCard = role('play-card');
+  const front = role('play-card-front');
+  const color = /^#[\da-f]{6}$/i.test(card.card_color || '') ? card.card_color : 'var(--print-bg)';
+  const colorIndex = ['#e8f1f8', '#f8e9e9', '#f1f0d9', '#e4f1e9', '#f1eaf5']
+    .indexOf(color.toLowerCase());
+  playCard.dataset.cardMode = card.is_black_and_white ? 'monochrome' : 'color';
+  playCard.dataset.cardColor = colorIndex < 0 ? 'custom' : String(colorIndex);
+  front.style.setProperty('--play-card-background', card.is_black_and_white ? 'var(--print-bg)' : color);
+  role('track-title').textContent = card.title;
+  role('track-artist').textContent = card.show_single_artist
+    ? card.artists[0] || ''
+    : card.artists.join(', ');
+  renderCardStats(card);
 }
 
 async function loadCardById(cardId, fromScan = false) {
@@ -463,8 +424,8 @@ async function loadCardById(cardId, fromScan = false) {
       message('This Chrono card has incomplete or invalid data.');
       return false;
     }
-    await applyCardToPreview(card);
     currentCard = card;
+    applyCardToPreview(card);
     if (fromScan) stopScan();
     const started = await startTrack(card.spotify_id, card);
     if (started) history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
@@ -542,10 +503,15 @@ async function startTrack(id, card = null) {
     }
     currentTrackUri = 'spotify:track:' + id;
     if (!card) {
-      ['play-card-front-render', 'play-card-back-render'].forEach(name => {
-        const canvas = role(name);
-        canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-      });
+      const playCard = role('play-card');
+      role('play-card-front').style.removeProperty('--play-card-background');
+      delete playCard.dataset.cardMode;
+      delete playCard.dataset.cardColor;
+      role('track-title').textContent = '';
+      role('track-artist').textContent = '';
+      const stats = role('play-card-stats');
+      stats.replaceChildren();
+      stats.hidden = true;
     }
     setCardFlipped(false);
     if (store.get(FLIP_TO_PLAY_KEY) === 'true') {
@@ -625,24 +591,13 @@ function setCardFlipped(flipped) {
   button.title = flipped ? 'Turn card back' : 'Turn over card';
 }
 
-async function showTrackDetails(track) {
+function showTrackDetails(track) {
   if (currentCard || !track || track.uri !== currentTrackUri) return;
-  const artists = (track.artists || [])
+  role('track-title').textContent = track.name || '';
+  role('track-artist').textContent = (track.artists || [])
     .map(artist => artist.name)
-    .filter(Boolean);
-  try {
-    await applyCardToPreview({
-      title: track.name || '',
-      artists,
-      show_single_artist: false,
-      playlist: '',
-      card_color: null,
-      is_black_and_white: false
-    });
-  } catch (error) {
-    console.error('Could not render the Spotify track card.', error);
-    message('Could not render this card preview.');
-  }
+    .filter(Boolean)
+    .join(', ');
 }
 
 async function togglePause() {
@@ -692,7 +647,7 @@ async function syncPlayback() {
       const state = await response.json();
       if (revision !== playbackRevision || syncRevision !== playbackSyncRevision) return;
       paused = !state.is_playing;
-      await showTrackDetails(state.item);
+      showTrackDetails(state.item);
     }
     else {
       if (response.status === 401) showError(new Error('auth'));
