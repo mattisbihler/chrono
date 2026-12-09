@@ -10,6 +10,7 @@ const CLIENT_ID = getClientId();
 const PLAYLIST_STORAGE_KEY = 'chrono.createPlaylistState';
 const PLAYLIST_LIBRARY_KEY = 'chrono.playlistLibrary';
 const CARD_URL_PREFIX = 'https://mattisbihler.github.io/chrono/play/?id=';
+const inMemoryPlaylistSessionIds = new Map();
 const CARD_COLORS = [
   { value: '#e8f1f8', foreground: '#172f46', name: 'Blue' },
   { value: '#f8e9e9', foreground: '#42252c', name: 'Rose' },
@@ -34,6 +35,7 @@ let activePlaylistId = null;
 let activeSessionId = null;
 let activePlaylistName = '';
 let activePlaylistUrl = '';
+let playlistLoadRevision = 0;
 let monochrome = false;
 let duplex = false;
 let singleArtist = false;
@@ -130,6 +132,7 @@ const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
 const random = size => encode(crypto.getRandomValues(new Uint8Array(size)));
 
 function spotifyTrackUri(song) {
+  if (!song) return '';
   const trackId = song.spotifyId ||
     song.url?.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]+)/)?.[1];
   return trackId ? `spotify:track:${trackId}` : '';
@@ -148,11 +151,17 @@ function getSupabaseClient() {
 
 function playlistSessionId(playlistId) {
   const key = `chrono_session_${playlistId}`;
-  let sessionId = localStorage.getItem(key);
+  let sessionId = inMemoryPlaylistSessionIds.get(key);
+  try {
+    sessionId ||= localStorage.getItem(key);
+  } catch {}
   if (!sessionId) {
     sessionId = crypto.randomUUID();
-    localStorage.setItem(key, sessionId);
   }
+  inMemoryPlaylistSessionIds.set(key, sessionId);
+  try {
+    localStorage.setItem(key, sessionId);
+  } catch {}
   return sessionId;
 }
 
@@ -172,6 +181,7 @@ function updatePreviewButtons() {
   document.querySelectorAll('[data-role="song-preview"]').forEach(button => {
     const index = Number(button.dataset.songIndex);
     const song = songs[index];
+    if (!song) return;
     const uri = spotifyTrackUri(song);
     const player = spotifyPreviewControllers.get(uri);
     const isPlaying = previewSongUri === uri && previewIsPlaying;
@@ -522,31 +532,58 @@ function applyCardRow(song, row, { preserveLocal = false } = {}) {
 
 async function saveNewCardRows(db, rows, cardSongs) {
   if (!rows.length) return;
-  const { data, error } = await db.from('cards').insert(rows).select('*');
-  if (error) throw new Error(`Could not save new cards to Supabase: ${error.message}`);
+  const usedIds = new Set(rows.map(row => row.id));
+  let data;
+  while (true) {
+    const result = await db.from('cards').insert(rows)
+      .select('id, spotify_id, title, artists, playlist, show_single_artist, is_black_and_white, card_color, release_date, song_length, shazam_searches, spotify_streams, units_sold, peak_chart_position, song_word_count, estimated_earnings');
+    if (!result.error) {
+      data = result.data;
+      break;
+    }
+    if (result.error.code !== '23505') {
+      throw new Error(`Could not save new cards to Supabase: ${result.error.message}`);
+    }
+    const replacements = new Map(rows.map(row => [row.id, newCardId(usedIds)]));
+    rows.forEach(row => { row.id = replacements.get(row.id); });
+    cardSongs.forEach(entry => { entry.id = replacements.get(entry.id); });
+  }
   const inserted = new Map((data || []).map(row => [row.id, row]));
+  const sessionIds = new Map(rows.map(row => [row.id, row.session_id]));
   cardSongs.forEach(({ song, id }) => {
     const row = inserted.get(id);
     if (!row) throw new Error('Supabase did not return every inserted card.');
     applyCardRow(song, row, { preserveLocal: true });
+    song.sessionId = sessionIds.get(id);
   });
 }
 
 async function persistImportedSongs(importedSongs, playlist) {
   const db = getSupabaseClient();
   activeSessionId = playlist.sessionId || playlistSessionId(playlist.id);
-  const spotifyIds = [...new Set(importedSongs.map(song => song.spotifyId))];
-  const { data: existingRows, error } = await db
-    .from('cards')
-    .select('*')
-    .in('spotify_id', spotifyIds)
-    .order('created_at', { ascending: true });
-  if (error) throw new Error(`Could not look up existing cards in Supabase: ${error.message}`);
+  const spotifyIds = [...new Set(importedSongs.map(song => song.spotifyId).filter(Boolean))];
+  const { data: ownedRows, error: ownershipError } = await db.rpc('get_cards_for_session', {
+    p_session_id: activeSessionId
+  });
+  if (ownershipError) throw new Error(`Could not verify card ownership in Supabase: ${ownershipError.message}`);
+  const ownedRowsById = new Map((ownedRows || []).map(row => [row.id, row]));
+  const existingRows = [];
+  for (let offset = 0; offset < spotifyIds.length; offset += 100) {
+    const chunk = spotifyIds.slice(offset, offset + 100);
+    const { data, error } = await db
+      .from('cards')
+      .select('id, spotify_id, created_at')
+      .in('spotify_id', chunk)
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(`Could not look up existing cards in Supabase: ${error.message}`);
+    existingRows.push(...(data || []));
+  }
 
   const earliestBySpotifyId = new Map();
   (existingRows || []).forEach(row => {
-    if (row.session_id === activeSessionId && !earliestBySpotifyId.has(row.spotify_id)) {
-      earliestBySpotifyId.set(row.spotify_id, row);
+    const ownedRow = ownedRowsById.get(row.id);
+    if (ownedRow && !earliestBySpotifyId.has(row.spotify_id)) {
+      earliestBySpotifyId.set(row.spotify_id, ownedRow);
     }
   });
   const usedIds = new Set((existingRows || []).map(row => row.id));
@@ -556,6 +593,7 @@ async function persistImportedSongs(importedSongs, playlist) {
     const existing = earliestBySpotifyId.get(song.spotifyId);
     if (existing) {
       applyCardRow(song, existing);
+      song.sessionId = activeSessionId;
       return;
     }
     const id = newCardId(usedIds);
@@ -579,7 +617,7 @@ async function saveCardChangesNow(song) {
   if (!row.title) {
     throw new Error('Song titles cannot be empty.');
   }
-  if (song.sessionId === activeSessionId) {
+  if (song.id && song.sessionId && song.sessionId === activeSessionId) {
     const { data, error } = await db.rpc('update_card_if_owner', {
       p_id: song.id,
       p_session_id: activeSessionId,
@@ -603,19 +641,23 @@ async function saveCardChangesNow(song) {
       song.artist = row.artists.join(', ');
       song.primaryArtist = row.artists[0] || '';
       savePlaylistState();
-      return;
+      return true;
     }
     if (data !== false) throw new Error('Supabase returned an invalid card ownership result.');
   }
 
   const id = newCardId();
   const copiedRow = cardRowFromSong(song, id, activeSessionId);
-  const { data: inserted, error } = await db.from('cards').insert(copiedRow).select('*').single();
+  const { data: inserted, error } = await db.from('cards').insert(copiedRow)
+    .select('id, spotify_id, title, artists, playlist, show_single_artist, is_black_and_white, card_color, release_date, song_length, shazam_searches, spotify_streams, units_sold, peak_chart_position, song_word_count, estimated_earnings')
+    .single();
   if (error) throw new Error(`Could not save this copied card to Supabase: ${error.message}`);
   applyCardRow(song, inserted, { preserveLocal: true });
+  song.sessionId = activeSessionId;
   song.url = cardUrl(song.id);
   savePlaylistState();
   renderCardPreview();
+  return true;
 }
 
 function saveCardChanges(song) {
@@ -624,6 +666,7 @@ function saveCardChanges(song) {
     console.error('Could not save the card edit.', error);
     say(`Error: ${error.message}`);
     status.hidden = false;
+    return false;
   });
   cardSaveQueue = reported;
   return reported;
@@ -876,7 +919,7 @@ async function importAiReleaseDates() {
     updates.push({ song, record, selectedTypes });
   }
 
-  let updatedValues = 0;
+  let pendingValues = 0;
   updates.forEach(({ song, record, selectedTypes }) => {
     selectedTypes.forEach(type => {
       const fields = cardDataResponseFields(type, promptYearOnly);
@@ -885,7 +928,7 @@ async function importAiReleaseDates() {
         if (values[0] !== null) {
           song.releaseDate = values[0];
           song.dateEdited = true;
-          updatedValues += 1;
+          pendingValues += 1;
         }
       } else if (values.some(value => value !== null)) {
         if (type.id === 'duration') song.durationMs = values[0] * 1000;
@@ -895,14 +938,16 @@ async function importAiReleaseDates() {
         if (type.id === 'peak-chart') song.peakChartPosition = values[0];
         if (type.id === 'word-count') song.wordCount = values[0];
         if (type.id === 'earnings') song.estimatedEarningsUsd = values[0];
-        updatedValues += 1;
+        pendingValues += 1;
       }
     });
     if (record.sources && typeof record.sources === 'object' && !Array.isArray(record.sources)) {
       song.dataSources = { ...(song.dataSources || {}), ...record.sources };
     }
   });
-  await Promise.all(updates.map(({ song }) => saveCardChanges(song)));
+  const saved = await Promise.all(updates.map(({ song }) => saveCardChanges(song)));
+  if (saved.some(success => !success)) return;
+  const updatedValues = pendingValues;
   renderSongList();
   say(`Imported ${updatedValues} selected data value${updatedValues === 1 ? '' : 's'} across ${updates.length} song${updates.length === 1 ? '' : 's'}.`);
 }
@@ -1104,9 +1149,20 @@ function makeSongDataInput(value, label, placeholder, onChange, inputMode = 'tex
   input.placeholder = placeholder;
   input.setAttribute('aria-label', label);
   input.addEventListener('change', () => {
+    const row = input.closest('[data-role="song-row"]');
+    const songIndex = Number(row?.dataset.songIndex);
+    const wasVisible = Boolean(row?.isConnected);
     onChange(input.value.trim());
     renderYearDistribution();
-    renderSongRows();
+    const hasActiveFilters = selectedYearFilter !== null ||
+      Object.keys(selectedDataFilters).length > 0 ||
+      Boolean($('song-search').value.trim());
+    const remainsVisible = visibleSongs().some(({ index }) => index === songIndex);
+    if (hasActiveFilters && wasVisible !== remainsVisible) {
+      renderSongRows();
+    } else {
+      renderCardPreview();
+    }
   });
   return input;
 }
@@ -1401,39 +1457,49 @@ async function findMusicBrainzDate(song) {
   return dates.map(recording => recording['first-release-date']).sort()[0] || '';
 }
 
-async function enrichOriginalReleaseDates() {
+async function enrichOriginalReleaseDates({ revision, songs: playlistSongs, playlistName, sessionId }) {
   let updated = 0;
   let checked = 0;
   let unavailable = 0;
-  for (const [index, song] of songs.entries()) {
+  let saveFailed = false;
+  for (const [index, song] of playlistSongs.entries()) {
+    if (revision !== playlistLoadRevision) return;
     if (!song.primaryArtist || !song.title) continue;
     const originalDate = song.releaseDate;
     let date = cachedMusicBrainzDate(song);
     if (date === null) {
       const wait = Math.max(0, 1100 - (Date.now() - musicBrainzLastRequest));
       if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      if (revision !== playlistLoadRevision) return;
       musicBrainzLastRequest = Date.now();
       try {
         date = await findMusicBrainzDate(song);
       } catch {
         date = null;
       }
+      if (revision !== playlistLoadRevision) return;
       if (date !== null) cacheMusicBrainzDate(song, date);
     }
     if (date === null) unavailable += 1;
     checked += 1;
     if (date && !song.dateEdited && song.releaseDate === originalDate) {
       song.releaseDate = formatReleaseDate(date);
-      await saveCardChanges(song);
-      updated += 1;
+      if (playlistName !== activePlaylistName || sessionId !== activeSessionId) return;
+      const saved = await saveCardChanges(song);
+      if (revision !== playlistLoadRevision) return;
+      if (saved) updated += 1;
+      else saveFailed = true;
       const dateInput = $('song-rows').querySelector(`[data-song-index="${index}"]`);
       if (dateInput) dateInput.value = song.releaseDate;
       renderYearDistribution();
       if (!$('song-rows').contains(document.activeElement)) renderSongRows();
     }
-    if (checked % 5 === 0 || index === songs.length - 1) {
-      say(`Checking original release dates… ${checked}/${songs.length}`);
+    if (checked % 5 === 0 || index === playlistSongs.length - 1) {
+      say(`Checking original release dates… ${checked}/${playlistSongs.length}`);
     }
+  }
+  if (saveFailed) {
+    return;
   }
   if (updated && unavailable) {
     say(`Updated ${updated} original release ${updated === 1 ? 'date' : 'dates'} with MusicBrainz metadata; ${unavailable} lookup${unavailable === 1 ? '' : 's'} unavailable.`);
@@ -1444,6 +1510,7 @@ async function enrichOriginalReleaseDates() {
   } else {
     say('No exact MusicBrainz matches found; Spotify dates are used as fallback.');
   }
+  if (revision !== playlistLoadRevision) return;
   if (!$('song-rows').contains(document.activeElement)) renderSongRows();
   savePlaylistState();
 }
@@ -1535,6 +1602,7 @@ function makeCard(song) {
 }
 
 async function render(allSongs, playlist) {
+  const revision = ++playlistLoadRevision;
   const nextSongs = allSongs
     .filter(song => song?.type === 'track' && !song.is_local && /^[A-Za-z0-9]+$/.test(song.id || ''))
     .map(song => {
@@ -1595,7 +1663,12 @@ async function render(allSongs, playlist) {
   showSongList();
   savePlaylistState();
   say('Checking original release dates…');
-  enrichOriginalReleaseDates();
+  enrichOriginalReleaseDates({
+    revision,
+    songs,
+    playlistName: activePlaylistName,
+    sessionId: activeSessionId
+  });
 }
 
 function updatePlaylistTitle() {
@@ -1687,6 +1760,7 @@ function readPlaylistLibrary() {
 }
 
 async function restorePlaylistState(savedState) {
+  playlistLoadRevision += 1;
   if (!savedState) return false;
   const validSong = song => song && typeof song.url === 'string' &&
     typeof song.title === 'string' && typeof song.artist === 'string' &&
@@ -1774,7 +1848,7 @@ async function restorePlaylistState(savedState) {
     song.isBlackAndWhite = song.isBlackAndWhite === true || (!Object.hasOwn(song, 'isBlackAndWhite') && monochrome);
   });
   const savedSessionId = typeof savedState.sessionId === 'string' && savedState.sessionId ? savedState.sessionId : null;
-  activeSessionId = savedSessionId || (playlistKey ? playlistSessionId(playlistKey) : null);
+  activeSessionId = savedSessionId || (playlistKey ? playlistSessionId(playlistKey) : crypto.randomUUID());
   if (activeSessionId && playlistKey) {
     try {
       if (!localStorage.getItem(`chrono_session_${playlistKey}`)) {
@@ -2239,32 +2313,45 @@ function buildPrintPages() {
 async function finishLogin() {
   const params = new URLSearchParams(location.search);
   if (!params.has('code') && !params.has('error')) return false;
-  history.replaceState(null, '', REDIRECT);
-  if (params.has('error') || params.get('state') !== sessionStorage.state) {
-    throw new Error('Spotify sign-in was cancelled or could not be verified.');
+  const verifier = sessionStorage.verifier;
+  const expectedState = sessionStorage.state;
+  try {
+    history.replaceState(null, '', REDIRECT);
+    if (params.has('error') || params.get('state') !== expectedState) {
+      throw new Error('Spotify sign-in was cancelled or could not be verified.');
+    }
+    const response = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: params.get('code'),
+        redirect_uri: REDIRECT,
+        client_id: CLIENT_ID,
+        code_verifier: verifier
+      })
+    });
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    if (!response.ok) throw new Error(data?.error_description || 'Spotify sign-in failed.');
+    if (!data || typeof data.access_token !== 'string' || !Number.isFinite(data.expires_in)) {
+      throw new Error('Spotify sign-in returned an invalid response.');
+    }
+    sessionStorage.token = data.access_token;
+    sessionStorage.expires = Date.now() + data.expires_in * 1000;
+    const savedUrl = sessionStorage.playlistUrl;
+    if (savedUrl) {
+      $('playlist-url').value = savedUrl;
+      await create();
+    }
+    return true;
+  } finally {
+    sessionStorage.removeItem('verifier');
+    sessionStorage.removeItem('state');
   }
-  const response = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      code: params.get('code'),
-      redirect_uri: REDIRECT,
-      client_id: CLIENT_ID,
-      code_verifier: sessionStorage.verifier
-    })
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error_description || 'Spotify sign-in failed.');
-  sessionStorage.token = data.access_token;
-  sessionStorage.expires = Date.now() + data.expires_in * 1000;
-  sessionStorage.removeItem('verifier');
-  sessionStorage.removeItem('state');
-  const savedUrl = sessionStorage.playlistUrl;
-  if (savedUrl) {
-    $('playlist-url').value = savedUrl;
-    await create();
-  }
-  return true;
 }
 
 async function restoreRequestedPlaylist() {
@@ -2275,15 +2362,21 @@ async function restoreRequestedPlaylist() {
     say('This saved playlist could not be found in this browser.');
     return false;
   }
+  const restored = await restorePlaylistState(playlist.state);
+  if (!restored) return false;
   activePlaylistId = playlist.id;
   activePlaylistName = playlist.name;
   activePlaylistUrl = playlist.state.playlistUrl || '';
-  return restorePlaylistState(playlist.state);
+  return true;
 }
 
 function readLegacyPlaylistState() {
-  const stored = localStorage.getItem(PLAYLIST_STORAGE_KEY);
-  return stored ? JSON.parse(stored) : null;
+  try {
+    const stored = localStorage.getItem(PLAYLIST_STORAGE_KEY);
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
 }
 
 form.addEventListener('submit', event => {
@@ -2370,7 +2463,7 @@ $('toggle-year-filters').addEventListener('click', event => {
   event.currentTarget.setAttribute('aria-label', label);
   event.currentTarget.title = label;
 });
-$('download').addEventListener('click', () => {
+$('download').addEventListener('click', async () => {
   const selectedSongs = songs.filter(song => song.selected);
   if (!selectedSongs.length) {
     say('Select at least one song to download.');
@@ -2378,14 +2471,30 @@ $('download').addEventListener('click', () => {
     return;
   }
   $('download').disabled = true;
-  createCardsPdf(selectedSongs).then(shareOrDownloadPdf).catch(error => {
+  try {
+    if (!selectedSongs.every(song => song.id && song.url)) {
+      const playlistKey = activePlaylistId ||
+        activePlaylistName.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-') ||
+        crypto.randomUUID();
+      await persistImportedSongs(selectedSongs, {
+        id: playlistKey,
+        name: activePlaylistName,
+        sessionId: activeSessionId
+      });
+      savePlaylistState();
+    }
+    if (!selectedSongs.every(song => song.id && song.url)) {
+      throw new Error('Some selected songs could not be saved for download.');
+    }
+    await shareOrDownloadPdf(await createCardsPdf(selectedSongs));
+  } catch (error) {
     if (error.name === 'AbortError') return;
     console.error(error);
     say(`Error: ${error.message}`);
     status.hidden = false;
-  }).finally(() => {
+  } finally {
     $('download').disabled = false;
-  });
+  }
 });
 $('song-search').addEventListener('input', renderSongRows);
 $('clear-song-search').addEventListener('click', () => {
@@ -2429,7 +2538,7 @@ window.addEventListener('pagehide', savePlaylistState);
     let restoredPlaylist = false;
     if (params.has('playlist')) {
       restoredPlaylist = await restoreRequestedPlaylist();
-    } else if (!params.has('new')) {
+    } else if (!params.has('new') && !params.has('code') && !params.has('error')) {
       restoredPlaylist = await restorePlaylistState(readLegacyPlaylistState());
     }
     const returnedFromLogin = await finishLogin();
