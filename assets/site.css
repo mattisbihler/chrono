@@ -45,6 +45,7 @@
   --play-control-size: 120px;
   --viewfinder-size: min(80vw, 360px);
   --play-card-ring-size: 52%;
+  --qr-frame-size: 60.2%;
   --card-size: 52.5mm;
   --qr-size: 45%;
   --line-width: 1px;
@@ -1062,7 +1063,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-8);
 }
 .viewfinder {
@@ -1086,12 +1087,12 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .viewfinder.is-ready video { opacity: 1; }
 .frame {
   position: absolute;
-  inset: var(--frame-inset);
+  inset: calc((100% - var(--qr-frame-size)) / 2);
   pointer-events: none;
 }
 .frame::before {
   position: absolute;
-  inset: calc(var(--frame-width) * -1);
+  inset: var(--space-0);
   content: "";
   border: var(--frame-width) solid var(--text);
 }
