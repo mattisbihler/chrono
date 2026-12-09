@@ -11,6 +11,7 @@ const CLIENT_ID = getClientId();
 const REDIRECT = new URL('.', location.href).href;
 const SCOPE = 'user-modify-playback-state user-read-playback-state';
 const $ = id => document.getElementById(id);
+const role = name => document.querySelector(`[data-role="${name}"]`);
 const sessionTokens = new Map();
 const store = {
   get: key => {
@@ -373,22 +374,22 @@ function renderCardStats(card) {
     stat.append(symbol, text);
     return stat;
   });
-  const container = $('play-card-stats');
+  const container = role('play-card-stats');
   container.replaceChildren(...stats);
   container.hidden = stats.length === 0;
 }
 
 function applyCardToPreview(card) {
-  const playCard = document.querySelector('[data-role="play-card"]');
-  const front = document.querySelector('[data-role="play-card-front"]');
+  const playCard = role('play-card');
+  const front = role('play-card-front');
   const color = /^#[\da-f]{6}$/i.test(card.card_color || '') ? card.card_color : 'var(--print-bg)';
   const colorIndex = ['#e8f1f8', '#f8e9e9', '#f1f0d9', '#e4f1e9', '#f1eaf5']
     .indexOf(color.toLowerCase());
   playCard.dataset.cardMode = card.is_black_and_white ? 'monochrome' : 'color';
   playCard.dataset.cardColor = colorIndex < 0 ? 'custom' : String(colorIndex);
   front.style.setProperty('--play-card-background', card.is_black_and_white ? 'var(--print-bg)' : color);
-  $('track-title').textContent = card.title;
-  $('track-artist').textContent = card.show_single_artist
+  role('track-title').textContent = card.title;
+  role('track-artist').textContent = card.show_single_artist
     ? card.artists[0] || ''
     : card.artists.join(', ');
   renderCardStats(card);
@@ -502,14 +503,15 @@ async function startTrack(id, card = null) {
     }
     currentTrackUri = 'spotify:track:' + id;
     if (!card) {
-      const playCard = document.querySelector('[data-role="play-card"]');
-      document.querySelector('[data-role="play-card-front"]').style.removeProperty('--play-card-background');
+      const playCard = role('play-card');
+      role('play-card-front').style.removeProperty('--play-card-background');
       delete playCard.dataset.cardMode;
       delete playCard.dataset.cardColor;
-      $('track-title').textContent = '';
-      $('track-artist').textContent = '';
-      $('play-card-stats').replaceChildren();
-      $('play-card-stats').hidden = true;
+      role('track-title').textContent = '';
+      role('track-artist').textContent = '';
+      const stats = role('play-card-stats');
+      stats.replaceChildren();
+      stats.hidden = true;
     }
     setCardFlipped(false);
     if (store.get(FLIP_TO_PLAY_KEY) === 'true') {
@@ -577,9 +579,9 @@ function setPauseUi() {
 }
 
 function setCardFlipped(flipped) {
-  const card = document.querySelector('[data-role="play-card"]');
-  const back = document.querySelector('[data-role="play-card-back"]');
-  const front = document.querySelector('[data-role="play-card-front"]');
+  const card = role('play-card');
+  const back = role('play-card-back');
+  const front = role('play-card-front');
   const button = $('btn-flip');
   card.classList.toggle('is-flipped', flipped);
   back.setAttribute('aria-hidden', String(flipped));
@@ -591,8 +593,8 @@ function setCardFlipped(flipped) {
 
 function showTrackDetails(track) {
   if (currentCard || !track || track.uri !== currentTrackUri) return;
-  $('track-title').textContent = track.name || '';
-  $('track-artist').textContent = (track.artists || [])
+  role('track-title').textContent = track.name || '';
+  role('track-artist').textContent = (track.artists || [])
     .map(artist => artist.name)
     .filter(Boolean)
     .join(', ');
@@ -873,6 +875,12 @@ $('device-select').addEventListener('change', changeDevice);
 $('btn-refresh-devices').addEventListener('click', refreshDevices);
 window.addEventListener('pagehide', stopScan);
 
+async function recoverScanWithMessage() {
+  if (scanRequestId) return;
+  const status = $('message').textContent;
+  if (await startScan() && status) message(status);
+}
+
 (async function initialize() {
   const params = new URLSearchParams(location.search);
   if (params.has('code')) {
@@ -901,7 +909,11 @@ window.addEventListener('pagehide', stopScan);
     sessionStorage.removeItem('pendingCardId');
     const pendingTrack = sessionStorage.pendingTrack;
     sessionStorage.removeItem('pendingTrack');
-    if (pendingCardId) return loadCardById(pendingCardId);
+    if (pendingCardId) {
+      const loaded = await loadCardById(pendingCardId);
+      if (!loaded) await recoverScanWithMessage();
+      return;
+    }
     if (pendingTrack) return startTrack(pendingTrack);
   } else if (params.has('error')) {
     const validState = params.get('state') && params.get('state') === store.get('state');
@@ -913,7 +925,7 @@ window.addEventListener('pagehide', stopScan);
     const loaded = await loadCardFromCode(params.get('id'));
     if (!loaded) {
       history.replaceState({}, '', REDIRECT);
-      await startScan();
+      await recoverScanWithMessage();
     }
     return;
   }
