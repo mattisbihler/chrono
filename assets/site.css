@@ -1135,7 +1135,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .play-card[data-card-color="4"] { --play-card-foreground: var(--card-4-text); }
 .play-card[data-card-color="custom"][data-card-mode="color"] { --play-card-foreground: var(--print-fg); }
 .play-card[data-card-mode="monochrome"] {
-  --play-card-background: var(--print-bg);
   --play-card-foreground: var(--print-fg);
 }
 .play-card-scene {
@@ -1156,14 +1155,16 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   align-items: center;
   justify-content: space-between;
   padding: var(--space-6);
-  background: var(--play-card-background, var(--surface));
-  color: var(--play-card-foreground, var(--text));
+  background: var(--surface);
+  color: var(--text);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
 .play-card-front {
   justify-content: center;
   gap: var(--space-3);
+  background: var(--play-card-background, var(--surface));
+  color: var(--play-card-foreground, var(--text));
   transform: rotateY(180deg);
 }
 .play-card-wordmark {

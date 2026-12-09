@@ -364,13 +364,13 @@ function renderCardStats(card) {
 
 function applyCardToPreview(card) {
   const playCard = document.querySelector('[data-role="play-card"]');
+  const front = document.querySelector('[data-role="play-card-front"]');
   const color = /^#[\da-f]{6}$/i.test(card.card_color || '') ? card.card_color : 'var(--print-bg)';
   const colorIndex = ['#e8f1f8', '#f8e9e9', '#f1f0d9', '#e4f1e9', '#f1eaf5']
     .indexOf(color.toLowerCase());
   playCard.dataset.cardMode = card.is_black_and_white ? 'monochrome' : 'color';
   playCard.dataset.cardColor = colorIndex < 0 ? 'custom' : String(colorIndex);
-  if (card.is_black_and_white) playCard.style.removeProperty('--play-card-background');
-  else playCard.style.setProperty('--play-card-background', color);
+  front.style.setProperty('--play-card-background', card.is_black_and_white ? 'var(--print-bg)' : color);
   $('track-title').textContent = card.title;
   $('track-artist').textContent = card.show_single_artist
     ? card.artists[0] || ''
@@ -484,7 +484,7 @@ async function startTrack(id, card = null) {
     currentTrackUri = 'spotify:track:' + id;
     if (!card) {
       const playCard = document.querySelector('[data-role="play-card"]');
-      playCard.style.removeProperty('--play-card-background');
+      document.querySelector('[data-role="play-card-front"]').style.removeProperty('--play-card-background');
       delete playCard.dataset.cardMode;
       delete playCard.dataset.cardColor;
       $('track-title').textContent = '';
