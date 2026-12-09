@@ -991,6 +991,7 @@ $('btn-refresh-devices').addEventListener('click', refreshDevices);
 document.querySelector('[data-role="play-settings-open"]').addEventListener('click', event => {
   event.preventDefault();
   if (location.hash !== '#settings') location.hash = 'settings';
+  openPlaySettings();
 });
 document.querySelector('[data-role="play-settings-back"]').addEventListener('click', event => {
   event.preventDefault();
