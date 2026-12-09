@@ -40,7 +40,6 @@ let monochrome = false;
 let duplex = false;
 let singleArtist = false;
 let cardSpacing = false;
-let printerMargin = false;
 let yearOnly = true;
 let selectedYearFilter = null;
 let selectedDataFilters = {};
@@ -1703,7 +1702,6 @@ function savePlaylistState() {
       duplex,
       singleArtist,
       cardSpacing,
-      printerMargin,
       yearOnly,
       selectedYearFilter,
       selectedDataFilters,
@@ -1779,7 +1777,6 @@ async function restorePlaylistState(savedState) {
   duplex = settings.duplex === true;
   singleArtist = settings.singleArtist === true;
   cardSpacing = settings.cardSpacing === true;
-  printerMargin = settings.printerMargin === true;
   yearOnly = settings.yearOnly !== false;
   selectedYearFilter = typeof settings.selectedYearFilter === 'string'
     ? settings.selectedYearFilter
@@ -1799,7 +1796,6 @@ async function restorePlaylistState(savedState) {
   $('duplex-mode').setAttribute('aria-pressed', String(duplex));
   $('artist-mode').setAttribute('aria-pressed', String(singleArtist));
   $('spacing-mode').setAttribute('aria-pressed', String(cardSpacing));
-  $('print-margin-mode').setAttribute('aria-pressed', String(printerMargin));
   $('year-only-mode').setAttribute('aria-pressed', String(yearOnly));
   $('year-only-mode').textContent = yearOnly ? 'Year' : 'Month';
   const dateLabel = yearOnly ? 'Show year only on cards' : 'Show month and year on cards';
@@ -1876,7 +1872,7 @@ async function restorePlaylistState(savedState) {
 }
 
 function printLayout() {
-  const margin = printerMargin ? 4 : cardSpacing ? 3 : 0;
+  const margin = cardSpacing ? 3 : 0;
   const gap = cardSpacing ? 16 * 25.4 / 96 + 2 : 0;
   const cardSize = (210 - 2 * margin - 3 * gap) / 4;
   const rowsPerPage = Math.floor((297 - 2 * margin + gap) / (cardSize + gap));
@@ -2262,11 +2258,6 @@ $('artist-mode').addEventListener('click', event => {
 $('spacing-mode').addEventListener('click', event => {
   cardSpacing = !cardSpacing;
   event.currentTarget.setAttribute('aria-pressed', String(cardSpacing));
-  renderCardPreview();
-});
-$('print-margin-mode').addEventListener('click', event => {
-  printerMargin = !printerMargin;
-  event.currentTarget.setAttribute('aria-pressed', String(printerMargin));
   renderCardPreview();
 });
 $('year-only-mode').addEventListener('click', event => {
