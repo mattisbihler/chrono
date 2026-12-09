@@ -511,9 +511,18 @@ function cardRowFromSong(song, id = song.id, sessionId = song.sessionId) {
   };
 }
 
-function applyCardRow(song, row) {
+function applyCardRow(song, row, { preserveLocal = false } = {}) {
   const selected = song.selected;
-  Object.assign(song, songFromCardRow(row, selected));
+  const localFields = preserveLocal
+    ? {
+        isrc: song.isrc || '',
+        dateEdited: song.dateEdited === true,
+        durationMs: song.durationMs ?? durationMilliseconds(row.song_length),
+        peakChartName: song.peakChartName ?? null,
+        ...(song.dataSources ? { dataSources: song.dataSources } : {})
+      }
+    : {};
+  Object.assign(song, songFromCardRow(row, selected), localFields);
 }
 
 async function saveNewCardRows(db, rows, cardSongs) {
@@ -521,16 +530,16 @@ async function saveNewCardRows(db, rows, cardSongs) {
   const { data, error } = await db.from('cards').insert(rows).select('*');
   if (error) throw new Error(`Could not save new cards to Supabase: ${error.message}`);
   const inserted = new Map((data || []).map(row => [row.id, row]));
-  cardSongs.forEach(song => {
-    const row = inserted.get(song.id);
+  cardSongs.forEach(({ song, id }) => {
+    const row = inserted.get(id);
     if (!row) throw new Error('Supabase did not return every inserted card.');
-    applyCardRow(song, row);
+    applyCardRow(song, row, { preserveLocal: true });
   });
 }
 
 async function persistImportedSongs(importedSongs, playlist) {
   const db = getSupabaseClient();
-  activeSessionId = playlistSessionId(playlist.id);
+  activeSessionId = playlist.sessionId || playlistSessionId(playlist.id);
   const spotifyIds = [...new Set(importedSongs.map(song => song.spotifyId))];
   const { data: existingRows, error } = await db
     .from('cards')
@@ -552,15 +561,17 @@ async function persistImportedSongs(importedSongs, playlist) {
       applyCardRow(song, existing);
       return;
     }
-    song.id = newCardId(usedIds);
-    song.url = cardUrl(song.id);
-    song.sessionId = activeSessionId;
-    song.playlist = playlist.name;
-    song.cardColor = CARD_COLORS[index % CARD_COLORS.length].value;
-    song.showSingleArtist = singleArtist;
-    song.isBlackAndWhite = monochrome;
-    rowsToInsert.push(cardRowFromSong(song, song.id, activeSessionId));
-    songsToInsert.push(song);
+    const id = newCardId(usedIds);
+    const cardColor = song.cardColor || CARD_COLORS[index % CARD_COLORS.length].value;
+    const showSingleArtist = typeof song.showSingleArtist === 'boolean' ? song.showSingleArtist : singleArtist;
+    const isBlackAndWhite = typeof song.isBlackAndWhite === 'boolean' ? song.isBlackAndWhite : monochrome;
+    rowsToInsert.push(cardRowFromSong({
+      ...song,
+      cardColor,
+      showSingleArtist,
+      isBlackAndWhite
+    }, id, activeSessionId));
+    songsToInsert.push({ song, id });
   });
   await saveNewCardRows(db, rowsToInsert, songsToInsert);
 }
@@ -604,7 +615,7 @@ async function saveCardChangesNow(song) {
   const copiedRow = cardRowFromSong(song, id, activeSessionId);
   const { data: inserted, error } = await db.from('cards').insert(copiedRow).select('*').single();
   if (error) throw new Error(`Could not save this copied card to Supabase: ${error.message}`);
-  applyCardRow(song, inserted);
+  applyCardRow(song, inserted, { preserveLocal: true });
   song.url = cardUrl(song.id);
   savePlaylistState();
   renderCardPreview();
@@ -1607,7 +1618,7 @@ async function render(allSongs, playlist) {
         peakChartName: null,
         wordCount: null,
         estimatedEarningsUsd: null,
-        cardColor: CARD_COLORS[0].value,
+        cardColor: '',
         showSingleArtist: singleArtist,
         isBlackAndWhite: monochrome,
         sessionId: null,
@@ -1815,19 +1826,32 @@ async function restorePlaylistState(savedState) {
   }
   $('ai-response').hidden = settings.aiResponseVisible !== true;
   const playlistKey = activePlaylistId || activePlaylistName.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-');
-  if (!playlistKey) throw new Error('The saved playlist has no usable identity for card ownership.');
-  await persistImportedSongs(songs.map((song, index) => {
-    song.spotifyId ||= song.url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]+)/)?.[1];
-    if (!song.spotifyId) throw new Error(`Song ${index + 1} has no Spotify track ID.`);
+  songs.forEach((song, index) => {
+    song.spotifyId ||= song.url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]+)/)?.[1] || '';
     song.artists = Array.isArray(song.artists)
       ? song.artists.filter(artist => typeof artist === 'string')
       : song.artist.split(',').map(artist => artist.trim()).filter(Boolean);
     song.cardColor ||= CARD_COLORS[index % CARD_COLORS.length].value;
     song.showSingleArtist = song.showSingleArtist === true || (!Object.hasOwn(song, 'showSingleArtist') && singleArtist);
     song.isBlackAndWhite = song.isBlackAndWhite === true || (!Object.hasOwn(song, 'isBlackAndWhite') && monochrome);
-    return song;
-  }), { id: playlistKey, name: activePlaylistName });
-  activeSessionId = playlistSessionId(playlistKey);
+  });
+  const savedSessionId = typeof savedState.sessionId === 'string' && savedState.sessionId ? savedState.sessionId : null;
+  activeSessionId = savedSessionId || (playlistKey ? playlistSessionId(playlistKey) : null);
+  if (activeSessionId && playlistKey) {
+    try {
+      if (!localStorage.getItem(`chrono_session_${playlistKey}`)) {
+        localStorage.setItem(`chrono_session_${playlistKey}`, activeSessionId);
+      }
+    } catch {}
+  }
+  const unpersistedSongs = songs.filter(song => (!song.id || !song.sessionId) && song.spotifyId);
+  if (unpersistedSongs.length && window.chronoSupabase && playlistKey) {
+    try {
+      await persistImportedSongs(unpersistedSongs, { id: playlistKey, name: activePlaylistName, sessionId: activeSessionId });
+    } catch (error) {
+      console.error('Could not sync saved playlist with Supabase.', error);
+    }
+  }
   form.hidden = true;
   updatePlaylistTitle();
   $('generate').disabled = false;
