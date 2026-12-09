@@ -542,7 +542,8 @@ async function saveNewCardRows(db, rows, cardSongs) {
       break;
     }
     if (result.error.code !== '23505') {
-      throw new Error(`Could not save new cards to Supabase: ${result.error.message}`);
+      const details = [result.error.code, result.error.hint ? `hint: ${result.error.hint}` : ''].filter(Boolean).join(', ');
+      throw new Error(`Could not save new cards to Supabase: ${result.error.message}${details ? ` (${details})` : ''}`);
     }
     const replacements = new Map(rows.map(row => [row.id, newCardId(usedIds)]));
     rows.forEach(row => { row.id = replacements.get(row.id); });
@@ -561,32 +562,29 @@ async function saveNewCardRows(db, rows, cardSongs) {
 async function persistImportedSongs(importedSongs, playlist) {
   const db = getSupabaseClient();
   activeSessionId = playlist.sessionId || playlistSessionId(playlist.id);
-  const spotifyIds = [...new Set(importedSongs.map(song => song.spotifyId).filter(Boolean))];
   const { data: ownedRows, error: ownershipError } = await db.rpc('get_cards_for_session', {
     p_session_id: activeSessionId
   });
-  if (ownershipError) throw new Error(`Could not verify card ownership in Supabase: ${ownershipError.message}`);
-  const ownedRowsById = new Map((ownedRows || []).map(row => [row.id, row]));
-  const existingRows = [];
-  for (let offset = 0; offset < spotifyIds.length; offset += 100) {
-    const chunk = spotifyIds.slice(offset, offset + 100);
-    const { data, error } = await db
-      .from('cards')
-      .select('id, spotify_id, created_at')
-      .in('spotify_id', chunk)
-      .order('created_at', { ascending: true });
-    if (error) throw new Error(`Could not look up existing cards in Supabase: ${error.message}`);
-    existingRows.push(...(data || []));
+  if (ownershipError) {
+    const details = [ownershipError.code, ownershipError.hint ? `hint: ${ownershipError.hint}` : ''].filter(Boolean).join(', ');
+    throw new Error(`Could not verify card ownership in Supabase: ${ownershipError.message}${details ? ` (${details})` : ''}`);
   }
-
   const earliestBySpotifyId = new Map();
-  (existingRows || []).forEach(row => {
-    const ownedRow = ownedRowsById.get(row.id);
-    if (ownedRow && !earliestBySpotifyId.has(row.spotify_id)) {
-      earliestBySpotifyId.set(row.spotify_id, ownedRow);
-    }
-  });
-  const usedIds = new Set((existingRows || []).map(row => row.id));
+  [...(ownedRows || [])]
+    .sort((a, b) => {
+      const aTime = Date.parse(a.created_at);
+      const bTime = Date.parse(b.created_at);
+      if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) {
+        return aTime - bTime;
+      }
+      return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+    })
+    .forEach(row => {
+      if (row.spotify_id && !earliestBySpotifyId.has(row.spotify_id)) {
+        earliestBySpotifyId.set(row.spotify_id, row);
+      }
+    });
+  const usedIds = new Set((ownedRows || []).map(row => row.id));
   const rowsToInsert = [];
   const songsToInsert = [];
   importedSongs.forEach((song, index) => {

@@ -403,7 +403,7 @@ async function loadCardById(cardId, fromScan = false) {
   try {
     const { data: card, error } = await window.chronoSupabase
       .from('cards')
-      .select('*')
+      .select('id, spotify_id, title, artists, playlist, show_single_artist, is_black_and_white, card_color, release_date, song_length, shazam_searches, spotify_streams, units_sold, peak_chart_position, song_word_count, estimated_earnings, created_at')
       .eq('id', cardId)
       .single();
     if (error) {
