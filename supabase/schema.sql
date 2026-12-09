@@ -4,11 +4,11 @@ create table if not exists public.cards (
   title text not null,
   artists text[] not null,                    -- list of artists, e.g. ['Artist A', 'Artist B']
   playlist text not null,
-  card_color text default '#1DB954',
   show_single_artist boolean not null default false,
   is_black_and_white boolean not null default false,
 
   -- Optional / nullable card metadata fields
+  card_color text,
   release_date text,
   song_length text,
   shazam_searches bigint,
