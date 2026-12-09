@@ -409,6 +409,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .app-shell[data-view="list"] .page-content { justify-content: flex-start; }
 .status:empty { display: none; }
 .app-shell[data-view="list"] .status:empty { display: block; }
+.app-shell[data-view="list"] .ai-prompt-status:empty { display: none; }
 .song-list {
   position: relative;
   display: grid;

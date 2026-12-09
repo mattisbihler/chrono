@@ -19,6 +19,7 @@ const REDIRECT = new URL('.', location.href).href;
 const $ = id => document.getElementById(id);
 const form = $('playlist-form');
 const status = $('status');
+const aiPromptStatus = $('ai-prompt-status');
 const say = text => { status.textContent = text; };
 let songs = [];
 let activePlaylistId = null;
@@ -556,6 +557,8 @@ function invalidateAiPromptState(message) {
 
 async function copyAiReleaseDatePrompt() {
   $('ai-response').hidden = false;
+  say('');
+  aiPromptStatus.textContent = '';
   const selectedTypes = aiPromptCardDataTypes();
   const promptYearOnly = yearOnly;
   const startIndex = Number($('ai-batch').value) || 0;
@@ -568,9 +571,9 @@ async function copyAiReleaseDatePrompt() {
     await navigator.clipboard.writeText(aiReleaseDatePrompt(selectedTypes, promptYearOnly, startIndex));
     const batchNumber = Math.floor(startIndex / batchSize) + 1;
     const batchCount = Math.ceil(songs.length / batchSize);
-    say(`Batch ${batchNumber} of ${batchCount} copied. Paste its JSON response below to merge the selected data.`);
+    aiPromptStatus.textContent = `Batch ${batchNumber} of ${batchCount} copied. Paste its JSON response below to merge the selected data.`;
   } catch {
-    say('Could not access the clipboard. Allow clipboard access and try again; the JSON response field is ready below.');
+    aiPromptStatus.textContent = 'Could not access the clipboard. Allow clipboard access and try again; the JSON response field is ready below.';
   }
 }
 
