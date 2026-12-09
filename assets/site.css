@@ -1003,7 +1003,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .card-stat {
   min-width: 0;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   gap: var(--space-1);
 }

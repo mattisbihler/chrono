@@ -150,8 +150,7 @@
         context.textAlign = 'center';
         context.fillText(valueText, cellX, cellTop + statRowHeight / 2);
       } else {
-        const totalWidth = iconSize + iconGap + context.measureText(valueText).width;
-        const left = cellX - totalWidth / 2;
+        const left = x + inset + cellWidth * column;
         const iconTop = cellTop + (statRowHeight - iconSize) / 2;
         drawDataIcon(context, id, left, iconTop, iconSize, iconColor);
         context.textAlign = 'left';
