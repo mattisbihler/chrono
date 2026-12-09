@@ -43,6 +43,7 @@ let spotifyPreviewObserver = null;
 const visiblePreviewRows = new Set();
 let previewSongUri = null;
 let previewIsPlaying = false;
+let previewStartPendingUri = null;
 const CARD_DATA_TYPES = [
   {
     id: 'release-date',
@@ -151,13 +152,16 @@ function setPreviewState(uri, isPlaying) {
 
 function handlePreviewPlaybackUpdate(uri, event) {
   if (event.data?.playingURI !== uri || typeof event.data.isPaused !== 'boolean') return;
+  if (event.data.isPaused && previewStartPendingUri === uri) return;
   if (event.data.isPaused && previewSongUri !== uri) return;
+  if (!event.data.isPaused && previewStartPendingUri === uri) previewStartPendingUri = null;
   setPreviewState(uri, !event.data.isPaused);
   pruneSpotifyPreviewPlayers();
 }
 
 function handlePreviewPlaybackStarted(uri, event) {
   if (event.data?.playingURI !== uri) return;
+  if (previewStartPendingUri === uri) previewStartPendingUri = null;
   setPreviewState(uri, true);
   pruneSpotifyPreviewPlayers();
 }
@@ -269,6 +273,7 @@ function toggleSongPreview(index) {
   if (!player?.ready) return;
   try {
     if (previewSongUri === uri && previewIsPlaying) {
+      previewStartPendingUri = null;
       player.controller.pause();
       setPreviewState(uri, false);
       return;
@@ -277,11 +282,13 @@ function toggleSongPreview(index) {
     if (previewSongUri && previewSongUri !== uri) {
       spotifyPreviewControllers.get(previewSongUri)?.controller?.pause();
     }
+    previewStartPendingUri = uri;
     if (previewSongUri === uri) player.controller.resume();
     else player.controller.play();
     setPreviewState(uri, true);
   } catch (error) {
     console.error('Could not play the Spotify preview.', error);
+    previewStartPendingUri = null;
     setPreviewState(uri, false);
     say(error.message);
   }
