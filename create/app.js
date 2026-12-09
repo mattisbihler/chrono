@@ -115,7 +115,7 @@ const CARD_DATA_TYPES = [
     validate: value => typeof value === 'number' && Number.isFinite(value) && value >= 0
   }
 ];
-const PDF_DPI = 300;
+const PDF_DPI = 600;
 const CARD_DATA_SYMBOLS = {
   'release-date': 'calendar_today',
   duration: 'hourglass_empty',

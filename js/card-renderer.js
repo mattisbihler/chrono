@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const PDF_DPI = 300;
+  const PDF_DPI = 600;
   const CARD_WORDMARK_FONT_SIZE = 9;
   const CARD_DATA_SYMBOLS = {
     'release-date': 'calendar_today',
