@@ -1189,52 +1189,6 @@ function makeSongDataEditor(type, song, index) {
   return field;
 }
 
-function makeSongCardOptions(song, index) {
-  const options = document.createElement('div');
-  options.className = 'song-card-options';
-
-  const colorLabel = document.createElement('label');
-  colorLabel.textContent = `Song ${index + 1} card color`;
-  const color = document.createElement('select');
-  color.setAttribute('aria-label', `Song ${index + 1} card color`);
-  const colorOptions = CARD_COLORS.map(item => new Option(item.name, item.value));
-  if (!CARD_COLORS.some(item => item.value === song.cardColor)) {
-    colorOptions.push(new Option('Current color', song.cardColor));
-  }
-  color.replaceChildren(...colorOptions);
-  color.value = song.cardColor;
-  color.addEventListener('change', () => {
-    song.cardColor = color.value;
-    renderCardPreview();
-  });
-  colorLabel.append(color);
-
-  const singleArtistLabel = document.createElement('label');
-  const singleArtist = document.createElement('input');
-  singleArtist.type = 'checkbox';
-  singleArtist.checked = song.showSingleArtist;
-  singleArtist.setAttribute('aria-label', `Show only the primary artist for song ${index + 1}`);
-  singleArtist.addEventListener('change', () => {
-    song.showSingleArtist = singleArtist.checked;
-    renderCardPreview();
-  });
-  singleArtistLabel.append(singleArtist, document.createTextNode('1 artist'));
-
-  const monochromeLabel = document.createElement('label');
-  const monochrome = document.createElement('input');
-  monochrome.type = 'checkbox';
-  monochrome.checked = song.isBlackAndWhite;
-  monochrome.setAttribute('aria-label', `Print song ${index + 1} in black and white`);
-  monochrome.addEventListener('change', () => {
-    song.isBlackAndWhite = monochrome.checked;
-    renderCardPreview();
-  });
-  monochromeLabel.append(monochrome, document.createTextNode('B/W'));
-
-  options.append(colorLabel, singleArtistLabel, monochromeLabel);
-  return options;
-}
-
 function renderSongRows() {
   $('clear-song-search').hidden = !$('song-search').value;
   const visible = visibleSongs();
@@ -1274,7 +1228,7 @@ function renderSongRows() {
       song.primaryArtist = song.artists[0] || '';
     });
 
-    details.append(title, artist, makeSongCardOptions(song, index),
+    details.append(title, artist,
       ...selectedCardDataTypes().map(type => makeSongDataEditor(type, song, index)));
     const preview = document.createElement('button');
     preview.type = 'button';
@@ -1516,8 +1470,8 @@ function styleSongCard(card, song) {
   const cardColor = normalizedCardColor(song.cardColor);
   const colorIndex = CARD_COLORS.findIndex(item => item.value === cardColor);
   card.dataset.cardColor = colorIndex < 0 ? 'custom' : String(colorIndex);
-  card.dataset.cardMode = song.isBlackAndWhite ? 'monochrome' : 'color';
-  if (song.isBlackAndWhite || card.classList.contains('qr-only') || card.classList.contains('qr-back')) {
+  card.dataset.cardMode = monochrome ? 'monochrome' : 'color';
+  if (monochrome || card.classList.contains('qr-only') || card.classList.contains('qr-back')) {
     card.style.removeProperty('--card-background');
   } else {
     card.style.setProperty('--card-background', cardColor);
@@ -1550,7 +1504,7 @@ function makeCard(song) {
 
   const artist = document.createElement('div');
   artist.className = 'card-artist';
-  artist.textContent = song.showSingleArtist ? song.primaryArtist : song.artist;
+  artist.textContent = singleArtist ? song.primaryArtist : song.artist;
   middle.append(title, artist);
 
   const footer = document.createElement('div');
@@ -1913,7 +1867,7 @@ function drawCardDataIcon(context, id, x, y, size, color) {
 }
 
 function pdfCardColors(song, palette) {
-  if (song.isBlackAndWhite) {
+  if (monochrome) {
     return { background: palette.printBackground, foreground: palette.printForeground };
   }
   const cardColor = normalizedCardColor(song.cardColor);
@@ -1963,7 +1917,7 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   context.font = titleFont;
   const titleLines = wrapPdfText(context, song.title, contentWidth, 2);
   context.font = artistFont;
-  const artist = song.showSingleArtist ? song.primaryArtist : song.artist;
+  const artist = singleArtist ? song.primaryArtist : song.artist;
   const artistLines = wrapPdfText(context, artist, contentWidth, 2);
 
   const middleHeight = 2 * titleLine + 8 * scale + 2 * artistLine;
@@ -1973,8 +1927,8 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   const titleTop = middleY + (2 - titleLines.length) * titleLine;
   titleLines.forEach((text, index) => context.fillText(text, centerX, titleTop + titleLine * (index + 0.5)));
   middleY += 2 * titleLine + 8 * scale;
-  context.globalAlpha = song.isBlackAndWhite ? 1 : 0.72;
-  context.fillStyle = song.isBlackAndWhite ? '#444444' : colors.foreground;
+  context.globalAlpha = monochrome ? 1 : 0.72;
+  context.fillStyle = monochrome ? '#444444' : colors.foreground;
   context.font = artistFont;
   artistLines.forEach((text, index) => context.fillText(text, centerX, middleY + artistLine * (index + 0.5)));
   context.globalAlpha = 1;

@@ -60,6 +60,7 @@ Defaults:
 
 Behavior:
 - The select-all toggle selects or deselects all songs currently shown in the list, respecting any active filter or search.
+- Card color mode, black-and-white, and primary-artist display are playlist-wide export settings, not per-song list-item controls.
 - A year distribution of all selected songs is shown at the top of the list.
 - The card-data selector controls which facts appear below the divider on card fronts.
 - Songs can be filtered by year and searched by song title or artist.
@@ -402,3 +403,4 @@ Run this before reporting a change as done:
 - 2026-12-09: Allow only song title and artist on the turned-over play-page card preview.
 - 2026-12-09: Replace the scanner square after scanning with a distinct flip-card preview and three square icon controls.
 - 2026-12-09: Show Supabase card stats on the turned-over play-page card.
+- 2026-12-09: Keep card color mode, black-and-white, and primary-artist settings playlist-wide in Export settings.
