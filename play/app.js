@@ -409,6 +409,9 @@ async function loadCardById(cardId, fromScan = false) {
     if (error) {
       if (error.code === 'PGRST116') {
         message('No Chrono card was found for this ID. Check the QR code and try again.');
+      } else if (error.code === '42501') {
+        console.error('Could not load the Chrono card from Supabase.', error);
+        message('Card access is misconfigured.');
       } else {
         console.error('Could not load the Chrono card from Supabase.', error);
         message('Could not load this card. Check your connection and try again.');
@@ -495,7 +498,7 @@ async function startTrack(id, card = null) {
       if (card?.id) sessionStorage.pendingCardId = card.id;
       else sessionStorage.removeItem('pendingCardId');
       await login();
-      return;
+      return true;
     }
     currentTrackUri = 'spotify:track:' + id;
     if (!card) {
