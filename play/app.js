@@ -38,6 +38,7 @@ let playbackRevision = 0;
 let playbackSyncRevision = 0;
 let pendingPlaybackCommands = 0;
 let playbackSyncNotBefore = 0;
+let tokenRefreshPromise = null;
 let selectedDevice = 'auto';
 let spotifyDevices = [];
 let currentTrackUri = null;
@@ -97,14 +98,19 @@ async function tokenRequest(params) {
 
 async function getToken() {
   if (Number(store.get('exp')) > Date.now() && store.get('access')) return store.get('access');
+  await refreshAccessToken();
+  return store.get('access');
+}
+
+async function refreshAccessToken() {
   const refresh = store.get('refresh');
   if (!refresh) throw new Error('auth');
-  try {
-    await tokenRequest({ grant_type: 'refresh_token', refresh_token: refresh });
-  } catch {
-    throw new Error('auth');
+  if (!tokenRefreshPromise) {
+    tokenRefreshPromise = tokenRequest({ grant_type: 'refresh_token', refresh_token: refresh })
+      .catch(() => { throw new Error('auth'); })
+      .finally(() => { tokenRefreshPromise = null; });
   }
-  return store.get('access');
+  await tokenRefreshPromise;
 }
 
 function logout() {
@@ -115,8 +121,7 @@ function logout() {
 }
 
 async function api(method, path, body) {
-  const token = await getToken();
-  return fetch('https://api.spotify.com/v1' + path, {
+  const request = token => fetch('https://api.spotify.com/v1' + path, {
     method,
     headers: {
       Authorization: 'Bearer ' + token,
@@ -124,6 +129,40 @@ async function api(method, path, body) {
     },
     body: body ? JSON.stringify(body) : undefined
   });
+  const retryRequest = async token => {
+    try {
+      return await request(token);
+    } catch {
+      throw new Error('network');
+    }
+  };
+  let token = await getToken();
+  let response;
+  try {
+    response = await request(token);
+  } catch {
+    await delay(500);
+    response = await retryRequest(token);
+  }
+  if (response.status === 401) {
+    if (store.get('access') === token) await refreshAccessToken();
+    token = await getToken();
+    response = await retryRequest(token);
+  }
+  if (response.status === 429) {
+    const retryAfter = response.headers.get('Retry-After');
+    const seconds = retryAfter === null || retryAfter.trim() === '' ? NaN : Number(retryAfter);
+    const retryAt = retryAfter ? Date.parse(retryAfter) : NaN;
+    const wait = Number.isFinite(seconds)
+      ? seconds * 1000
+      : Number.isFinite(retryAt) ? Math.max(0, retryAt - Date.now()) : 1000;
+    await delay(wait);
+    response = await retryRequest(token);
+  } else if (response.status >= 500) {
+    await delay(500);
+    response = await retryRequest(token);
+  }
+  return response;
 }
 
 function canOpenSpotifyApp() {
@@ -153,9 +192,10 @@ async function listSpotifyDevices() {
 }
 
 function findPreferredDevice(devices) {
-  return devices.find(item => item.is_active && !item.is_restricted) ||
-    devices.find(item => item.id === lastDevice && !item.is_restricted) ||
+  return devices.find(item => item.type === 'Smartphone' && item.is_active && !item.is_restricted) ||
     devices.find(item => item.type === 'Smartphone' && !item.is_restricted) ||
+    devices.find(item => item.is_active && !item.is_restricted) ||
+    devices.find(item => item.id === lastDevice && !item.is_restricted) ||
     devices.find(item => !item.is_restricted) || null;
 }
 
@@ -166,8 +206,8 @@ async function findDevice() {
 
 async function wakeAndFindDevice(phoneOnly = false) {
   if (!openSpotifyApp()) return null;
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    await delay(500);
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await delay(750);
     const devices = await listSpotifyDevices();
     const device = phoneOnly
       ? devices.find(item => item.type === 'Smartphone' && !item.is_restricted)
@@ -178,7 +218,11 @@ async function wakeAndFindDevice(phoneOnly = false) {
 }
 
 async function selectedDeviceId() {
-  if (selectedDevice === 'auto') return lastDevice;
+  if (selectedDevice === 'auto') {
+    const device = await findDevice();
+    if (device) lastDevice = device.id;
+    return device?.id || lastDevice;
+  }
   if (selectedDevice !== 'phone') return selectedDevice;
 
   const devices = await listSpotifyDevices();
@@ -236,6 +280,8 @@ async function sendPlayerCommand(path, body, device = lastDevice) {
   }
   if (response.status === 403) throw new Error('premium');
   if (response.status === 429) throw new Error('rate');
+  if (response.status === 401) throw new Error('auth');
+  if (response.status === 404) throw new Error(selectedDevice === 'auto' ? 'nodevice' : 'deviceunavailable');
   if (!response.ok) throw new Error('fail');
   if (device) lastDevice = device;
 }
@@ -335,10 +381,13 @@ function errorText(error) {
   if (reason === 'premium') return 'Spotify Premium is required for playback.';
   if (reason === 'rate') return 'Spotify is busy. Try again shortly.';
   if (reason === 'auth') return 'Please connect Spotify again.';
+  if (reason === 'network') return 'Could not reach Spotify. Check your connection and try again.';
+  if (reason === 'fail') return 'Spotify could not start playback. Refresh devices and try again.';
   return 'Playback failed. Check that Spotify is open.';
 }
 
 function showError(error) {
+  console.error('Spotify playback request failed.', error);
   if (error?.message === 'auth') {
     logout().then(() => message(errorText(error)));
     return;
