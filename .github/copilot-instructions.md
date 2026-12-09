@@ -270,7 +270,7 @@ Define these in `:root` in `assets/site.css`:
 - Text on pastel: title and selected data in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
 - The divider line has the same color and thickness in color and black-and-white modes. It must stay visible in grayscale.
 - The small square icon has no radius.
-- When multiple card-data values are shown, use Material Symbols Sharp icons: `calendar_today`, `hourglass_empty`, `graphic_eq`, `smart_display`, `sell`, `leaderboard`, `chat_bubble`, and `attach_money`, in that order. Omit the data icon when exactly one value is shown. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels when icons are present.
+- When multiple card-data values are shown, use Material Symbols Sharp icons: `calendar_today`, `schedule`, `search`, `album`, `sell`, `leaderboard`, `lyrics`, and `attach_money`, in that order. Omit the data icon when exactly one value is shown. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels when icons are present.
 - Grid gap between cards on screen: `16px`.
 
 ### 7.7 QR card (back)

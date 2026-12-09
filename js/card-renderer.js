@@ -5,12 +5,12 @@
   const CARD_WORDMARK_FONT_SIZE = 9;
   const CARD_DATA_SYMBOLS = {
     'release-date': 'calendar_today',
-    duration: 'hourglass_empty',
-    'shazam-tags': 'graphic_eq',
-    'spotify-streams': 'smart_display',
-    'units-sold': 'sell',
+    duration: 'schedule',
+    'shazam-tags': 'search',
+    'spotify-streams': 'play',
+    'units-sold': 'album',
     'peak-chart': 'leaderboard',
-    'word-count': 'chat_bubble',
+    'word-count': 'lyrics',
     earnings: 'attach_money'
   };
 

@@ -123,7 +123,7 @@ async function render() {
   const id = ++renderId;
   if (!window.chronoCardRenderer) return;
   try {
-    await document.fonts.load('300 16px "Material Symbols Sharp"', 'calendar_today hourglass_empty graphic_eq smart_display sell leaderboard chat_bubble attach_money');
+    await document.fonts.load('300 16px "Material Symbols Sharp"', 'calendar_today schedule search play album leaderboard lyrics attach_money');
     if (id !== renderId) return;
 
     const r = window.chronoCardRenderer;

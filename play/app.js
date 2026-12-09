@@ -443,12 +443,12 @@ function parseCardId(value) {
 function cardStatEntries(card) {
   const fields = [
     ['release_date', 'release-date', 'Release date', 'calendar_today', formatReleaseYear],
-    ['song_length', 'duration', 'Song length', 'hourglass_empty', value => value],
-    ['shazam_searches', 'shazam-tags', 'Shazam searches', 'graphic_eq', formatCardNumber],
-    ['spotify_streams', 'spotify-streams', 'Spotify streams', 'smart_display', formatCardNumber],
-    ['units_sold', 'units-sold', 'Units sold', 'sell', formatCardNumber],
+    ['song_length', 'duration', 'Song length', 'schedule', value => value],
+    ['shazam_searches', 'shazam-tags', 'Shazam searches', 'search', formatCardNumber],
+    ['spotify_streams', 'spotify-streams', 'Spotify streams', 'play', formatCardNumber],
+    ['units_sold', 'units-sold', 'Units sold', 'album', formatCardNumber],
     ['peak_chart_position', 'peak-chart', 'Peak chart position', 'leaderboard', formatCardNumber],
-    ['song_word_count', 'word-count', 'Song word count', 'chat_bubble', formatCardNumber],
+    ['song_word_count', 'word-count', 'Song word count', 'lyrics', formatCardNumber],
     ['estimated_earnings', 'earnings', 'Estimated earnings', 'attach_money', value =>
       new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(value)]
   ];
