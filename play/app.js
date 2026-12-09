@@ -332,7 +332,6 @@ function renderDevices() {
   const previous = selectedDevice;
   select.replaceChildren(
     new Option('Automatic', 'auto'),
-    new Option('This phone', 'phone')
   );
   spotifyDevices.filter(device => !device.is_restricted).forEach(device => {
     const phone = device.type === 'Smartphone' ? ' · phone' : '';
