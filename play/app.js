@@ -47,7 +47,10 @@ let pendingFlipResolve = null;
 let jsQrPromise = null;
 const scanSize = 480;
 const scanInterval = 100;
+const scanCooldown = 10_000;
 let lastScan = 0;
+const scannedCardCodes = new Map();
+let cardLookupInProgress = false;
 
 function show(view) {
   ['scan', 'play'].forEach(id => { $(id).hidden = id !== view; });
@@ -375,12 +378,11 @@ function applyCardToPreview(card) {
   renderCardStats(card);
 }
 
-async function loadCardById(cardId) {
+async function loadCardById(cardId, fromScan = false) {
   show('scan');
-  history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
   if (!window.chronoSupabase) {
     message('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in js/supabase.js to load Chrono cards.');
-    return;
+    return false;
   }
   try {
     const { data: card, error } = await window.chronoSupabase
@@ -395,30 +397,44 @@ async function loadCardById(cardId) {
         console.error('Could not load the Chrono card from Supabase.', error);
         message('Could not load this card. Check your connection and try again.');
       }
-      return;
+      return false;
     }
     if (!card || typeof card.spotify_id !== 'string' || !Array.isArray(card.artists) ||
         !card.artists.every(artist => typeof artist === 'string')) {
       message('This Chrono card has incomplete or invalid data.');
-      return;
+      return false;
     }
     currentCard = card;
     applyCardToPreview(card);
+    history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
+    if (fromScan) stopScan();
     await startTrack(card.spotify_id, card);
+    return true;
   } catch (error) {
     console.error('Could not load the Chrono card.', error);
     message('Could not load this card. Check your connection and try again.');
+    return false;
   }
 }
 
-async function loadCardFromCode(value) {
+async function loadCardFromCode(value, fromScan = false) {
   const cardId = parseCardId(value);
   if (!cardId || !/^[A-Za-z0-9]{10}$/.test(cardId)) {
     message('This QR code does not contain a valid Chrono card ID.');
-    return;
+    return false;
   }
-  history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
-  await loadCardById(cardId);
+  return loadCardById(cardId, fromScan);
+}
+
+function isScanCoolingDown(code) {
+  const now = Date.now();
+  for (const [scannedCode, scannedAt] of scannedCardCodes) {
+    if (now - scannedAt >= scanCooldown) scannedCardCodes.delete(scannedCode);
+  }
+  const scannedAt = scannedCardCodes.get(code);
+  if (scannedAt !== undefined && now - scannedAt < scanCooldown) return true;
+  scannedCardCodes.set(code, now);
+  return false;
 }
 
 function waitForPhoneFaceDown() {
@@ -727,15 +743,23 @@ async function tick(decoder) {
       data = code?.data;
     }
     const trackId = data && parseTrack(data);
-    if (trackId && stream) {
+    if (trackId && stream && !cardLookupInProgress) {
       stopScan();
       startTrack(trackId);
       return;
     }
-    if (data && stream) {
-      stopScan();
-      void loadCardFromCode(data);
-      return;
+    if (data && stream && !cardLookupInProgress) {
+      const cardId = parseCardId(data);
+      if (!cardId || !/^[A-Za-z0-9]{10}$/.test(cardId)) {
+        if (!isScanCoolingDown(data)) {
+          message('This QR code does not contain a valid Chrono card ID.');
+        }
+      } else if (!isScanCoolingDown(cardId)) {
+        cardLookupInProgress = true;
+        void loadCardFromCode(data, true).finally(() => {
+          cardLookupInProgress = false;
+        });
+      }
     }
   }
   if (stream) requestAnimationFrame(() => tick(decoder));
@@ -836,7 +860,11 @@ window.addEventListener('pagehide', stopScan);
     await startScan();
     return message(validState ? 'Spotify sign-in was cancelled.' : 'Spotify sign-in could not be verified.');
   } else if (params.has('id')) {
-    await loadCardFromCode(params.get('id'));
+    const loaded = await loadCardFromCode(params.get('id'));
+    if (!loaded) {
+      history.replaceState({}, '', REDIRECT);
+      await startScan();
+    }
     return;
   }
 
