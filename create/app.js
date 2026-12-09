@@ -92,14 +92,11 @@ const CARD_DATA_TYPES = [
   {
     id: 'peak-chart',
     label: 'Peak',
-    responseFields: ['peak_chart_position', 'peak_chart_name'],
+    responseFields: ['peak_chart_position'],
     format: song => song.peakChartPosition == null
       ? ''
-      : `#${song.peakChartPosition}${song.peakChartName ? ` ${song.peakChartName}` : ''}`,
-    validate: (position, name) =>
-      (position === null || (Number.isInteger(position) && position > 0)) &&
-      (name === null || typeof name === 'string') &&
-      (position === null ? name === null : typeof name === 'string')
+      : String(song.peakChartPosition),
+    validate: position => position === null || (Number.isInteger(position) && position > 0)
   },
   {
     id: 'word-count',
@@ -474,7 +471,6 @@ function songFromCardRow(row, selected = true) {
     spotifyStreams: nullableNumber(row.spotify_streams, true),
     unitsSold: nullableNumber(row.units_sold, true),
     peakChartPosition: nullableNumber(row.peak_chart_position, true),
-    peakChartName: null,
     wordCount: nullableNumber(row.song_word_count, true),
     estimatedEarningsUsd: nullableNumber(row.estimated_earnings),
     cardColor: normalizedCardColor(row.card_color),
@@ -518,7 +514,6 @@ function applyCardRow(song, row, { preserveLocal = false } = {}) {
         isrc: song.isrc || '',
         dateEdited: song.dateEdited === true,
         durationMs: song.durationMs ?? durationMilliseconds(row.song_length),
-        peakChartName: song.peakChartName ?? null,
         ...(song.dataSources ? { dataSources: song.dataSources } : {})
       }
     : {};
@@ -721,7 +716,6 @@ function aiReleaseDatePrompt(
     year: '1984',
     release_date: '06/1984',
     duration_seconds: 213,
-    peak_chart_name: 'Chart and country',
     peak_chart_position: 5,
     estimated_earnings_usd: 100000
   };
@@ -757,7 +751,7 @@ function aiReleaseDatePrompt(
     hasField(/word/i) && '- Word count: count the words in the lyrics. Never quote or return lyrics.',
     hasField(/shazam/i) && '- Shazam: cumulative recognitions, if publicly available.',
     hasField(/unit|sold|sales/i) && '- Units sold: documented sales or certifications, not estimates.',
-    hasField(/chart/i) && '- Chart: best peak position as a number, plus the chart name and country.',
+    hasField(/chart/i) && '- Chart: best peak position only, as a positive integer.',
     hasField(/earnings/i) && '- Earnings: USD, only if a credible public estimate exists.',
     '- Numeric values are plain JSON numbers without commas or suffixes.'
   ];
@@ -869,9 +863,6 @@ async function importAiReleaseDates() {
       if (field === 'release_date') return typeof value === 'string' && /^(0[1-9]|1[0-2])\/\d{4}$/.test(value);
       const type = selectedTypes.find(item => cardDataResponseFields(item, promptYearOnly).includes(field));
       if (!type) return false;
-      if (type.id === 'peak-chart') {
-        return type.validate(record.peak_chart_position, record.peak_chart_name);
-      }
       return type.validate(value);
     });
     if (!Number.isInteger(index) || !song || !requestedIndices.has(index) || seen.has(index) ||
@@ -900,10 +891,7 @@ async function importAiReleaseDates() {
         if (type.id === 'shazam-tags') song.shazamTags = values[0];
         if (type.id === 'spotify-streams') song.spotifyStreams = values[0];
         if (type.id === 'units-sold') song.unitsSold = values[0];
-        if (type.id === 'peak-chart') {
-          song.peakChartPosition = values[0];
-          song.peakChartName = values[1];
-        }
+        if (type.id === 'peak-chart') song.peakChartPosition = values[0];
         if (type.id === 'word-count') song.wordCount = values[0];
         if (type.id === 'earnings') song.estimatedEarningsUsd = values[0];
         updatedValues += 1;
@@ -1176,16 +1164,12 @@ function makeSongDataEditor(type, song, index) {
       song.durationMs = (Number(match[1]) * 60 + Number(match[2])) * 1000;
     }));
   } else if (type.id === 'peak-chart') {
-    field.classList.add('song-data-field-peak-chart');
-    const values = document.createElement('div');
-    values.className = 'song-data-field-values';
-    values.append(
-      clearableNumber(song.peakChartPosition, value => { song.peakChartPosition = value; }, 'Position', false),
-      makeSongDataInput(song.peakChartName || '', `Song ${index + 1} chart name`, 'Chart name', value => {
-        song.peakChartName = value || null;
-      })
-    );
-    field.append(values);
+    field.append(clearableNumber(
+      song.peakChartPosition,
+      value => { song.peakChartPosition = value; },
+      'Position',
+      false
+    ));
   } else {
     const property = {
       'shazam-tags': 'shazamTags',
@@ -1615,7 +1599,6 @@ async function render(allSongs, playlist) {
         spotifyStreams: null,
         unitsSold: null,
         peakChartPosition: null,
-        peakChartName: null,
         wordCount: null,
         estimatedEarningsUsd: null,
         cardColor: '',
@@ -1765,7 +1748,7 @@ async function restorePlaylistState(savedState) {
   activePlaylistId = typeof savedState.playlistId === 'string' ? savedState.playlistId : null;
   activePlaylistName = typeof savedState.playlistName === 'string' ? savedState.playlistName : '';
   activePlaylistUrl = typeof savedState.playlistUrl === 'string' ? savedState.playlistUrl : '';
-  songs = savedState.songs;
+  songs = savedState.songs.map(({ peakChartName, ...song }) => song);
   monochrome = settings.monochrome === true;
   duplex = settings.duplex === true;
   singleArtist = settings.singleArtist === true;

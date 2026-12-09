@@ -313,7 +313,7 @@ function cardStatEntries(card) {
     ['shazam_searches', 'Shazam searches', 'graphic_eq', formatCardNumber],
     ['spotify_streams', 'Spotify streams', 'smart_display', formatCardNumber],
     ['units_sold', 'Units sold', 'sell', formatCardNumber],
-    ['peak_chart_position', 'Peak chart position', 'leaderboard', value => `#${formatCardNumber(value)}`],
+    ['peak_chart_position', 'Peak chart position', 'leaderboard', formatCardNumber],
     ['song_word_count', 'Song word count', 'chat_bubble', formatCardNumber],
     ['estimated_earnings', 'Estimated earnings', 'attach_money', value =>
       new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(value)]
