@@ -48,7 +48,7 @@ let musicBrainzLastRequest = 0;
 let spotifyIframeApi = null;
 let spotifyIframeApiLoading = false;
 const spotifyPreviewControllers = new Map();
-const cardSaveQueues = new WeakMap();
+let cardSaveQueue = Promise.resolve();
 let spotifyPreviewObserver = null;
 const visiblePreviewRows = new Set();
 let previewSongUri = null;
@@ -617,14 +617,13 @@ async function saveCardChangesNow(song) {
 }
 
 function saveCardChanges(song) {
-  const previous = cardSaveQueues.get(song) || Promise.resolve();
-  const operation = previous.catch(() => {}).then(() => saveCardChangesNow(song));
+  const operation = cardSaveQueue.then(() => saveCardChangesNow(song));
   const reported = operation.catch(error => {
     console.error('Could not save the card edit.', error);
     say(`Error: ${error.message}`);
     status.hidden = false;
   });
-  cardSaveQueues.set(song, reported);
+  cardSaveQueue = reported;
   return reported;
 }
 
