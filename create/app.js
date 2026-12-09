@@ -984,7 +984,7 @@ function renderDistributionChart(container, type, title) {
     : `No selected songs to show in the ${title} distribution.`);
 }
 
-function makeDataFilter(type, value, label, count, active) {
+function makeDataFilter(typeId, value, label, count, active) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'year-filter';
@@ -995,7 +995,7 @@ function makeDataFilter(type, value, label, count, active) {
   valueCount.textContent = String(count);
   button.append(valueLabel, valueCount);
   button.setAttribute('aria-pressed', String(active));
-  button.addEventListener('click', () => applyDataFilter(type.id, value));
+  button.addEventListener('click', () => applyDataFilter(typeId, value));
   return button;
 }
 
