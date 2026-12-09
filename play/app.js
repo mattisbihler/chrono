@@ -11,14 +11,23 @@ const CLIENT_ID = getClientId();
 const REDIRECT = new URL('.', location.href).href;
 const SCOPE = 'user-modify-playback-state user-read-playback-state';
 const $ = id => document.getElementById(id);
+const sessionTokens = new Map();
 const store = {
   get: key => {
+    if (sessionTokens.has(key)) return sessionTokens.get(key);
     try { return localStorage.getItem(key); } catch { return null; }
   },
   set: (key, value) => {
-    try { localStorage.setItem(key, value); } catch {}
+    sessionTokens.set(key, value);
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch {
+      return false;
+    }
   },
   del: key => {
+    sessionTokens.set(key, null);
     try { localStorage.removeItem(key); } catch {}
   }
 };
@@ -49,6 +58,7 @@ const scanSize = 480;
 const scanInterval = 100;
 const scanCooldown = 10_000;
 let lastScan = 0;
+let scanRequestId = 0;
 const scannedCardCodes = new Map();
 let cardLookupInProgress = false;
 
@@ -73,8 +83,7 @@ const base64Url = buffer => btoa(String.fromCharCode(...new Uint8Array(buffer)))
 async function login() {
   const verifier = random(64);
   const state = random(32);
-  store.set('verifier', verifier);
-  store.set('state', state);
+  if (!store.set('verifier', verifier) || !store.set('state', state)) throw new Error('storage');
   const challenge = base64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
     client_id: CLIENT_ID,
@@ -88,15 +97,21 @@ async function login() {
 }
 
 async function tokenRequest(params) {
-  const response = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: CLIENT_ID, ...params })
-  });
-  if (!response.ok) throw new Error('token');
+  let response;
+  try {
+    response = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: CLIENT_ID, ...params })
+    });
+  } catch {
+    throw new Error('network');
+  }
+  if (response.status === 400 || response.status === 401) throw new Error('auth');
+  if (!response.ok) throw new Error(response.status === 429 || response.status >= 500 ? 'network' : 'fail');
   const data = await response.json();
   store.set('access', data.access_token);
-  if (data.refresh_token) store.set('refresh', data.refresh_token);
+  if (data.refresh_token && !store.set('refresh', data.refresh_token)) throw new Error('storage');
   store.set('exp', String(Date.now() + data.expires_in * 1000 - 60000));
 }
 
@@ -111,7 +126,6 @@ async function refreshAccessToken() {
   if (!refresh) throw new Error('auth');
   if (!tokenRefreshPromise) {
     tokenRefreshPromise = tokenRequest({ grant_type: 'refresh_token', refresh_token: refresh })
-      .catch(() => { throw new Error('auth'); })
       .finally(() => { tokenRefreshPromise = null; });
   }
   await tokenRefreshPromise;
@@ -119,6 +133,9 @@ async function refreshAccessToken() {
 
 function logout() {
   ['access', 'refresh', 'exp', 'verifier', 'state'].forEach(store.del);
+  currentTrackUri = null;
+  currentCard = null;
+  lastDevice = null;
   if (stream && document.querySelector('main').dataset.view === 'scan') return Promise.resolve();
   stopScan();
   return startScan();
@@ -254,13 +271,13 @@ function renderDevices() {
   select.value = selectedDevice;
 }
 
-async function refreshDevices() {
+async function refreshDevices(silentNonAuth = false) {
   try {
     await listSpotifyDevices();
     renderDevices();
     message();
   } catch (error) {
-    showError(error);
+    if (!silentNonAuth || error.message === 'auth') showError(error);
   }
 }
 
@@ -287,7 +304,6 @@ async function sendPlayerCommand(path, body, device = lastDevice) {
   if (response.status === 401) throw new Error('auth');
   if (response.status === 404) throw new Error(selectedDevice === 'auto' ? 'nodevice' : 'deviceunavailable');
   if (!response.ok) throw new Error('fail');
-  if (device) lastDevice = device;
 }
 
 async function playUri(uri) {
@@ -406,10 +422,10 @@ async function loadCardById(cardId, fromScan = false) {
     }
     currentCard = card;
     applyCardToPreview(card);
-    history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
     if (fromScan) stopScan();
-    await startTrack(card.spotify_id, card);
-    return true;
+    const started = await startTrack(card.spotify_id, card);
+    if (started) history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
+    return started;
   } catch (error) {
     console.error('Could not load the Chrono card.', error);
     message('Could not load this card. Check your connection and try again.');
@@ -490,6 +506,7 @@ async function startTrack(id, card = null) {
       $('track-title').textContent = '';
       $('track-artist').textContent = '';
       $('play-card-stats').replaceChildren();
+      $('play-card-stats').hidden = true;
     }
     setCardFlipped(false);
     if (store.get(FLIP_TO_PLAY_KEY) === 'true') {
@@ -497,8 +514,9 @@ async function startTrack(id, card = null) {
       const turnedOver = await waitForTurnOver();
       if (turnedOver === null) return;
       if (!turnedOver) {
-        await startScan();
-        message('Motion sensor unavailable. Check the device settings and try again.');
+        if (await startScan()) {
+          message('Motion sensor unavailable. Check the device settings and try again.');
+        }
         return;
       }
     }
@@ -508,20 +526,21 @@ async function startTrack(id, card = null) {
     show('play');
     message();
     await playUri(currentTrackUri);
-    void refreshDevices();
+    void refreshDevices(true);
     if (document.querySelector('main').dataset.view === 'play') {
       playbackSyncNotBefore = Date.now() + 1500;
       void syncPlayback();
       playbackTimer = setInterval(syncPlayback, 2500);
     }
+    return true;
   } catch (error) {
     if (error.message === 'auth') {
       showError(error);
-      return;
+      return false;
     }
     const text = errorText(error);
-    await startScan();
-    message(text);
+    if (await startScan()) message(text);
+    return false;
   }
 }
 
@@ -533,6 +552,7 @@ function errorText(error) {
   if (reason === 'premium') return 'Spotify Premium is required for playback.';
   if (reason === 'rate') return 'Spotify is busy. Try again shortly.';
   if (reason === 'auth') return 'Please connect Spotify again.';
+  if (reason === 'storage') return 'Browser storage is required to connect Spotify.';
   if (reason === 'network') return 'Could not reach Spotify. Check your connection and try again.';
   if (reason === 'fail') return 'Spotify could not start playback. Refresh devices and try again.';
   return 'Playback failed. Check that Spotify is open.';
@@ -641,7 +661,10 @@ function loadJsQr() {
     const script = document.createElement('script');
     script.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
     script.onload = () => resolve(window.jsQR);
-    script.onerror = () => reject(new Error('QR scanner failed to load.'));
+    script.onerror = () => {
+      jsQrPromise = null;
+      reject(new Error('QR scanner failed to load.'));
+    };
     document.head.append(script);
   });
   return jsQrPromise;
@@ -653,6 +676,7 @@ async function startScan() {
     playbackTimer = null;
   }
   stopScan();
+  const id = ++scanRequestId;
   message();
   show('scan');
   try {
@@ -671,10 +695,20 @@ async function startScan() {
       },
       audio: false
     });
+    const cameraWithCleanup = camera.then(cameraStream => {
+      if (id !== scanRequestId) cameraStream.getTracks().forEach(track => track.stop());
+      return cameraStream;
+    });
     const decoder = detector
       ? { native: true, decode: detector }
       : { native: false, decode: loadJsQr() };
-    const [cameraResult, decoderResult] = await Promise.allSettled([camera, decoder.decode]);
+    const [cameraResult, decoderResult] = await Promise.allSettled([cameraWithCleanup, decoder.decode]);
+    if (id !== scanRequestId) {
+      if (cameraResult.status === 'fulfilled') {
+        cameraResult.value.getTracks().forEach(track => track.stop());
+      }
+      return false;
+    }
     if (cameraResult.status === 'fulfilled') stream = cameraResult.value;
     if (cameraResult.status === 'rejected') throw cameraResult.reason;
     if (decoderResult.status === 'rejected') throw decoderResult.reason;
@@ -694,15 +728,19 @@ async function startScan() {
     }
     lastScan = 0;
     requestAnimationFrame(() => tick(decoder));
+    return true;
   } catch (error) {
+    if (error.name === 'AbortError' && id !== scanRequestId) return false;
     stopScan();
     message(error.message === 'QR scanner failed to load.'
       ? error.message
       : 'Camera access is unavailable.');
+    return false;
   }
 }
 
 function stopScan() {
+  scanRequestId += 1;
   $('video').parentElement.classList.remove('is-ready');
   if (stream) {
     stream.getTracks().forEach(track => track.stop());
@@ -724,7 +762,13 @@ async function tick(decoder) {
         data = codes[0]?.rawValue;
       } catch {
         decoder.native = false;
-        decoder.decode = await loadJsQr();
+        try {
+          decoder.decode = await loadJsQr();
+        } catch (error) {
+          stopScan();
+          message(error.message);
+          return;
+        }
       }
     }
     if (!decoder.native) {
@@ -842,9 +886,11 @@ window.addEventListener('pagehide', stopScan);
         redirect_uri: REDIRECT,
         code_verifier: store.get('verifier') || ''
       });
-    } catch {
+    } catch (error) {
       await startScan();
-      return message('Spotify sign-in failed.');
+      return message(error.message === 'storage'
+        ? errorText(error)
+        : 'Spotify sign-in failed.');
     }
     store.del('verifier');
     store.del('state');
