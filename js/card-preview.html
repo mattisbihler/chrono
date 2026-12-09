@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card preview (dev only)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200">
+<style>
+  :root { color-scheme: light dark; --bg:#1c1c1e; --panel:#2a2a2d; --text:#eee; --muted:#9a9aa0; --line:#3d3d42; }
+  @media (prefers-color-scheme: light) { :root { --bg:#e9e9ec; --panel:#fff; --text:#1c1c1e; --muted:#6b6b72; --line:#d2d2d8; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:5; background:var(--panel); border-bottom:1px solid var(--line); padding:10px 16px; display:flex; flex-wrap:wrap; gap:12px 20px; align-items:end; }
+  header label { display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  header label.inline { flex-direction:row; align-items:center; gap:6px; text-transform:none; font-size:13px; color:var(--text); }
+  input[type=text], input[type=number], select { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; }
+  input[type=text] { width:200px; } input[type=number] { width:80px; }
+  #font { width:260px; }
+  #status { margin-left:auto; font-size:12px; color:var(--muted); }
+  #status.ok::before { content:"● "; color:#34c759; }
+  #error { display:none; margin:12px 16px 0; padding:10px 12px; border-radius:8px; background:#5a1f24; color:#ffd7d9; font:12px/1.5 ui-monospace, Menlo, monospace; white-space:pre-wrap; }
+  #grid { display:flex; flex-wrap:wrap; gap:24px; padding:20px 16px 60px; align-items:flex-start; }
+  figure { margin:0; }
+  figcaption { font-size:12px; color:var(--muted); margin-bottom:6px; }
+  .wrap { position:relative; line-height:0; box-shadow:0 2px 14px rgba(0,0,0,.35); }
+  canvas { display:block; width:100%; height:auto; }
+  .guides { position:absolute; inset:0; pointer-events:none; display:none; }
+  body.show-guides .guides { display:block; }
+  .guides i { position:absolute; display:block; border:1px dashed rgba(255,0,90,.75); }
+  .guides .center { inset:0 auto 0 50%; border-width:0 0 0 1px; }
+</style>
+</head>
+<body>
+
+<header>
+  <label>Playlist name <input type="text" id="playlist" value="My Chrono Playlist"></label>
+  <label>Card colour
+    <select id="color">
+      <option value="0">Blue</option><option value="1">Rose</option><option value="2">Yellow</option>
+      <option value="3">Green</option><option value="4">Purple</option><option value="mono">Black &amp; white</option>
+    </select>
+  </label>
+  <label>Card size (mm) <input type="number" id="mm" value="52.5" step="0.5" min="20"></label>
+  <label>Zoom (px wide) <input type="number" id="zoom" value="320" step="20" min="100"></label>
+  <label>Font stack <input type="text" id="font" value='-apple-system, "Helvetica Neue", Arial, sans-serif'></label>
+  <label>Icon colour <input type="color" id="iconColor" value="#6b6b72"></label>
+  <label class="inline"><input type="checkbox" id="guides"> Padding guides</label>
+  <span id="status">waiting…</span>
+</header>
+<div id="error"></div>
+<main id="grid"></main>
+
+<script>
+/* ============================================================
+   CONFIG – edit freely. Only this file is dev-only; the real
+   layout lives in card-renderer.js, which this page reloads
+   automatically whenever you save it.
+   ============================================================ */
+const RENDERER_PATH = './card-renderer.js';   // change if the file lives elsewhere
+const PDF_DPI = 600;                           // must match card-renderer.js
+
+// Same colours as CARD_COLORS in app.js
+const CARD_COLORS = [
+  { value: '#e8f1f8', foreground: '#172f46' },
+  { value: '#f8e9e9', foreground: '#42252c' },
+  { value: '#f1f0d9', foreground: '#34351e' },
+  { value: '#e4f1e9', foreground: '#1d382b' },
+  { value: '#f1eaf5', foreground: '#392642' }
+];
+// Guesses for your CSS vars --print-bg / --print-fg / --qr-background
+const PRINT_BG = '#ffffff', PRINT_FG = '#000000', QR_BG = '#ffffff';
+
+const SAMPLE = {
+  'release-date': '14/1985', duration: '3:45', 'shazam-tags': '12.4M',
+  'spotify-streams': '1.8B', 'units-sold': '4.2M', 'peak-chart': '1',
+  'word-count': '312', earnings: '$2.1M'
+};
+const ALL = Object.keys(SAMPLE);
+const stats = (...ids) => ids.map(id => ({ id, value: SAMPLE[id] }));
+
+// Test cards – add, remove or tweak to stress-test your layout.
+const CASES = [
+  { name: 'Typical (4 stats)', title: 'Blinding Lights', artist: 'The Weeknd',
+    entries: stats('release-date', 'duration', 'spotify-streams', 'peak-chart') },
+  { name: 'All 8 stats', title: 'Bohemian Rhapsody', artist: 'Queen', entries: stats(...ALL) },
+  { name: '3 stats (odd count)', title: 'Africa', artist: 'Toto', entries: stats('release-date', 'duration', 'units-sold') },
+  { name: '1 stat (big)', title: 'Never Gonna Give You Up', artist: 'Rick Astley', entries: stats('release-date') },
+  { name: '0 stats', title: 'Yesterday', artist: 'The Beatles', entries: [] },
+  { name: 'Long title + artist', title: 'Supercalifragilisticexpialidocious (Remastered 2011 Deluxe Edition)',
+    artist: 'Tyler, The Creator feat. Kali Uchis, Frank Ocean & Many Other Guests', entries: stats('release-date', 'duration', 'spotify-streams', 'peak-chart', 'word-count', 'earnings') },
+  { name: 'Long values', title: 'Short', artist: 'Me',
+    entries: [{ id: 'release-date', value: '30/1985' }, { id: 'earnings', value: '$123.4 million' },
+              { id: 'units-sold', value: '1,234,567,890' }, { id: 'duration', value: '10:42:07' }] }
+];
+/* ============================================================ */
+
+const $ = id => document.getElementById(id);
+const statusEl = $('status'), errorEl = $('error'), grid = $('grid');
+
+function showError(msg) { errorEl.textContent = msg; errorEl.style.display = msg ? 'block' : 'none'; }
+
+function buildGrid() {
+  grid.replaceChildren();
+  CASES.forEach((c, i) => {
+    const fig = document.createElement('figure');
+    fig.innerHTML = `<figcaption>${c.name}</figcaption>
+      <div class="wrap"><canvas></canvas>
+        <div class="guides"><i class="pad"></i><i class="inset"></i><i class="center"></i></div></div>`;
+    fig.dataset.index = i;
+    grid.append(fig);
+  });
+}
+
+function currentColors() {
+  const v = $('color').value;
+  if (v === 'mono') return { colors: { background: PRINT_BG, foreground: PRINT_FG }, monochrome: true };
+  const c = CARD_COLORS[Number(v)];
+  return { colors: { background: c.value, foreground: c.foreground }, monochrome: false };
+}
+
+let renderId = 0;
+async function render() {
+  const id = ++renderId;
+  if (!window.chronoCardRenderer) return;
+  try {
+    await document.fonts.load('300 16px "Material Symbols Sharp"', 'calendar_today hourglass_empty graphic_eq smart_display sell leaderboard chat_bubble attach_money');
+    if (id !== renderId) return;
+
+    const r = window.chronoCardRenderer;
+    const size = r.pixelsForMillimeters(Number($('mm').value) || 52.5);
+    const palette = { font: $('font').value, qrBackground: QR_BG, printBackground: PRINT_BG, printForeground: PRINT_FG };
+    const { colors, monochrome } = currentColors();
+    const zoom = Number($('zoom').value) || 320;
+    const pad = (20 * PDF_DPI / 96) / size * 100, inset = (16 * PDF_DPI / 96) / size * 100;
+
+    grid.querySelectorAll('figure').forEach(fig => {
+      const c = CASES[fig.dataset.index];
+      const canvas = fig.querySelector('canvas');
+      canvas.width = size; canvas.height = size;
+      fig.querySelector('.wrap').style.width = zoom + 'px';
+      const g = fig.querySelector('.guides');
+      g.querySelector('.pad').style.inset = pad + '%';
+      g.querySelector('.inset').style.inset = inset + '%';
+      r.drawFront(canvas.getContext('2d', { alpha: false }), {
+        song: { title: c.title }, x: 0, y: 0, size, palette,
+        iconColor: $('iconColor').value, colors,
+        playlistName: $('playlist').value, entries: c.entries, artist: c.artist, monochrome
+      });
+    });
+    showError('');
+  } catch (err) {
+    showError('Render error: ' + (err && err.stack || err));
+  }
+}
+
+/* ---- live reload: poll card-renderer.js, re-run it when the text changes ---- */
+let lastSource = null, loadError = null;
+window.addEventListener('error', e => { loadError = `${e.message}  (line ${e.lineno})`; });
+
+async function checkForChanges() {
+  try {
+    const res = await fetch(RENDERER_PATH + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const src = await res.text();
+    if (src === lastSource) return;
+    lastSource = src;
+    loadError = null;
+    const s = document.createElement('script');
+    s.textContent = src + '\n//# sourceURL=card-renderer.js';
+    document.head.append(s); s.remove();
+    if (loadError) {
+      showError('card-renderer.js has an error (showing the last working version):\n' + loadError);
+      statusEl.className = ''; statusEl.textContent = 'error in card-renderer.js';
+    } else {
+      await render();
+      statusEl.className = 'ok';
+      statusEl.textContent = 'reloaded ' + new Date().toLocaleTimeString();
+    }
+  } catch (err) {
+    statusEl.className = '';
+    statusEl.textContent = 'cannot load card-renderer.js – serve this folder over http (see instructions)';
+  }
+}
+
+['playlist', 'color', 'mm', 'zoom', 'font', 'iconColor'].forEach(id => $(id).addEventListener('input', render));
+$('guides').addEventListener('change', e => document.body.classList.toggle('show-guides', e.target.checked));
+
+buildGrid();
+checkForChanges();
+setInterval(checkForChanges, 400);
+</script>
+</body>
+</html>

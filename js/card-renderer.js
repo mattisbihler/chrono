@@ -70,7 +70,7 @@
   }) {
     const scale = PDF_DPI / 96;
     const inset = 16 * scale;
-    const padding = 20 * scale;
+    const padding = 8 * scale;
     context.fillStyle = colors.background;
     context.fillRect(x, y, size, size);
 
@@ -79,7 +79,7 @@
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.font = `${CARD_WORDMARK_FONT_SIZE * scale}px ${palette.font}`;
-    context.globalAlpha = 0.55;
+    context.globalAlpha = 0.45;
     context.fillStyle = colors.foreground;
     const playlistTitle = wrapText(context, playlistName, contentWidth, 1)[0] || '';
     context.fillText(
@@ -89,38 +89,59 @@
     );
     context.globalAlpha = 1;
 
-    const titleFont = `${700} ${11 * 4 / 3 * scale}px ${palette.font}`;
-    const artistFont = `${10 * 4 / 3 * scale}px ${palette.font}`;
+    const titleFont = `${800} ${10 * 4 / 3 * scale}px ${palette.font}`;
+    const artistFont = `${8 * 4 / 3 * scale}px ${palette.font}`;
     const titleLine = 11 * 4 / 3 * scale * 1.2;
     const artistLine = 10 * 4 / 3 * scale * 1.2;
     const statRows = Math.ceil(entries.length / 2);
     const singleStat = entries.length === 1;
-    const iconSize = 16 * scale;
+    const iconSize = 13 * scale;
     const valueFontSize = (singleStat ? 22 : 8) * 4 / 3 * scale;
     const statRowHeight = Math.max(iconSize, valueFontSize * 1.1);
     const statsHeight = entries.length
       ? statRows * statRowHeight + Math.max(0, statRows - 1) * 4 * scale
       : 0;
     const footerHeight = 6 * scale + 10 * scale + statsHeight;
-    const footerTop = y + size - padding - footerHeight;
     context.font = titleFont;
     const titleLines = wrapText(context, song.title, contentWidth, 2);
     context.font = artistFont;
     const artistLines = wrapText(context, artist, contentWidth, 2);
+    const gap = 0 * scale;
 
-    const middleHeight = 2 * titleLine + 8 * scale + 2 * artistLine;
-    let middleY = (y + padding + footerTop) / 2 - middleHeight / 2;
+    let footerTop;
+    let titleTop;
+    let artistTop;
+    let statCenterY = null;
+
+    if (singleStat) {
+      // Equal spacing: wordmark | gap | title+artist | gap | divider | gap | stat | gap | bottom
+      const wordmarkBottom = y + padding + CARD_WORDMARK_FONT_SIZE * scale;
+      const blockHeight = titleLines.length * titleLine + gap + artistLines.length * artistLine;
+      const markerHeight = 6 * scale;
+      const glyphHeight = valueFontSize * 0.72; // approx. digit cap height
+      const free = (y + size - padding) - wordmarkBottom - blockHeight - markerHeight - glyphHeight;
+      const space = free / 4;
+
+      titleTop = wordmarkBottom + space;
+      artistTop = titleTop + titleLines.length * titleLine + gap;
+      footerTop = titleTop + blockHeight + space;
+      statCenterY = footerTop + markerHeight + space + glyphHeight / 2;
+    } else {
+      footerTop = y + size - padding - footerHeight;
+      const middleHeight = 2 * titleLine + gap + 2 * artistLine;
+      const middleY = (y + padding + footerTop) / 2 - middleHeight / 2;
+      titleTop = middleY + (2 - titleLines.length) * titleLine;
+      artistTop = middleY + 2 * titleLine + gap;
+    }
+
     context.fillStyle = colors.foreground;
     context.font = titleFont;
-    const titleTop = middleY + (2 - titleLines.length) * titleLine;
     titleLines.forEach((text, index) => context.fillText(text, centerX, titleTop + titleLine * (index + 0.5)));
-    middleY += 2 * titleLine + 8 * scale;
     context.globalAlpha = monochrome ? 1 : 0.72;
     context.fillStyle = monochrome ? '#444444' : colors.foreground;
     context.font = artistFont;
-    artistLines.forEach((text, index) => context.fillText(text, centerX, middleY + artistLine * (index + 0.5)));
+    artistLines.forEach((text, index) => context.fillText(text, centerX, artistTop + artistLine * (index + 0.5)));
     context.globalAlpha = 1;
-
     context.strokeStyle = colors.foreground;
     context.lineWidth = scale;
     context.beginPath();
