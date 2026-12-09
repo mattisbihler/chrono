@@ -32,6 +32,11 @@ function setMotionAvailable(available) {
   motionSetting.classList.toggle('is-disabled', !available);
   if (!available) {
     flipToPlayInput.checked = false;
+    try {
+      localStorage.setItem(FLIP_TO_PLAY_KEY, 'false');
+    } catch (error) {
+      showError(error);
+    }
     motionSupport.textContent = 'Unavailable: this device has no accessible motion sensor.';
     return;
   }
@@ -112,6 +117,7 @@ function init() {
         flipToPlayInput.checked = false;
         motionSupport.textContent = 'Motion sensor permission could not be requested.';
         console.error('Unable to access the device motion sensor.', error);
+        return;
       }
     }
     saveFlipToPlay();
