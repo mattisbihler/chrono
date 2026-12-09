@@ -752,6 +752,9 @@ function makeDataFilter(type, value, label, count, active) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'year-filter';
+  button.dataset.filterType = type.id;
+  if (value === null) button.dataset.filterAll = 'true';
+  else button.dataset.filterValue = value;
   const valueLabel = document.createElement('span');
   valueLabel.textContent = label;
   const valueCount = document.createElement('span');
@@ -759,7 +762,6 @@ function makeDataFilter(type, value, label, count, active) {
   valueCount.textContent = String(count);
   button.append(valueLabel, valueCount);
   button.setAttribute('aria-pressed', String(active));
-  button.addEventListener('click', () => applyDataFilter(type.id, value));
   return button;
 }
 
@@ -826,7 +828,6 @@ function renderYearDistribution() {
   }));
   selector.value = currentType;
   const distributionType = CARD_DATA_TYPES.find(type => type.id === currentType);
-  renderDistributionChart($('year-chart'), CARD_DATA_TYPES[0], 'release year');
   renderDistributionChart(
     $('data-chart'),
     distributionType,
@@ -959,6 +960,7 @@ function makeSongDataEditor(type, song, index) {
 }
 
 function renderSongRows() {
+  $('clear-song-search').hidden = !$('song-search').value;
   const visible = visibleSongs();
   const rows = visible.map(({ song, index }) => {
     const row = document.createElement('article');
@@ -2046,6 +2048,12 @@ $('toggle-year-filters').addEventListener('click', event => {
   event.currentTarget.setAttribute('aria-label', label);
   event.currentTarget.title = label;
 });
+$('year-distribution').addEventListener('click', event => {
+  const button = event.target.closest('.year-filter');
+  if (!button || !event.currentTarget.contains(button)) return;
+  const value = button.hasAttribute('data-filter-all') ? null : button.dataset.filterValue;
+  applyDataFilter(button.dataset.filterType, value);
+});
 $('download').addEventListener('click', () => {
   const selectedSongs = songs.filter(song => song.selected);
   if (!selectedSongs.length) {
@@ -2064,6 +2072,11 @@ $('download').addEventListener('click', () => {
   });
 });
 $('song-search').addEventListener('input', renderSongRows);
+$('clear-song-search').addEventListener('click', () => {
+  $('song-search').value = '';
+  renderSongRows();
+  $('song-search').focus();
+});
 document.querySelectorAll('[data-card-data]').forEach(input => {
   input.addEventListener('change', () => {
     if (!selectedCardDataTypes().length) {

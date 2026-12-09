@@ -577,17 +577,41 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .song-search {
   width: var(--full-size);
   min-height: var(--control-height);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-12) var(--space-3) var(--space-4);
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
+  appearance: none;
 }
 .song-search:focus { border-color: var(--border-hover); }
 .song-search::placeholder { color: var(--text-muted); }
+.song-search-wrap { min-width: 0; position: relative; }
+.song-list-controls .song-search-clear {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  width: var(--space-8);
+  height: var(--space-8);
+  min-height: var(--space-8);
+  padding: var(--space-0);
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+}
+.song-search-clear:hover { color: var(--text); }
+.song-search-clear .material-symbols-sharp {
+  width: var(--space-6);
+  height: var(--space-6);
+  font-size: var(--space-6);
+}
 .year-chart {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-0);
 }
 .year-chart-row {
   width: var(--full-size);
@@ -602,13 +626,13 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text-muted);
   font: inherit;
   font-size: var(--font-size-small);
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   text-align: left;
   cursor: pointer;
 }
 .year-chart-row:hover { color: var(--text); }
 .year-chart-track {
-  height: 8px;
+  height: var(--space-1);
   overflow: hidden;
   background: var(--surface);
 }
@@ -619,6 +643,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .year-chart-count { text-align: right; }
 .ai-tools { display: grid; gap: var(--space-3); }
+.ai-batch-help {
+  margin: var(--space-0);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
 .ai-tools button {
   min-height: 40px;
   padding: var(--space-2);
@@ -638,8 +667,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .ai-batch-picker[hidden] { display: none; }
 .ai-batch-picker select {
   width: var(--full-size);
-  min-height: var(--control-height);
-  padding: var(--space-2) var(--space-3);
+  min-height: var(--space-10);
+  padding: var(--space-1) var(--space-6) var(--space-1) var(--space-3);
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -677,6 +706,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text);
 }
 .song-filter-toggle:hover { border-color: var(--border-hover); }
+.song-filter-toggle[aria-expanded="true"] { border-color: var(--text); }
 .song-filter-toggle .material-symbols-sharp {
   width: var(--icon-size);
   height: var(--icon-size);
