@@ -296,7 +296,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   font-weight: var(--font-weight-bold);
   white-space: nowrap;
 }
-.create-toolbar .toolbar-toggle[aria-pressed="true"] {
+.create-toolbar-options .toolbar-toggle[aria-pressed="true"] {
   border-color: var(--text);
   background: var(--surface);
 }
