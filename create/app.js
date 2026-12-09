@@ -1916,8 +1916,8 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
 }
 
 function drawPdfQrCard(context, song, x, y, size, palette) {
-  const foreground = pdfCardColors(song, palette).foreground;
-  window.chronoCardRenderer.drawBackBase(context, { x, y, size, palette, foreground });
+  const foreground = palette.printForeground;
+  window.chronoCardRenderer.drawBackBase(context, { x, y, size, palette });
 
   const code = qrcode(0, 'M');
   code.addData(song.url);

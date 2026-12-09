@@ -160,22 +160,21 @@
     });
   }
 
-  function drawBackBase(context, { x, y, size, palette, foreground }) {
+  function drawBackBase(context, { x, y, size, palette }) {
     const scale = PDF_DPI / 96;
+    const foreground = palette.printForeground;
     context.fillStyle = palette.qrBackground;
     context.fillRect(x, y, size, size);
 
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = foreground;
-    context.globalAlpha = 0.55;
     context.font = `${CARD_WORDMARK_FONT_SIZE * scale}px ${palette.font}`;
     context.fillText(
       'CHRONO',
       x + size / 2,
       y + 20 * scale + CARD_WORDMARK_FONT_SIZE * scale / 2
     );
-    context.globalAlpha = 1;
 
     const frameSize = size * 0.43 * 1.4;
     context.strokeStyle = foreground;

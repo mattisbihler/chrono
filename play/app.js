@@ -429,8 +429,7 @@ async function applyCardToPreview(card) {
     x: 0,
     y: 0,
     size: pixelSize,
-    palette,
-    foreground: colors.foreground
+    palette
   });
 }
 

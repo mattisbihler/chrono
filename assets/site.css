@@ -1046,6 +1046,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   --card-background: var(--print-bg);
   --card-foreground: var(--print-fg);
 }
+.card.qr-only, .card.qr-back { --card-foreground: var(--print-fg); }
+.qr-only .card-wordmark, .qr-back .card-wordmark { opacity: 1; }
 .card[data-card-mode="color"] .card-artist { color: currentColor; opacity: 0.72; }
 
 .sticky-action {
