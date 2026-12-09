@@ -43,6 +43,45 @@ let stream = null;
 let lastDevice = null;
 let paused = true;
 let playbackTimer = null;
+let frontRenderParams = null;
+let trackProgressMs = 0;
+let trackDurationMs = 0;
+let trackProgressUpdatedAt = 0;
+let progressFrameId = null;
+
+function updateMarkerPosition() {
+  if (!frontRenderParams) return;
+  const elapsed = paused
+    ? trackProgressMs
+    : trackProgressMs + (performance.now() - trackProgressUpdatedAt);
+  const markerPosition = trackDurationMs > 0
+    ? Math.max(0, Math.min(1, elapsed / trackDurationMs))
+    : 0;
+  window.chronoCardRenderer.drawFront(frontRenderParams.context, {
+    ...frontRenderParams.options,
+    markerPosition
+  });
+}
+
+function startProgressLoop() {
+  if (progressFrameId !== null || paused) return;
+  const step = () => {
+    progressFrameId = null;
+    if (paused) return;
+    updateMarkerPosition();
+    progressFrameId = requestAnimationFrame(step);
+  };
+  progressFrameId = requestAnimationFrame(step);
+}
+
+function stopProgressLoop() {
+  if (progressFrameId !== null) {
+    cancelAnimationFrame(progressFrameId);
+    progressFrameId = null;
+  }
+}
+
+
 let pauseQueue = Promise.resolve();
 let playbackRevision = 0;
 let playbackSyncRevision = 0;
@@ -69,9 +108,12 @@ function show(view) {
   });
   document.querySelector('[data-role="play-header"]').hidden = view === 'settings';
   document.querySelector('main').dataset.view = view;
-  if (view !== 'play' && view !== 'settings' && playbackTimer) {
-    clearInterval(playbackTimer);
-    playbackTimer = null;
+  if (view !== 'play' && view !== 'settings') {
+    stopProgressLoop();
+    if (playbackTimer) {
+      clearInterval(playbackTimer);
+      playbackTimer = null;
+    }
   }
 }
 
@@ -208,6 +250,8 @@ function logout() {
   currentTrackUri = null;
   currentCard = null;
   lastDevice = null;
+  frontRenderParams = null;
+  stopProgressLoop();
   if (stream && document.querySelector('main').dataset.view === 'scan') return Promise.resolve();
   stopScan();
   return startScan();
@@ -444,7 +488,7 @@ function playCardPalette() {
   };
 }
 
-async function applyCardToPreview(card) {
+async function applyCardToPreview(card, markerPosition = 0) {
   const palette = playCardPalette();
   const cardColor = /^#[\da-f]{6}$/i.test(card.card_color || '')
     ? card.card_color.toLowerCase()
@@ -477,19 +521,25 @@ async function applyCardToPreview(card) {
     `${card.playlist ? `${card.playlist}: ` : ''}Front of ${card.title} by ${artists}` +
       (statsLabel ? `. ${statsLabel}` : '')
   );
-  window.chronoCardRenderer.drawFront(front.getContext('2d', { alpha: false }), {
-    song: { title: card.title },
-    x: 0,
-    y: 0,
-    size: pixelSize,
-    palette,
-    iconColor: getComputedStyle(document.documentElement)
-      .getPropertyValue('--card-stat-icon-color').trim(),
-    colors,
-    playlistName: card.playlist || '',
-    entries,
-    artist: card.show_single_artist ? card.artists[0] || '' : card.artists.join(', '),
-    monochrome
+  const frontContext = front.getContext('2d', { alpha: false });
+    const frontOptions = {
+      song: { title: card.title },
+      x: 0,
+      y: 0,
+      size: pixelSize,
+      palette,
+      iconColor: getComputedStyle(document.documentElement)
+        .getPropertyValue('--card-stat-icon-color').trim(),
+      colors,
+      playlistName: card.playlist || '',
+      entries,
+      artist: card.show_single_artist ? card.artists[0] || '' : card.artists.join(', '),
+      monochrome
+    };
+    frontRenderParams = { context: frontContext, options: frontOptions };
+  window.chronoCardRenderer.drawFront(frontContext, {
+    ...frontOptions,
+    markerPosition
   });
 
   const back = role('play-card-back-render');
@@ -610,6 +660,10 @@ async function startTrack(id, card = null) {
       return true;
     }
     currentTrackUri = 'spotify:track:' + id;
+    if (!card) frontRenderParams = null;
+    trackProgressMs = 0;
+    trackDurationMs = 0;
+    trackProgressUpdatedAt = performance.now();
     if (!card) {
       ['play-card-front-render', 'play-card-back-render'].forEach(name => {
         const canvas = role(name);
@@ -630,6 +684,7 @@ async function startTrack(id, card = null) {
     }
     playbackRevision += 1;
     paused = false;
+    trackProgressUpdatedAt = performance.now();
     setPauseUi();
     show('play');
     message();
@@ -679,6 +734,8 @@ function setPauseUi() {
   $('pause-icon').textContent = paused ? 'play_arrow' : 'pause';
   $('btn-pause').setAttribute('aria-label', paused ? 'Play' : 'Pause');
   $('equalizer').classList.toggle('playing', !paused);
+  if (paused) stopProgressLoop();
+  else startProgressLoop();
 }
 
 function setCardFlipped(flipped) {
@@ -725,6 +782,11 @@ async function togglePause() {
 }
 
 function requestPauseState(requestedPaused) {
+  if (requestedPaused && !paused) {
+    trackProgressMs += performance.now() - trackProgressUpdatedAt;
+  } else if (!requestedPaused && paused) {
+    trackProgressUpdatedAt = performance.now();
+  }
   paused = requestedPaused;
   const revision = ++playbackRevision;
   setPauseUi();
@@ -761,7 +823,13 @@ async function syncPlayback() {
       const state = await response.json();
       if (revision !== playbackRevision || syncRevision !== playbackSyncRevision) return;
       paused = !state.is_playing;
+      if (state.item?.uri === currentTrackUri) {
+        trackProgressMs = state.progress_ms ?? 0;
+        trackDurationMs = state.item.duration_ms ?? 0;
+        trackProgressUpdatedAt = performance.now();
+      }
       await showTrackDetails(state.item);
+      updateMarkerPosition();
     }
     else {
       if (response.status === 401) showError(new Error('auth'));
@@ -794,6 +862,7 @@ async function startScan() {
     clearInterval(playbackTimer);
     playbackTimer = null;
   }
+  stopProgressLoop();
   stopScan();
   const id = ++scanRequestId;
   message();
