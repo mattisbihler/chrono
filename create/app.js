@@ -921,10 +921,7 @@ async function renderCardPreview() {
   try {
     await loadCardDataFont();
     if (renderId !== cardPreviewRenderId) return;
-    const previewSize = Number.parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue('--card-preview-max-size')
-    );
-    const pixelSize = Math.round(previewSize * PDF_DPI / 96);
+    const pixelSize = Math.round(printLayout().cardSize * PDF_DPI / 25.4);
     const palette = pdfPalette();
     const iconColor = getComputedStyle(document.documentElement)
       .getPropertyValue('--card-stat-icon-color').trim();
