@@ -92,11 +92,20 @@
             </div>
           </div>
         </details>
-        <div class="year-chart" id="year-chart" role="img"
+        <details class="export-settings">
+          <summary>Distributions</summary>
+          <div class="export-settings-content">
+            <label class="ai-batch-picker" for="distribution-type">Show distribution for
+              <select id="distribution-type" aria-label="Distribution datapoint"></select>
+            </label>
+            <div class="year-chart" id="data-chart" role="group" aria-label="Distribution of selected songs"></div>
+          </div>
+        </details>
+        <div class="year-chart" id="year-chart" role="group"
           aria-label="Distribution of selected songs by release year"></div>
         <div class="song-list-controls">
           <button class="song-filter-toggle" id="toggle-year-filters" type="button"
-            aria-label="Show year filters" title="Show year filters"
+            aria-label="Show filters" title="Show filters"
             aria-expanded="false" aria-controls="year-distribution">
             <span class="material-symbols-sharp" aria-hidden="true">filter_list</span>
           </button>
@@ -104,7 +113,7 @@
             placeholder="Filter songs or artists..." aria-label="Filter songs or artists">
           <button id="toggle-visible-selection" type="button" aria-label="Select all visible songs">Select all</button>
         </div>
-        <div class="year-distribution" id="year-distribution" aria-label="Filter songs by release year" hidden></div>
+        <div class="data-filter-groups" id="year-distribution" aria-label="Filter songs by selected datapoints" hidden></div>
         <div class="song-rows" id="song-rows"></div>
         <div class="spotify-preview-players" id="spotify-preview-players" aria-hidden="true"></div>
       </section>

@@ -577,14 +577,23 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   gap: var(--space-1);
 }
 .year-chart-row {
+  width: var(--full-size);
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) 24px;
   align-items: center;
   gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
   color: var(--text-muted);
+  font: inherit;
   font-size: var(--font-size-small);
   line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
 }
+.year-chart-row:hover { color: var(--text); }
 .year-chart-track {
   height: 8px;
   overflow: hidden;
@@ -681,6 +690,21 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   padding: var(--space-2) var(--space-1);
 }
 .year-distribution[hidden] { display: none; }
+.data-filter-groups {
+  display: grid;
+  gap: var(--space-3);
+}
+.data-filter-groups[hidden] { display: none; }
+.data-filter-group {
+  display: grid;
+  gap: var(--space-1);
+}
+.data-filter-group h2 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
 .year-filter {
   flex: 0 0 auto;
   display: inline-flex;

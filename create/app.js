@@ -32,6 +32,8 @@ let cardSpacing = false;
 let printerMargin = false;
 let yearOnly = true;
 let selectedYearFilter = null;
+let selectedDataFilters = {};
+let distributionTypeId = 'release-date';
 let aiPromptState = null;
 let musicBrainzLastRequest = 0;
 let spotifyIframeApi = null;
@@ -662,69 +664,170 @@ function importAiReleaseDates() {
   say(`Imported ${updatedValues} selected data value${updatedValues === 1 ? '' : 's'} across ${updates.length} song${updates.length === 1 ? '' : 's'}.`);
 }
 
-function renderYearDistribution() {
-  const distribution = $('year-distribution');
-  const counts = new Map();
-  const allYears = new Set();
-  songs.forEach(song => allYears.add(releaseYear(song.releaseDate) || 'Unknown'));
-  songs.filter(song => song.selected).forEach(song => {
-    const year = releaseYear(song.releaseDate) || 'Unknown';
-    counts.set(year, (counts.get(year) || 0) + 1);
-  });
-  const years = [...allYears].filter(year => year !== 'Unknown').sort((a, b) => Number(b) - Number(a));
-  if (allYears.has('Unknown')) years.push('Unknown');
+function dataPointValue(song, type) {
+  if (type.id === 'release-date') return releaseYear(song.releaseDate) || 'Unknown';
+  return type.format(song) || 'Unknown';
+}
 
-  const chartYears = years.filter(year => counts.has(year));
-  const maxCount = Math.max(1, ...chartYears.map(year => counts.get(year)));
-  const chart = chartYears.map(year => {
-    const row = document.createElement('div');
+function sortedDataPointValues(values, type) {
+  return [...values].sort((a, b) => {
+    if (a === 'Unknown') return 1;
+    if (b === 'Unknown') return -1;
+    if (type.id === 'release-date') return Number(b) - Number(a);
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
+function openDataFilters() {
+  const filters = $('year-distribution');
+  const toggle = $('toggle-year-filters');
+  filters.hidden = false;
+  toggle.setAttribute('aria-expanded', 'true');
+  toggle.setAttribute('aria-label', 'Hide filters');
+  toggle.title = 'Hide filters';
+}
+
+function applyDataFilter(type, value) {
+  const currentValue = type === 'release-date' ? selectedYearFilter : selectedDataFilters[type];
+  if (type === 'release-date') {
+    selectedYearFilter = value === null || currentValue === value ? null : value;
+  } else if (value === null) {
+    delete selectedDataFilters[type];
+  } else if (currentValue === value) {
+    delete selectedDataFilters[type];
+  } else {
+    selectedDataFilters[type] = value;
+  }
+  openDataFilters();
+  renderYearDistribution();
+  renderSongRows();
+}
+
+function renderDistributionChart(container, type, title) {
+  const allValues = new Set(songs.map(song => dataPointValue(song, type)));
+  const counts = new Map();
+  songs.filter(song => song.selected).forEach(song => {
+    const value = dataPointValue(song, type);
+    counts.set(value, (counts.get(value) || 0) + 1);
+  });
+  const values = sortedDataPointValues([...allValues].filter(value => counts.has(value)), type);
+  const maxCount = Math.max(1, ...values.map(value => counts.get(value)));
+  const rows = values.map(value => {
+    const row = document.createElement('button');
+    row.type = 'button';
     row.className = 'year-chart-row';
-    row.setAttribute('aria-hidden', 'true');
+    row.setAttribute('aria-label', `Filter by ${title}: ${value}, ${counts.get(value)} selected`);
 
     const label = document.createElement('span');
-    label.textContent = year;
+    label.textContent = value;
 
     const track = document.createElement('span');
     track.className = 'year-chart-track';
     const bar = document.createElement('span');
     bar.className = 'year-chart-bar';
-    bar.style.width = `${counts.get(year) / maxCount * 100}%`;
+    bar.style.width = `${counts.get(value) / maxCount * 100}%`;
     track.append(bar);
 
     const count = document.createElement('span');
     count.className = 'year-chart-count';
-    count.textContent = String(counts.get(year));
+    count.textContent = String(counts.get(value));
     row.append(label, track, count);
+    row.addEventListener('click', () => applyDataFilter(type.id, value));
     return row;
   });
-  const yearChart = $('year-chart');
-  yearChart.replaceChildren(...chart);
-  yearChart.setAttribute('aria-label', chartYears.length
-    ? `Distribution of selected songs by release year: ${chartYears.map(year => `${year}: ${counts.get(year)}`).join(', ')}`
-    : 'No selected songs to show in the release year distribution.');
+  container.replaceChildren(...rows);
+  container.setAttribute('aria-label', values.length
+    ? `Distribution of selected songs by ${title}: ${values.map(value => `${value}: ${counts.get(value)}`).join(', ')}`
+    : `No selected songs to show in the ${title} distribution.`);
+}
 
-  const makeFilter = (year, label, count) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'year-filter';
-    const yearLabel = document.createElement('span');
-    yearLabel.textContent = label;
-    const yearCount = document.createElement('span');
-    yearCount.className = 'year-filter-count';
-    yearCount.textContent = String(count);
-    button.append(yearLabel, yearCount);
-    button.setAttribute('aria-pressed', String(selectedYearFilter === year));
-    button.addEventListener('click', () => {
-      selectedYearFilter = year;
-      renderYearDistribution();
-      renderSongRows();
+function makeDataFilter(type, value, label, count, active) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'year-filter';
+  const valueLabel = document.createElement('span');
+  valueLabel.textContent = label;
+  const valueCount = document.createElement('span');
+  valueCount.className = 'year-filter-count';
+  valueCount.textContent = String(count);
+  button.append(valueLabel, valueCount);
+  button.setAttribute('aria-pressed', String(active));
+  button.addEventListener('click', () => applyDataFilter(type.id, value));
+  return button;
+}
+
+function renderDataFilters(selectedTypes) {
+  const filters = $('year-distribution');
+  const groups = selectedTypes.map(type => {
+    const group = document.createElement('section');
+    group.className = 'data-filter-group';
+    const heading = document.createElement('h2');
+    heading.textContent = typeof type.label === 'function' ? type.label(yearOnly) : type.label;
+    const choices = document.createElement('div');
+    choices.className = 'year-distribution';
+    const values = sortedDataPointValues(
+      new Set(songs.map(song => dataPointValue(song, type))),
+      type
+    );
+    const counts = new Map();
+    songs.filter(song => song.selected).forEach(song => {
+      const value = dataPointValue(song, type);
+      counts.set(value, (counts.get(value) || 0) + 1);
     });
-    return button;
-  };
-  distribution.replaceChildren(
-    makeFilter(null, 'All years', songs.filter(song => song.selected).length),
-    ...years.map(year => makeFilter(year, year, counts.get(year) || 0))
+    const activeValue = type.id === 'release-date' ? selectedYearFilter : selectedDataFilters[type.id];
+    choices.append(makeDataFilter(
+      type.id,
+      null,
+      type.id === 'release-date' ? 'All years' : 'All',
+      songs.filter(song => song.selected).length,
+      activeValue === null || activeValue === undefined
+    ));
+    values.forEach(value => choices.append(makeDataFilter(
+      type.id,
+      value,
+      value,
+      counts.get(value) || 0,
+      activeValue === value
+    )));
+    group.append(heading, choices);
+    return group;
+  });
+  filters.replaceChildren(...groups);
+}
+
+function renderYearDistribution() {
+  const selectedTypes = selectedCardDataTypes();
+  const filterTypes = [
+    CARD_DATA_TYPES[0],
+    ...selectedTypes.filter(type => type.id !== 'release-date')
+  ];
+  const selectedTypeIds = new Set(filterTypes.map(type => type.id));
+  Object.keys(selectedDataFilters).forEach(typeId => {
+    if (!selectedTypeIds.has(typeId)) delete selectedDataFilters[typeId];
+  });
+
+  const selector = $('distribution-type');
+  const currentType = selectedTypes.some(type => type.id === distributionTypeId)
+    ? distributionTypeId
+    : selectedTypes[0].id;
+  distributionTypeId = currentType;
+  selector.replaceChildren(...selectedTypes.map(type => {
+    const option = document.createElement('option');
+    option.value = type.id;
+    option.textContent = typeof type.label === 'function' ? type.label(yearOnly) : type.label;
+    return option;
+  }));
+  selector.value = currentType;
+  const distributionType = CARD_DATA_TYPES.find(type => type.id === currentType);
+  renderDistributionChart($('year-chart'), CARD_DATA_TYPES[0], 'release year');
+  renderDistributionChart(
+    $('data-chart'),
+    distributionType,
+    typeof distributionType.label === 'function'
+      ? distributionType.label(yearOnly).toLocaleLowerCase()
+      : distributionType.label.toLocaleLowerCase()
   );
+  renderDataFilters(filterTypes);
 }
 
 function visibleSongs() {
@@ -733,9 +836,13 @@ function visibleSongs() {
     .filter(({ song }) => {
       const year = releaseYear(song.releaseDate) || 'Unknown';
       const matchesYear = selectedYearFilter === null || year === selectedYearFilter;
+      const matchesDataFilters = Object.entries(selectedDataFilters).every(([typeId, value]) => {
+        const type = CARD_DATA_TYPES.find(item => item.id === typeId);
+        return type && dataPointValue(song, type) === value;
+      });
       const matchesSearch = !search ||
         `${song.title} ${song.artist}`.toLocaleLowerCase().includes(search);
-      return matchesYear && matchesSearch;
+      return matchesYear && matchesDataFilters && matchesSearch;
     });
 }
 
@@ -754,7 +861,11 @@ function makeSongDataInput(value, label, placeholder, onChange, inputMode = 'tex
   input.value = value;
   input.placeholder = placeholder;
   input.setAttribute('aria-label', label);
-  input.addEventListener('change', () => onChange(input.value.trim()));
+  input.addEventListener('change', () => {
+    onChange(input.value.trim());
+    renderYearDistribution();
+    renderSongRows();
+  });
   return input;
 }
 
@@ -790,8 +901,6 @@ function makeSongDataEditor(type, song, index) {
     const date = makeSongDataInput(song.releaseDate, `Song ${index + 1} release date`, 'YYYY or MM/YYYY', value => {
       song.dateEdited = true;
       song.releaseDate = value;
-      renderYearDistribution();
-      renderSongRows();
     });
     date.classList.add('song-date');
     date.dataset.songIndex = String(index);
@@ -1214,6 +1323,8 @@ function updatePlaylistTitle() {
 
 function showSongList() {
   selectedYearFilter = null;
+  selectedDataFilters = {};
+  distributionTypeId = 'release-date';
   renderSongList();
   loadSpotifyIframeApi();
   form.hidden = true;
@@ -1241,6 +1352,8 @@ function savePlaylistState() {
       printerMargin,
       yearOnly,
       selectedYearFilter,
+      selectedDataFilters,
+      distributionTypeId,
       songSearch: $('song-search').value,
       cardDataTypes: selectedCardDataTypes().map(type => type.id),
       aiBatchSize: $('ai-batch-size').value,
@@ -1316,6 +1429,16 @@ function restorePlaylistState(savedState) {
   selectedYearFilter = typeof settings.selectedYearFilter === 'string'
     ? settings.selectedYearFilter
     : null;
+  selectedDataFilters = settings.selectedDataFilters &&
+    typeof settings.selectedDataFilters === 'object' &&
+    !Array.isArray(settings.selectedDataFilters)
+    ? Object.fromEntries(Object.entries(settings.selectedDataFilters)
+      .filter(([typeId, value]) =>
+        CARD_DATA_TYPES.some(type => type.id === typeId) && typeof value === 'string'))
+    : {};
+  distributionTypeId = typeof settings.distributionTypeId === 'string'
+    ? settings.distributionTypeId
+    : 'release-date';
   document.querySelector('main').dataset.color = monochrome ? 'monochrome' : 'color';
   $('color-mode').setAttribute('aria-pressed', String(monochrome));
   $('duplex-mode').setAttribute('aria-pressed', String(duplex));
@@ -1883,7 +2006,13 @@ $('year-only-mode').addEventListener('click', event => {
   const label = yearOnly ? 'Show year only on cards' : 'Show month and year on cards';
   event.currentTarget.setAttribute('aria-label', label);
   event.currentTarget.title = label;
+  renderYearDistribution();
   renderCardPreview();
+});
+$('distribution-type').addEventListener('change', event => {
+  distributionTypeId = event.currentTarget.value;
+  renderYearDistribution();
+  savePlaylistState();
 });
 $('copy-ai-prompt').addEventListener('click', copyAiReleaseDatePrompt);
 $('import-ai-years').addEventListener('click', importAiReleaseDates);
@@ -1905,7 +2034,7 @@ $('toggle-year-filters').addEventListener('click', event => {
   filters.hidden = !filters.hidden;
   const expanded = !filters.hidden;
   event.currentTarget.setAttribute('aria-expanded', String(expanded));
-  const label = `${expanded ? 'Hide' : 'Show'} year filters`;
+  const label = `${expanded ? 'Hide' : 'Show'} filters`;
   event.currentTarget.setAttribute('aria-label', label);
   event.currentTarget.title = label;
 });
@@ -1936,6 +2065,7 @@ document.querySelectorAll('[data-card-data]').forEach(input => {
     }
     const invalidated = invalidateAiPromptState('Selected datapoints changed. Copy a new batch prompt before importing.');
     if (!invalidated) say('');
+    renderYearDistribution();
     renderSongRows();
   });
 });
