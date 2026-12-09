@@ -615,6 +615,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .year-chart-row {
   width: var(--full-size);
+  min-height: var(--space-0);
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) 24px;
   align-items: center;
@@ -632,7 +633,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .year-chart-row:hover { color: var(--text); }
 .year-chart-track {
-  height: var(--space-1);
+  height: var(--space-2);
   overflow: hidden;
   background: var(--surface);
 }

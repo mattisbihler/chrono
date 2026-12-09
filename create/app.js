@@ -752,9 +752,6 @@ function makeDataFilter(type, value, label, count, active) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'year-filter';
-  button.dataset.filterType = type.id;
-  if (value === null) button.dataset.filterAll = 'true';
-  else button.dataset.filterValue = value;
   const valueLabel = document.createElement('span');
   valueLabel.textContent = label;
   const valueCount = document.createElement('span');
@@ -762,6 +759,7 @@ function makeDataFilter(type, value, label, count, active) {
   valueCount.textContent = String(count);
   button.append(valueLabel, valueCount);
   button.setAttribute('aria-pressed', String(active));
+  button.addEventListener('click', () => applyDataFilter(type.id, value));
   return button;
 }
 
@@ -2047,12 +2045,6 @@ $('toggle-year-filters').addEventListener('click', event => {
   const label = `${expanded ? 'Hide' : 'Show'} filters`;
   event.currentTarget.setAttribute('aria-label', label);
   event.currentTarget.title = label;
-});
-$('year-distribution').addEventListener('click', event => {
-  const button = event.target.closest('.year-filter');
-  if (!button || !event.currentTarget.contains(button)) return;
-  const value = button.hasAttribute('data-filter-all') ? null : button.dataset.filterValue;
-  applyDataFilter(button.dataset.filterType, value);
 });
 $('download').addEventListener('click', () => {
   const selectedSongs = songs.filter(song => song.selected);
