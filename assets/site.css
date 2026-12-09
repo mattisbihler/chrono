@@ -1107,17 +1107,12 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   border: var(--frame-width) solid var(--text);
 }
 
-.play-content {
-  display: block;
-}
+.play-content { display: flex; }
 .play-card {
-  position: fixed;
-  top: 50%;
-  left: 50%;
+  position: relative;
   width: var(--viewfinder-size);
   aspect-ratio: var(--aspect-square);
   perspective: var(--card-preview-perspective);
-  transform: translate(-50%, -50%);
   pointer-events: auto;
 }
 .play-card-scene {
