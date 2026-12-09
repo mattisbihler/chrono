@@ -1623,6 +1623,7 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   context.fillRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
   context.strokeRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
 
+  context.fillStyle = colors.foreground;
   entries.forEach(({ id, value }, index) => {
     const column = singleStat ? 0 : index % 2;
     const row = singleStat ? 0 : Math.floor(index / 2);
