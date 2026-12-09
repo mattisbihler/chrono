@@ -8,7 +8,7 @@
   <title>Create QR Codes · Chrono</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,arrow_back,attach_money,calendar_today,chat_bubble,download,filter_list,graphic_eq,hourglass_empty,leaderboard,pause,play_arrow,sell,settings,smart_display&display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,arrow_back,attach_money,calendar_today,chat_bubble,download,filter_list,graphic_eq,hourglass_empty,keyboard_arrow_right,leaderboard,pause,play_arrow,sell,settings,smart_display&display=block">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
@@ -31,7 +31,7 @@
       <p class="status" id="status" role="status" aria-live="polite"></p>
       <section class="song-list" id="song-list" hidden aria-label="Playlist songs">
         <details class="export-settings">
-          <summary>Export settings</summary>
+          <summary>Export settings<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
           <div class="export-settings-content">
             <div class="create-toolbar-options" aria-label="Card options">
               <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white printing" title="Black and white printing" aria-pressed="false">B/W</button>
@@ -66,7 +66,7 @@
           </div>
         </details>
         <details class="export-settings">
-          <summary>AI export</summary>
+          <summary>AI export<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
           <div class="export-settings-content">
             <div class="ai-tools">
               <label class="ai-batch-picker" for="ai-batch-size">Songs per batch
@@ -93,7 +93,7 @@
           </div>
         </details>
         <details class="export-settings">
-          <summary>Distributions</summary>
+          <summary>Distributions<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
           <div class="export-settings-content">
             <label class="ai-batch-picker" for="distribution-type">Show distribution for
               <select id="distribution-type" aria-label="Distribution datapoint"></select>

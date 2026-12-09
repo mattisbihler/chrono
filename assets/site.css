@@ -425,9 +425,21 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
 }
 .export-settings summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: var(--space-3) var(--space-4);
   font-weight: var(--font-weight-bold);
   cursor: pointer;
+  list-style: none;
+}
+.export-settings summary::-webkit-details-marker { display: none; }
+.export-settings summary::marker { content: ""; }
+.export-settings[open] .export-settings-icon { transform: rotate(90deg); }
+.export-settings-icon.material-symbols-sharp {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  font-size: var(--icon-size);
 }
 .export-settings-content {
   display: grid;
