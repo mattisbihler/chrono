@@ -58,6 +58,11 @@ playlistList.addEventListener('click', event => {
     const library = readPlaylistLibrary();
     const playlists = library.playlists.filter(playlist => playlist.id !== removeButton.dataset.playlistId);
     localStorage.setItem(PLAYLIST_LIBRARY_KEY, JSON.stringify({ ...library, playlists }));
+    try {
+      localStorage.removeItem(`chrono_session_${removeButton.dataset.playlistId}`);
+    } catch (error) {
+      console.error('Unable to remove the saved playlist session.', error);
+    }
     renderPlaylistLibrary();
   } catch (error) {
     showPlaylistLibraryError(error);
