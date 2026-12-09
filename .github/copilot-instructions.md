@@ -28,7 +28,7 @@ Each item below is a decision the user made. Do not reverse it.
 - After scanning, replace the camera square with a distinct card preview in the same square. Its back side shows the play indicator instead of a QR code; its turned-over side shows the track title, artist, and non-null card stats. Below it, show square icon-only controls for turning over the card, play/pause, and next card.
 - Keep the camera viewfinder and post-scan card preview at the same screen position. Match the viewfinder's inner square to the square around the card-back playing indicator.
 - Render the turned-over play-card front with the shared create-preview renderer and Supabase card data. Keep the create QR-card back styling, replacing the QR code with the centered playing indicator.
-- In the normal/back-side view, show only playback controls and the subtle playing indicator. When the card is turned over, show the track title, artist, and any non-null card stats; never show album or cover art.
+- In the normal/back-side view, show only playback controls and the subtle playing indicator. When the card is turned over, show the track title, artist, and any non-null card stats; never show play or cover art.
 - Play and pause use Material Symbols Sharp (`play_arrow` and `pause`) and are centered horizontally and vertically in the button.
 - The play button has a 1px `--border` outline, like the frame around the QR code.
 - The play icon has square corners and matches the pause icon in shape and visual weight. No icon has rounded corners.
@@ -270,7 +270,7 @@ Define these in `:root` in `assets/site.css`:
 - Text on pastel: title and selected data in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
 - The divider line has the same color and thickness in color and black-and-white modes. It must stay visible in grayscale.
 - The small square icon has no radius.
-- When multiple card-data values are shown, use Material Symbols Sharp icons: `calendar_today`, `schedule`, `search`, `album`, `sell`, `leaderboard`, `lyrics`, and `attach_money`, in that order. Omit the data icon when exactly one value is shown. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels when icons are present.
+- When multiple card-data values are shown, use Material Symbols Sharp icons: `calendar_today`, `schedule`, `search`, `play_arrow`, `album`, `leaderboard`, `lyrics`, and `attach_money`, in that order. Omit the data icon when exactly one value is shown. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels when icons are present.
 - Grid gap between cards on screen: `16px`.
 
 ### 7.7 QR card (back)

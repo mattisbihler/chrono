@@ -445,7 +445,7 @@ function cardStatEntries(card) {
     ['release_date', 'release-date', 'Release date', 'calendar_today', formatReleaseYear],
     ['song_length', 'duration', 'Song length', 'schedule', value => value],
     ['shazam_searches', 'shazam-tags', 'Shazam searches', 'search', formatCardNumber],
-    ['spotify_streams', 'spotify-streams', 'Spotify streams', 'play', formatCardNumber],
+    ['spotify_streams', 'spotify-streams', 'Spotify streams', 'play_arrow', formatCardNumber],
     ['units_sold', 'units-sold', 'Units sold', 'album', formatCardNumber],
     ['peak_chart_position', 'peak-chart', 'Peak chart position', 'leaderboard', formatCardNumber],
     ['song_word_count', 'word-count', 'Song word count', 'lyrics', formatCardNumber],

@@ -119,7 +119,7 @@ const CARD_DATA_SYMBOLS = {
   'release-date': 'calendar_today',
   duration: 'schedule',
   'shazam-tags': 'search',
-  'spotify-streams': 'play',
+  'spotify-streams': 'play_arrow',
   'units-sold': 'album',
   'peak-chart': 'leaderboard',
   'word-count': 'lyrics',
