@@ -918,8 +918,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-align: center;
 }
 .card-stat-value {
+  min-width: 0;
   max-width: 100%;
+  flex: 0 1 auto;
   overflow: hidden;
+  color: var(--card-foreground);
   font-size: var(--font-size-card-stat);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-tight);
