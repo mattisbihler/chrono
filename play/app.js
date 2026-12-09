@@ -64,16 +64,87 @@ const scannedCardCodes = new Map();
 let cardLookupInProgress = false;
 
 function show(view) {
-  ['scan', 'play'].forEach(id => { $(id).hidden = id !== view; });
+  ['scan', 'play', 'play-settings'].forEach(id => {
+    $(id).hidden = id !== (view === 'settings' ? 'play-settings' : view);
+  });
+  document.querySelector('[data-role="play-header"]').hidden = view === 'settings';
   document.querySelector('main').dataset.view = view;
-  if (view !== 'play' && playbackTimer) {
+  if (view !== 'play' && view !== 'settings' && playbackTimer) {
     clearInterval(playbackTimer);
     playbackTimer = null;
   }
 }
 
+let viewBeforeSettings = 'scan';
+
+function openPlaySettings() {
+  if (document.querySelector('main').dataset.view !== 'settings') {
+    viewBeforeSettings = document.querySelector('main').dataset.view === 'play' ? 'play' : 'scan';
+    if (viewBeforeSettings === 'scan') stopScan();
+    show('settings');
+    void refreshDevices(true);
+  }
+}
+
+function closePlaySettings() {
+  if (document.querySelector('main').dataset.view !== 'settings') return;
+  show(viewBeforeSettings);
+  if (viewBeforeSettings === 'scan') void startScan();
+}
+
 function message(text = '') {
   $('message').textContent = text;
+}
+
+function setSettingsMessage(text = '') {
+  $('play-settings-status').textContent = text;
+}
+
+function hasOrientationReading(timeout) {
+  return new Promise(resolve => {
+    let timer;
+    const finish = available => {
+      clearTimeout(timer);
+      window.removeEventListener('deviceorientation', onOrientation);
+      resolve(available);
+    };
+    const onOrientation = event => {
+      if (Number.isFinite(event.beta) && Number.isFinite(event.gamma)) finish(true);
+    };
+    window.addEventListener('deviceorientation', onOrientation);
+    timer = setTimeout(() => finish(false), timeout);
+  });
+}
+
+function setMotionAvailable(available) {
+  const input = document.querySelector('[data-role="flip-to-play"]');
+  const setting = document.querySelector('[data-role="motion-setting"]');
+  input.disabled = !available;
+  setting.classList.toggle('is-disabled', !available);
+  if (!available) {
+    input.checked = false;
+    try {
+      localStorage.setItem(FLIP_TO_PLAY_KEY, 'false');
+    } catch (error) {
+      setSettingsMessage('Error: Browser storage is unavailable.');
+      console.error('Unable to save the playback setting.', error);
+    }
+    document.querySelector('[data-role="motion-support"]').textContent =
+      'Unavailable: this device has no accessible motion sensor.';
+    return;
+  }
+  document.querySelector('[data-role="motion-support"]').textContent =
+    'When enabled, turn the screen face down to start playback.';
+}
+
+function saveFlipToPlay() {
+  try {
+    localStorage.setItem(FLIP_TO_PLAY_KEY, String($('play-settings').querySelector('[data-role="flip-to-play"]').checked));
+    setSettingsMessage('Saved: Playback settings are updated.');
+  } catch (error) {
+    setSettingsMessage('Error: Browser storage is unavailable.');
+    console.error('Unable to save the playback setting.', error);
+  }
 }
 
 const random = size => Array.from(crypto.getRandomValues(new Uint8Array(size)),
@@ -917,6 +988,60 @@ $('btn-flip').addEventListener('click', () => {
 });
 $('device-select').addEventListener('change', changeDevice);
 $('btn-refresh-devices').addEventListener('click', refreshDevices);
+document.querySelector('[data-role="play-settings-open"]').addEventListener('click', event => {
+  event.preventDefault();
+  if (location.hash !== '#settings') location.hash = 'settings';
+});
+document.querySelector('[data-role="play-settings-back"]').addEventListener('click', event => {
+  event.preventDefault();
+  if (location.hash) location.hash = 'play';
+  else closePlaySettings();
+});
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#settings') openPlaySettings();
+  else closePlaySettings();
+});
+const flipToPlayInput = document.querySelector('[data-role="flip-to-play"]');
+try {
+  flipToPlayInput.checked = localStorage.getItem(FLIP_TO_PLAY_KEY) === 'true';
+} catch (error) {
+  setSettingsMessage('Error: Browser storage is unavailable.');
+  console.error('Unable to read the playback setting.', error);
+}
+if (typeof window.DeviceOrientationEvent === 'undefined') {
+  setMotionAvailable(false);
+} else if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+  setMotionAvailable(true);
+} else {
+  hasOrientationReading(1500).then(setMotionAvailable);
+}
+flipToPlayInput.addEventListener('change', async () => {
+  if (flipToPlayInput.checked && window.DeviceOrientationEvent
+    && typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const permission = await window.DeviceOrientationEvent.requestPermission();
+      if (permission !== 'granted') {
+        flipToPlayInput.checked = false;
+        document.querySelector('[data-role="motion-support"]').textContent =
+          'Motion sensor permission was not granted.';
+        saveFlipToPlay();
+        return;
+      }
+      if (!await hasOrientationReading(1500)) {
+        setMotionAvailable(false);
+        saveFlipToPlay();
+        return;
+      }
+    } catch (error) {
+      flipToPlayInput.checked = false;
+      document.querySelector('[data-role="motion-support"]').textContent =
+        'Motion sensor permission could not be requested.';
+      console.error('Unable to access the device motion sensor.', error);
+      return;
+    }
+  }
+  saveFlipToPlay();
+});
 window.addEventListener('pagehide', stopScan);
 
 async function recoverScanWithMessage() {
@@ -974,5 +1099,6 @@ async function recoverScanWithMessage() {
     return;
   }
 
-  await startScan();
+  if (location.hash === '#settings') openPlaySettings();
+  else await startScan();
 })();

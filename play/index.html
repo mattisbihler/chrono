@@ -13,8 +13,11 @@
 </head>
 <body>
   <main class="app-shell scanner-shell" data-view="scan">
-    <header class="app-header">
+    <header class="app-header" data-role="play-header">
       <a class="back" id="home" href="../" aria-label="Back to home"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
+      <a class="back play-settings-link" href="#settings" data-role="play-settings-open" aria-label="Play settings" title="Play settings">
+        <span class="material-symbols-sharp" aria-hidden="true">settings</span>
+      </a>
     </header>
     <section class="scanner-content" id="scan" hidden aria-label="QR scanner">
       <div class="viewfinder">
@@ -47,13 +50,29 @@
           <span class="material-symbols-sharp" aria-hidden="true">skip_next</span>
         </button>
       </div>
-      <div class="device-picker">
-        <label for="device-select">Play on</label>
-        <select id="device-select" aria-label="Spotify playback device">
-          <option value="auto">Automatic</option>
-          <option value="phone">This phone</option>
-        </select>
-        <button class="device-refresh" id="btn-refresh-devices" type="button">Refresh devices</button>
+    </section>
+    <section class="play-settings" id="play-settings" hidden aria-label="Play settings">
+      <header class="app-header">
+        <a class="back" href="#play" data-role="play-settings-back" aria-label="Back to play" title="Back to play">
+          <span class="material-symbols-sharp" aria-hidden="true">arrow_back</span>
+        </a>
+      </header>
+      <div class="page-content play-settings-content">
+        <h1>Play settings</h1>
+        <div class="device-picker">
+          <label for="device-select">Play on</label>
+          <select id="device-select" aria-label="Spotify playback device">
+            <option value="auto">Automatic</option>
+            <option value="phone">This phone</option>
+          </select>
+          <button class="device-refresh" id="btn-refresh-devices" type="button">Refresh devices</button>
+        </div>
+        <label class="settings-toggle" data-role="motion-setting">
+          <input data-role="flip-to-play" type="checkbox" disabled>
+          <span>Turn your phone over before music starts playing</span>
+        </label>
+        <p class="settings-help" data-role="motion-support">Checking for a motion sensor…</p>
+        <p class="status" id="play-settings-status" role="status" aria-live="polite"></p>
       </div>
     </section>
     <p class="status" id="message" role="status" aria-live="polite"></p>
