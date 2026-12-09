@@ -1,98 +1,55 @@
 # Chrono
 
-A small static site for creating Spotify song QR cards and playing them with a
-phone scanner. The interface uses a minimal monochrome dark theme.
+Chrono is a lightweight web app for generating and playing a custom music-timeline card game using your own Spotify playlists. Convert any playlist into printable QR-code cards stamped with original release years and optional trivia, then scan them with your phone for blind playback—keeping track titles, artists, and cover art hidden while players guess.
 
-## Project structure
+## Card Preview
+
+<!-- Replace the placeholder paths below with your own screenshots or card renders -->
+| Card Front | Card Back |
+| :---: | :---: |
+| ![Card Front](assets/card-front.png) | ![Card Back](assets/card-back.png) |
+
+## Features
+
+- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, resolves earliest release dates via MusicBrainz and Spotify, and formats cards with optional metadata (track length, custom trivia) for browser printing.
+- **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and triggers playback on your active Spotify device without revealing song details on screen.
+- **Zero Backend Server**: Runs entirely as a static site backed by Supabase and Spotify's PKCE OAuth flow.
+
+## Project Structure
 
 ```text
 .
 ├── index.html          # Landing page
-├── assets/
-│   └── site.css        # Shared design tokens, screen styles, and print layout
-├── js/
-│   └── supabase.js     # Shared Supabase URL and publishable-key configuration
-├── supabase/
-│   └── schema.sql      # Cards table, RLS policies, and owner-checked update RPC
-├── settings/
-│   ├── index.html      # Spotify client ID and playback settings
-│   └── app.js           # Saves settings and checks orientation sensor availability
-├── play/
-│   ├── index.html      # Camera scanner, Spotify sign-in, and playback controls
-│   └── app.js          # Scanner and Spotify playback
-├── create/
-│   ├── index.html      # Playlist input and printable QR-card generation
-│   └── app.js          # Spotify playlist editing, card options, and QR generation
+├── assets/site.css     # UI styling and print layout
+├── js/supabase.js      # Supabase client configuration
+├── supabase/schema.sql # Database schema and Row-Level Security policies
+├── create/             # Playlist import, metadata editor, and print view
+├── play/               # QR camera scanner and blind playback controller
+└── settings/           # Device and sensor preferences
 ```
+## Self-Hosting
 
-The scanner shows only playback controls and a subtle indicator, never the
-track's identifying details. Choose **Play on** to use the current Spotify
-device, a connected device, or Spotify on the phone. QR cards can be printed
-from the browser's print dialog.
+Because Spotify apps in **Development Mode** are limited to 5 explicitly allowlisted accounts, any public GitHub Pages preview is view-only for external visitors. To play with your own account, deploy your own instance:
 
-When a playlist is loaded, Spotify track data supplies duration and a fallback
-album release date; the browser checks MusicBrainz for each matching recording's
-first-release date. The card-data selector above the song list controls which
-facts appear below the divider on the fronts; release year is selected by
-default. Each selected value is paired with an accessible 16x16 line icon
-instead of a text label.
+1. **Database (Supabase)**
+   - Create a free Supabase project and run `supabase/schema.sql` in the SQL Editor.
+   - Add your project URL and **publishable (anon) key** to `js/supabase.js` *(never commit a `service_role` or secret key)*.
+2. **Spotify Developer App**
+   - Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) *(requires Spotify Premium)* with the **Web API** enabled.
+   - Add your exact Redirect URIs (including trailing slashes):
+     - `https://<your-username>.github.io/chrono/play/`
+     - `https://<your-username>.github.io/chrono/create/`
+   - Add up to 5 player emails under **User Management**.
+3. **Configure & Deploy**
+   - Replace `YOUR_SPOTIFY_CLIENT_ID` in `play/app.js` and `create/app.js` with your Client ID *(never embed a Client Secret)*.
+   - Update the `/chrono/play/` route if hosting under a different repository name or custom domain, and serve over `HTTPS` (or `localhost` for local testing).
 
-Use **Songs per batch** to put the entire playlist into one research prompt or
-choose a size of 5, 10, 20, or 50 songs. When using multiple batches, select a
-**Prompt batch** to copy a prompt for the selected datapoints. Paste each JSON
-array into the response box and merge it into the matching playlist songs.
-Imported records are checked against the original playlist index, title, artist,
-current batch, and selected fields; song length is excluded because Spotify
-provides it. Selected card-data fields can also be edited directly in the list,
-with a matching icon.
+## Legal & Disclaimer
 
-Spotify's Web API does not expose stream totals or Shazam recognitions. The
-[Spotontrack API](https://www.spotontrack.com/api-documentation) provides some
-of these analytics but requires a paid subscription and an API key, which must
-not be embedded in this public static site. Sales and earnings may not have
-reliable public figures; the research prompt asks for null rather than
-unsupported claims. The **Year**/**Month** option switches release dates
-between year-only and month/year display.
+- **Non-Affiliation**: Chrono is an independent, non-commercial open-source project inspired by music-guessing party games such as *Hitster*. It is not affiliated with, endorsed by, sponsored by, or associated with *Hitster* (Jumbo Group) or Spotify AB. All product names, logos, and trademarks are the property of their respective owners.
+- **No Copyrighted Content Included**: This repository contains no audio files, album artwork, proprietary rulesets, or pre-made song decks.
+- **Third-Party Terms & Personal Use**: Playback relies on each user's own authenticated Spotify Premium account and developer credentials, and release metadata is fetched via MusicBrainz. Users are responsible for complying with the [Spotify Developer Terms](https://developer.spotify.com/terms) and applicable copyright laws, and for restricting generated cards to personal, non-commercial use.
 
-## Supabase setup
+## License
 
-Run `supabase/schema.sql` in the Supabase SQL Editor. Then paste the project URL
-and publishable key into `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in
-`js/supabase.js`; the same shared file is loaded by the create and play pages.
-Use only the publishable key in this public site, never a `service_role` or
-`sb_secret_` key. Generated QR cards point to `/chrono/play/?id=<card_id>` and
-load their card data from Supabase.
-
-## Spotify setup
-
-Create a Spotify app with the Web API enabled. In its settings, add the exact
-redirect URLs for the scanner and QR-card pages:
-
-- `https://mattisbihler.github.io/chrono/play/`
-- `https://mattisbihler.github.io/chrono/create/`
-
-Spotify requires an exact match, including scheme, hostname, path, and trailing
-slash. Both pages use the same public client ID. The Settings page can save a
-custom client ID in this browser; clearing it restores the default ID from each
-page's `app.js`. On supported devices, the Settings page can also enable
-face-down playback using the device orientation sensor.
-
-Serve the project over HTTPS (or localhost during development); camera access
-and Spotify's authorization flow do not work when opening the pages as `file:`
-URLs.
-
-If playback has no available Spotify device, the scanner tries to open the
-Spotify app on mobile and retry. Browsers and mobile operating systems control
-whether an app can be opened from the background, so this is best-effort.
-
-## Website access
-
-The source repository is private, but the GitHub Pages site is currently public
-at <https://mattisbihler.github.io/chrono/>. Making the repository private does
-not make its Pages site private. GitHub only offers private Pages sites to
-organizations using GitHub Enterprise Cloud. Otherwise, the site needs to be
-hosted behind an authentication service; a password prompt added to this
-static site's JavaScript would not prevent visitors from accessing its files.
-
-The Spotify client ID is public by design. Do not put a Spotify client secret
-in this static site.
+This project is open source and available under the [MIT License](LICENSE).
