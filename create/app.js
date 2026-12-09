@@ -545,7 +545,9 @@ async function persistImportedSongs(importedSongs, playlist) {
 
   const earliestBySpotifyId = new Map();
   (existingRows || []).forEach(row => {
-    if (!earliestBySpotifyId.has(row.spotify_id)) earliestBySpotifyId.set(row.spotify_id, row);
+    if (row.session_id === activeSessionId && !earliestBySpotifyId.has(row.spotify_id)) {
+      earliestBySpotifyId.set(row.spotify_id, row);
+    }
   });
   const usedIds = new Set((existingRows || []).map(row => row.id));
   const rowsToInsert = [];
