@@ -25,8 +25,8 @@ Each item below is a decision the user made. Do not reverse it.
 
 ### 2.1 Scanner (play page)
 
-- After scanning, replace the camera square with a distinct card preview in the same square. Its back side shows the play indicator instead of a QR code; its turned-over side shows only the track title and artist. Below it, show square icon-only controls for turning over the card, play/pause, and next card.
-- In the normal/back-side view, show only playback controls and the subtle playing indicator. When the card is turned over, show only the track title and artist; never show album, cover art, or any other metadata.
+- After scanning, replace the camera square with a distinct card preview in the same square. Its back side shows the play indicator instead of a QR code; its turned-over side shows the track title, artist, and non-null card stats. Below it, show square icon-only controls for turning over the card, play/pause, and next card.
+- In the normal/back-side view, show only playback controls and the subtle playing indicator. When the card is turned over, show the track title, artist, and any non-null card stats; never show album or cover art.
 - Play and pause use Material Symbols Sharp (`play_arrow` and `pause`) and are centered horizontally and vertically in the button.
 - The play button has a 1px `--border` outline, like the frame around the QR code.
 - The play icon has square corners and matches the pause icon in shape and visual weight. No icon has rounded corners.
@@ -318,7 +318,7 @@ Define these in `:root` in `assets/site.css`:
 
 Run this before reporting a change as done:
 
-- Play page: metadata is visible only on the turned-over card, and only the title and artist appear. Play and pause are centered. The layout works at a 375 px width.
+- Play page: metadata is visible only on the turned-over card, with title, artist, and non-null card stats. Play and pause are centered. The layout works at a 375 px width.
 - Create page: Download keeps the list on screen. Select-all works with filters active. Search and year filters work. Dates are editable. The JSON field appears only after the prompt has been copied.
 - Create list status spacing remains in place after Download, even when the status message is empty.
 - Print preview on A4, margins none, background graphics on, for:
@@ -332,7 +332,7 @@ Run this before reporting a change as done:
 
 ## 11. Summary of prohibited changes
 
-- Showing track metadata on the scanner or normal/back-side view; the turned-over card may show only title and artist.
+- Showing track metadata on the scanner or normal/back-side view; the turned-over card may show only title, artist, and non-null card stats.
 - Adding a Spotify client secret, or changing the redirect URIs.
 - Making Download replace or alter the on-screen list.
 - Adding any border-radius, box-shadow, or gradient.
@@ -401,3 +401,4 @@ Run this before reporting a change as done:
 - 2026-12-09: Show the playlist name above the song title on each card front, at the same size as the back wordmark.
 - 2026-12-09: Allow only song title and artist on the turned-over play-page card preview.
 - 2026-12-09: Replace the scanner square after scanning with a distinct flip-card preview and three square icon controls.
+- 2026-12-09: Show Supabase card stats on the turned-over play-page card.

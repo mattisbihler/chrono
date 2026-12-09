@@ -42,6 +42,7 @@ let tokenRefreshPromise = null;
 let selectedDevice = 'auto';
 let spotifyDevices = [];
 let currentTrackUri = null;
+let currentCard = null;
 let pendingFlipResolve = null;
 let jsQrPromise = null;
 const scanSize = 480;
@@ -295,6 +296,131 @@ function parseTrack(text) {
   return match ? match[1] : null;
 }
 
+function parseCardId(value) {
+  const text = String(value || '').trim();
+  if (/^[A-Za-z0-9]{10}$/.test(text)) return text;
+  try {
+    return new URL(text, location.href).searchParams.get('id');
+  } catch {
+    return null;
+  }
+}
+
+function cardStatEntries(card) {
+  const fields = [
+    ['release_date', 'Release date', 'calendar_today', value => value],
+    ['song_length', 'Song length', 'hourglass_empty', value => value],
+    ['shazam_searches', 'Shazam searches', 'graphic_eq', formatCardNumber],
+    ['spotify_streams', 'Spotify streams', 'smart_display', formatCardNumber],
+    ['units_sold', 'Units sold', 'sell', formatCardNumber],
+    ['peak_chart_position', 'Peak chart position', 'leaderboard', value => `#${formatCardNumber(value)}`],
+    ['song_word_count', 'Song word count', 'chat_bubble', formatCardNumber],
+    ['estimated_earnings', 'Estimated earnings', 'attach_money', value =>
+      new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(value)]
+  ];
+  return fields.flatMap(([key, label, icon, format]) => {
+    const value = card[key];
+    if (value === null || value === undefined || value === '') return [];
+    return [{ label, icon, value: format(value) }];
+  });
+}
+
+function formatCardNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number)
+    ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(number)
+    : String(value);
+}
+
+function renderCardStats(card) {
+  const stats = cardStatEntries(card).map(({ label, icon, value }) => {
+    const stat = document.createElement('div');
+    stat.className = 'play-card-stat';
+    stat.setAttribute('role', 'group');
+    stat.setAttribute('aria-label', `${label}: ${value}`);
+    const symbol = document.createElement('span');
+    symbol.className = 'play-card-stat-icon material-symbols-sharp';
+    symbol.setAttribute('aria-hidden', 'true');
+    symbol.textContent = icon;
+    const text = document.createElement('span');
+    text.className = 'play-card-stat-copy';
+    const name = document.createElement('span');
+    name.className = 'play-card-stat-label';
+    name.textContent = label;
+    const content = document.createElement('span');
+    content.className = 'play-card-stat-value';
+    content.textContent = value;
+    text.append(name, content);
+    stat.append(symbol, text);
+    return stat;
+  });
+  const container = $('play-card-stats');
+  container.replaceChildren(...stats);
+  container.hidden = stats.length === 0;
+}
+
+function applyCardToPreview(card) {
+  const playCard = document.querySelector('[data-role="play-card"]');
+  const color = /^#[\da-f]{6}$/i.test(card.card_color || '') ? card.card_color : 'var(--print-bg)';
+  const colorIndex = ['#e8f1f8', '#f8e9e9', '#f1f0d9', '#e4f1e9', '#f1eaf5']
+    .indexOf(color.toLowerCase());
+  playCard.dataset.cardMode = card.is_black_and_white ? 'monochrome' : 'color';
+  playCard.dataset.cardColor = colorIndex < 0 ? 'custom' : String(colorIndex);
+  if (card.is_black_and_white) playCard.style.removeProperty('--play-card-background');
+  else playCard.style.setProperty('--play-card-background', color);
+  $('track-title').textContent = card.title;
+  $('track-artist').textContent = card.show_single_artist
+    ? card.artists[0] || ''
+    : card.artists.join(', ');
+  renderCardStats(card);
+}
+
+async function loadCardById(cardId) {
+  show('scan');
+  history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
+  if (!window.chronoSupabase) {
+    message('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in js/supabase.js to load Chrono cards.');
+    return;
+  }
+  try {
+    const { data: card, error } = await window.chronoSupabase
+      .from('cards')
+      .select('*')
+      .eq('id', cardId)
+      .single();
+    if (error) {
+      if (error.code === 'PGRST116') {
+        message('No Chrono card was found for this ID. Check the QR code and try again.');
+      } else {
+        console.error('Could not load the Chrono card from Supabase.', error);
+        message('Could not load this card. Check your connection and try again.');
+      }
+      return;
+    }
+    if (!card || typeof card.spotify_id !== 'string' || !Array.isArray(card.artists) ||
+        !card.artists.every(artist => typeof artist === 'string')) {
+      message('This Chrono card has incomplete or invalid data.');
+      return;
+    }
+    currentCard = card;
+    applyCardToPreview(card);
+    await startTrack(card.spotify_id, card);
+  } catch (error) {
+    console.error('Could not load the Chrono card.', error);
+    message('Could not load this card. Check your connection and try again.');
+  }
+}
+
+async function loadCardFromCode(value) {
+  const cardId = parseCardId(value);
+  if (!cardId || !/^[A-Za-z0-9]{10}$/.test(cardId)) {
+    message('This QR code does not contain a valid Chrono card ID.');
+    return;
+  }
+  history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
+  await loadCardById(cardId);
+}
+
 function waitForPhoneFaceDown() {
   return new Promise(resolve => {
     let hasSensorReading = false;
@@ -329,16 +455,26 @@ async function waitForTurnOver() {
   return turnedOver;
 }
 
-async function startTrack(id) {
+async function startTrack(id, card = null) {
   try {
+    currentCard = card;
     if (!store.get('refresh')) {
       sessionStorage.pendingTrack = id;
+      if (card?.id) sessionStorage.pendingCardId = card.id;
+      else sessionStorage.removeItem('pendingCardId');
       await login();
       return;
     }
     currentTrackUri = 'spotify:track:' + id;
-    $('track-title').textContent = '';
-    $('track-artist').textContent = '';
+    if (!card) {
+      const playCard = document.querySelector('[data-role="play-card"]');
+      playCard.style.removeProperty('--play-card-background');
+      delete playCard.dataset.cardMode;
+      delete playCard.dataset.cardColor;
+      $('track-title').textContent = '';
+      $('track-artist').textContent = '';
+      $('play-card-stats').replaceChildren();
+    }
     setCardFlipped(false);
     if (store.get(FLIP_TO_PLAY_KEY) === 'true') {
       show('play');
@@ -415,7 +551,7 @@ function setCardFlipped(flipped) {
 }
 
 function showTrackDetails(track) {
-  if (!track || track.uri !== currentTrackUri) return;
+  if (currentCard || !track || track.uri !== currentTrackUri) return;
   $('track-title').textContent = track.name || '';
   $('track-artist').textContent = (track.artists || [])
     .map(artist => artist.name)
@@ -596,6 +732,11 @@ async function tick(decoder) {
       startTrack(trackId);
       return;
     }
+    if (data && stream) {
+      stopScan();
+      void loadCardFromCode(data);
+      return;
+    }
   }
   if (stream) requestAnimationFrame(() => tick(decoder));
 }
@@ -682,8 +823,11 @@ window.addEventListener('pagehide', stopScan);
     }
     store.del('verifier');
     store.del('state');
+    const pendingCardId = sessionStorage.pendingCardId;
+    sessionStorage.removeItem('pendingCardId');
     const pendingTrack = sessionStorage.pendingTrack;
     sessionStorage.removeItem('pendingTrack');
+    if (pendingCardId) return loadCardById(pendingCardId);
     if (pendingTrack) return startTrack(pendingTrack);
   } else if (params.has('error')) {
     const validState = params.get('state') && params.get('state') === store.get('state');
@@ -691,6 +835,9 @@ window.addEventListener('pagehide', stopScan);
     store.del('state');
     await startScan();
     return message(validState ? 'Spotify sign-in was cancelled.' : 'Spotify sign-in could not be verified.');
+  } else if (params.has('id')) {
+    await loadCardFromCode(params.get('id'));
+    return;
   }
 
   await startScan();

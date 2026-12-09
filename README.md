@@ -10,6 +10,10 @@ phone scanner. The interface uses a minimal monochrome dark theme.
 ├── index.html          # Landing page
 ├── assets/
 │   └── site.css        # Shared design tokens, screen styles, and print layout
+├── js/
+│   └── supabase.js     # Shared Supabase URL and publishable-key configuration
+├── supabase/
+│   └── schema.sql      # Cards table, RLS policies, and owner-checked update RPC
 ├── settings/
 │   ├── index.html      # Spotify client ID and playback settings
 │   └── app.js           # Saves settings and checks orientation sensor availability
@@ -49,6 +53,15 @@ not be embedded in this public static site. Sales and earnings may not have
 reliable public figures; the research prompt asks for null rather than
 unsupported claims. The **Year**/**Month** option switches release dates
 between year-only and month/year display.
+
+## Supabase setup
+
+Run `supabase/schema.sql` in the Supabase SQL Editor. Then paste the project URL
+and publishable key into `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in
+`js/supabase.js`; the same shared file is loaded by the create and play pages.
+Use only the publishable key in this public site, never a `service_role` or
+`sb_secret_` key. Generated QR cards point to `/chrono/play/?id=<card_id>` and
+load their card data from Supabase.
 
 ## Spotify setup
 

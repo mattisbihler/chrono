@@ -9,6 +9,14 @@ function getClientId() {
 const CLIENT_ID = getClientId();
 const PLAYLIST_STORAGE_KEY = 'chrono.createPlaylistState';
 const PLAYLIST_LIBRARY_KEY = 'chrono.playlistLibrary';
+const CARD_URL_PREFIX = 'https://mattisbihler.github.io/chrono/play/?id=';
+const CARD_COLORS = [
+  { value: '#e8f1f8', foreground: '#172f46', name: 'Blue' },
+  { value: '#f8e9e9', foreground: '#42252c', name: 'Rose' },
+  { value: '#f1f0d9', foreground: '#34351e', name: 'Yellow' },
+  { value: '#e4f1e9', foreground: '#1d382b', name: 'Green' },
+  { value: '#f1eaf5', foreground: '#392642', name: 'Purple' }
+];
 const previousClientId = sessionStorage.getItem('chrono.spotifyClientIdUsed');
 if ((previousClientId && previousClientId !== CLIENT_ID) ||
     (!previousClientId && CLIENT_ID !== DEFAULT_CLIENT_ID)) {
@@ -23,6 +31,7 @@ const aiPromptStatus = $('ai-prompt-status');
 const say = text => { status.textContent = text; };
 let songs = [];
 let activePlaylistId = null;
+let activeSessionId = null;
 let activePlaylistName = '';
 let activePlaylistUrl = '';
 let monochrome = false;
@@ -39,6 +48,7 @@ let musicBrainzLastRequest = 0;
 let spotifyIframeApi = null;
 let spotifyIframeApiLoading = false;
 const spotifyPreviewControllers = new Map();
+const cardSaveQueues = new WeakMap();
 let spotifyPreviewObserver = null;
 const visiblePreviewRows = new Set();
 let previewSongUri = null;
@@ -123,8 +133,42 @@ const encode = value => btoa(String.fromCharCode(...new Uint8Array(value)))
 const random = size => encode(crypto.getRandomValues(new Uint8Array(size)));
 
 function spotifyTrackUri(song) {
-  const trackId = song.url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]+)/)?.[1];
+  const trackId = song.spotifyId ||
+    song.url?.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]+)/)?.[1];
   return trackId ? `spotify:track:${trackId}` : '';
+}
+
+function cardUrl(id) {
+  return `${CARD_URL_PREFIX}${encodeURIComponent(id)}`;
+}
+
+function getSupabaseClient() {
+  if (!window.chronoSupabase) {
+    throw new Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in js/supabase.js before importing playlists.');
+  }
+  return window.chronoSupabase;
+}
+
+function playlistSessionId(playlistId) {
+  const key = `chrono_session_${playlistId}`;
+  let sessionId = localStorage.getItem(key);
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    localStorage.setItem(key, sessionId);
+  }
+  return sessionId;
+}
+
+function newCardId(usedIds = new Set()) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let id;
+  do {
+    id = [...crypto.getRandomValues(new Uint8Array(10))]
+      .map(byte => alphabet[byte % alphabet.length])
+      .join('');
+  } while (usedIds.has(id));
+  usedIds.add(id);
+  return id;
 }
 
 function updatePreviewButtons() {
@@ -365,7 +409,7 @@ async function create() {
   if (typeof details.name !== 'string' || !details.name.trim()) {
     throw new Error('Spotify did not return a name for this playlist.');
   }
-  render(songs, { id: playlistId, name: details.name.trim(), url });
+  await render(songs, { id: playlistId, name: details.name.trim(), url });
 }
 
 function formatReleaseDate(releaseDate) {
@@ -385,6 +429,197 @@ function formatDuration(durationMs) {
   if (!Number.isFinite(durationMs) || durationMs < 0) return '';
   const totalSeconds = Math.floor(durationMs / 1000);
   return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
+}
+
+function durationMilliseconds(songLength) {
+  const match = String(songLength || '').match(/^(\d+):([0-5]\d)$/);
+  return match ? (Number(match[1]) * 60 + Number(match[2])) * 1000 : null;
+}
+
+function nullableText(value) {
+  if (value == null) return null;
+  const normalized = String(value).trim();
+  return normalized || null;
+}
+
+function nullableNumber(value, integer = false) {
+  if (value == null || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) && (!integer || Number.isInteger(number)) ? number : null;
+}
+
+function normalizedCardColor(value) {
+  return /^#[\da-f]{6}$/i.test(value || '') ? value : CARD_COLORS[0].value;
+}
+
+function songFromCardRow(row, selected = true) {
+  if (!Array.isArray(row.artists) || !row.artists.every(artist => typeof artist === 'string')) {
+    throw new Error(`Card ${row.id} has invalid artist data in Supabase.`);
+  }
+  const artists = row.artists.slice();
+  const artist = artists.join(', ');
+  return {
+    id: row.id,
+    spotifyId: row.spotify_id,
+    url: cardUrl(row.id),
+    title: row.title,
+    artists,
+    artist,
+    primaryArtist: artists[0] || '',
+    isrc: '',
+    durationMs: durationMilliseconds(row.song_length),
+    releaseDate: row.release_date || '',
+    dateEdited: true,
+    shazamTags: nullableNumber(row.shazam_searches, true),
+    spotifyStreams: nullableNumber(row.spotify_streams, true),
+    unitsSold: nullableNumber(row.units_sold, true),
+    peakChartPosition: nullableNumber(row.peak_chart_position, true),
+    peakChartName: null,
+    wordCount: nullableNumber(row.song_word_count, true),
+    estimatedEarningsUsd: nullableNumber(row.estimated_earnings),
+    cardColor: normalizedCardColor(row.card_color),
+    showSingleArtist: row.show_single_artist === true,
+    isBlackAndWhite: row.is_black_and_white === true,
+    sessionId: row.session_id,
+    playlist: row.playlist,
+    selected
+  };
+}
+
+function cardRowFromSong(song, id = song.id, sessionId = song.sessionId) {
+  const artists = Array.isArray(song.artists)
+    ? song.artists.filter(artist => typeof artist === 'string').map(artist => artist.trim()).filter(Boolean)
+    : [];
+  return {
+    id,
+    spotify_id: song.spotifyId,
+    title: String(song.title || '').trim(),
+    artists,
+    playlist: activePlaylistName,
+    card_color: normalizedCardColor(song.cardColor),
+    show_single_artist: song.showSingleArtist === true,
+    is_black_and_white: song.isBlackAndWhite === true,
+    release_date: nullableText(song.releaseDate),
+    song_length: nullableText(formatDuration(song.durationMs)),
+    shazam_searches: nullableNumber(song.shazamTags, true),
+    spotify_streams: nullableNumber(song.spotifyStreams, true),
+    units_sold: nullableNumber(song.unitsSold, true),
+    peak_chart_position: nullableNumber(song.peakChartPosition, true),
+    song_word_count: nullableNumber(song.wordCount, true),
+    estimated_earnings: nullableNumber(song.estimatedEarningsUsd),
+    session_id: sessionId
+  };
+}
+
+function applyCardRow(song, row) {
+  const selected = song.selected;
+  Object.assign(song, songFromCardRow(row, selected));
+}
+
+async function saveNewCardRows(db, rows, cardSongs) {
+  if (!rows.length) return;
+  const { data, error } = await db.from('cards').insert(rows).select('*');
+  if (error) throw new Error(`Could not save new cards to Supabase: ${error.message}`);
+  const inserted = new Map((data || []).map(row => [row.id, row]));
+  cardSongs.forEach(song => {
+    const row = inserted.get(song.id);
+    if (!row) throw new Error('Supabase did not return every inserted card.');
+    applyCardRow(song, row);
+  });
+}
+
+async function persistImportedSongs(importedSongs, playlist) {
+  const db = getSupabaseClient();
+  activeSessionId = playlistSessionId(playlist.id);
+  const spotifyIds = [...new Set(importedSongs.map(song => song.spotifyId))];
+  const { data: existingRows, error } = await db
+    .from('cards')
+    .select('*')
+    .in('spotify_id', spotifyIds)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(`Could not look up existing cards in Supabase: ${error.message}`);
+
+  const earliestBySpotifyId = new Map();
+  (existingRows || []).forEach(row => {
+    if (!earliestBySpotifyId.has(row.spotify_id)) earliestBySpotifyId.set(row.spotify_id, row);
+  });
+  const usedIds = new Set((existingRows || []).map(row => row.id));
+  const rowsToInsert = [];
+  const songsToInsert = [];
+  importedSongs.forEach((song, index) => {
+    const existing = earliestBySpotifyId.get(song.spotifyId);
+    if (existing) {
+      applyCardRow(song, existing);
+      return;
+    }
+    song.id = newCardId(usedIds);
+    song.url = cardUrl(song.id);
+    song.sessionId = activeSessionId;
+    song.playlist = playlist.name;
+    song.cardColor = CARD_COLORS[index % CARD_COLORS.length].value;
+    song.showSingleArtist = singleArtist;
+    song.isBlackAndWhite = monochrome;
+    rowsToInsert.push(cardRowFromSong(song, song.id, activeSessionId));
+    songsToInsert.push(song);
+  });
+  await saveNewCardRows(db, rowsToInsert, songsToInsert);
+}
+
+async function saveCardChangesNow(song) {
+  const db = getSupabaseClient();
+  const row = cardRowFromSong(song);
+  if (!row.title) {
+    throw new Error('Song titles cannot be empty.');
+  }
+  if (song.sessionId === activeSessionId) {
+    const { data, error } = await db.rpc('update_card_if_owner', {
+      p_id: song.id,
+      p_session_id: activeSessionId,
+      p_title: row.title,
+      p_artists: row.artists,
+      p_card_color: row.card_color,
+      p_show_single_artist: row.show_single_artist,
+      p_is_black_and_white: row.is_black_and_white,
+      p_release_date: row.release_date,
+      p_song_length: row.song_length,
+      p_shazam_searches: row.shazam_searches,
+      p_spotify_streams: row.spotify_streams,
+      p_units_sold: row.units_sold,
+      p_peak_chart_position: row.peak_chart_position,
+      p_song_word_count: row.song_word_count,
+      p_estimated_earnings: row.estimated_earnings
+    });
+    if (error) throw new Error(`Could not update this card in Supabase: ${error.message}`);
+    if (data === true) {
+      song.artists = row.artists;
+      song.artist = row.artists.join(', ');
+      song.primaryArtist = row.artists[0] || '';
+      savePlaylistState();
+      return;
+    }
+    if (data !== false) throw new Error('Supabase returned an invalid card ownership result.');
+  }
+
+  const id = newCardId();
+  const copiedRow = cardRowFromSong(song, id, activeSessionId);
+  const { data: inserted, error } = await db.from('cards').insert(copiedRow).select('*').single();
+  if (error) throw new Error(`Could not save this copied card to Supabase: ${error.message}`);
+  applyCardRow(song, inserted);
+  song.url = cardUrl(song.id);
+  savePlaylistState();
+  renderCardPreview();
+}
+
+function saveCardChanges(song) {
+  const previous = cardSaveQueues.get(song) || Promise.resolve();
+  const operation = previous.catch(() => {}).then(() => saveCardChangesNow(song));
+  const reported = operation.catch(error => {
+    console.error('Could not save the card edit.', error);
+    say(`Error: ${error.message}`);
+    status.hidden = false;
+  });
+  cardSaveQueues.set(song, reported);
+  return reported;
 }
 
 function formatCompactNumber(value) {
@@ -587,7 +822,7 @@ async function copyAiReleaseDatePrompt() {
   }
 }
 
-function importAiReleaseDates() {
+async function importAiReleaseDates() {
   let records;
   try {
     const response = $('ai-years').value.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '');
@@ -667,6 +902,7 @@ function importAiReleaseDates() {
       song.dataSources = { ...(song.dataSources || {}), ...record.sources };
     }
   });
+  await Promise.all(updates.map(({ song }) => saveCardChanges(song)));
   renderSongList();
   say(`Imported ${updatedValues} selected data value${updatedValues === 1 ? '' : 's'} across ${updates.length} song${updates.length === 1 ? '' : 's'}.`);
 }
@@ -957,6 +1193,52 @@ function makeSongDataEditor(type, song, index) {
   return field;
 }
 
+function makeSongCardOptions(song, index) {
+  const options = document.createElement('div');
+  options.className = 'song-card-options';
+
+  const colorLabel = document.createElement('label');
+  colorLabel.textContent = `Song ${index + 1} card color`;
+  const color = document.createElement('select');
+  color.setAttribute('aria-label', `Song ${index + 1} card color`);
+  const colorOptions = CARD_COLORS.map(item => new Option(item.name, item.value));
+  if (!CARD_COLORS.some(item => item.value === song.cardColor)) {
+    colorOptions.push(new Option('Current color', song.cardColor));
+  }
+  color.replaceChildren(...colorOptions);
+  color.value = song.cardColor;
+  color.addEventListener('change', () => {
+    song.cardColor = color.value;
+    renderCardPreview();
+  });
+  colorLabel.append(color);
+
+  const singleArtistLabel = document.createElement('label');
+  const singleArtist = document.createElement('input');
+  singleArtist.type = 'checkbox';
+  singleArtist.checked = song.showSingleArtist;
+  singleArtist.setAttribute('aria-label', `Show only the primary artist for song ${index + 1}`);
+  singleArtist.addEventListener('change', () => {
+    song.showSingleArtist = singleArtist.checked;
+    renderCardPreview();
+  });
+  singleArtistLabel.append(singleArtist, document.createTextNode('1 artist'));
+
+  const monochromeLabel = document.createElement('label');
+  const monochrome = document.createElement('input');
+  monochrome.type = 'checkbox';
+  monochrome.checked = song.isBlackAndWhite;
+  monochrome.setAttribute('aria-label', `Print song ${index + 1} in black and white`);
+  monochrome.addEventListener('change', () => {
+    song.isBlackAndWhite = monochrome.checked;
+    renderCardPreview();
+  });
+  monochromeLabel.append(monochrome, document.createTextNode('B/W'));
+
+  options.append(colorLabel, singleArtistLabel, monochromeLabel);
+  return options;
+}
+
 function renderSongRows() {
   $('clear-song-search').hidden = !$('song-search').value;
   const visible = visibleSongs();
@@ -987,14 +1269,17 @@ function renderSongRows() {
 
     const artist = makeSongDataInput(song.artist, `Song ${index + 1} artist`, '', value => {
       song.artist = value;
-      song.primaryArtist = value.split(',')[0].trim();
+      song.artists = value.split(',').map(item => item.trim()).filter(Boolean);
+      song.primaryArtist = song.artists[0] || '';
     });
     artist.addEventListener('input', () => {
       song.artist = artist.value;
-      song.primaryArtist = artist.value.split(',')[0].trim();
+      song.artists = artist.value.split(',').map(value => value.trim()).filter(Boolean);
+      song.primaryArtist = song.artists[0] || '';
     });
 
-    details.append(title, artist, ...selectedCardDataTypes().map(type => makeSongDataEditor(type, song, index)));
+    details.append(title, artist, makeSongCardOptions(song, index),
+      ...selectedCardDataTypes().map(type => makeSongDataEditor(type, song, index)));
     const preview = document.createElement('button');
     preview.type = 'button';
     preview.className = 'song-preview-button';
@@ -1189,6 +1474,7 @@ async function enrichOriginalReleaseDates() {
     checked += 1;
     if (date && !song.dateEdited && song.releaseDate === originalDate) {
       song.releaseDate = formatReleaseDate(date);
+      await saveCardChanges(song);
       updated += 1;
       const dateInput = $('song-rows').querySelector(`[data-song-index="${index}"]`);
       if (dateInput) dateInput.value = song.releaseDate;
@@ -1230,10 +1516,22 @@ function makeWordmark() {
   return wordmark;
 }
 
+function styleSongCard(card, song) {
+  const cardColor = normalizedCardColor(song.cardColor);
+  const colorIndex = CARD_COLORS.findIndex(item => item.value === cardColor);
+  card.dataset.cardColor = colorIndex < 0 ? 'custom' : String(colorIndex);
+  card.dataset.cardMode = song.isBlackAndWhite ? 'monochrome' : 'color';
+  if (song.isBlackAndWhite || card.classList.contains('qr-only') || card.classList.contains('qr-back')) {
+    card.style.removeProperty('--card-background');
+  } else {
+    card.style.setProperty('--card-background', cardColor);
+  }
+}
+
 function makeQrCard(song, className = '') {
   const card = document.createElement('article');
   card.className = `card ${className}`.trim();
-  card.dataset.songColor = String(songs.indexOf(song) % 5);
+  styleSongCard(card, song);
   card.append(makeWordmark(), makeQr(song));
   return card;
 }
@@ -1241,7 +1539,7 @@ function makeQrCard(song, className = '') {
 function makeCard(song) {
   const card = document.createElement('article');
   card.className = 'card';
-  card.dataset.songColor = String(songs.indexOf(song) % 5);
+  styleSongCard(card, song);
 
   const playlistTitle = document.createElement('div');
   playlistTitle.className = 'card-playlist-title';
@@ -1256,7 +1554,7 @@ function makeCard(song) {
 
   const artist = document.createElement('div');
   artist.className = 'card-artist';
-  artist.textContent = singleArtist ? song.primaryArtist : song.artist;
+  artist.textContent = song.showSingleArtist ? song.primaryArtist : song.artist;
   middle.append(title, artist);
 
   const footer = document.createElement('div');
@@ -1286,20 +1584,34 @@ function makeCard(song) {
   return card;
 }
 
-function render(allSongs, playlist) {
+async function render(allSongs, playlist) {
   const nextSongs = allSongs
-    .filter(song => song?.type === 'track' && !song.is_local && song.external_urls?.spotify)
+    .filter(song => song?.type === 'track' && !song.is_local && /^[A-Za-z0-9]+$/.test(song.id || ''))
     .map(song => {
       const artists = (song.artists || []).map(item => item.name).filter(Boolean);
       return {
-        url: song.external_urls.spotify,
+        spotifyId: song.id,
+        url: '',
         title: song.name || '',
+        artists,
         artist: artists.join(', '),
         primaryArtist: artists[0] || '',
         isrc: song.external_ids?.isrc || '',
         durationMs: song.duration_ms,
         releaseDate: formatReleaseDate(song.album?.release_date),
         dateEdited: false,
+        shazamTags: null,
+        spotifyStreams: null,
+        unitsSold: null,
+        peakChartPosition: null,
+        peakChartName: null,
+        wordCount: null,
+        estimatedEarningsUsd: null,
+        cardColor: CARD_COLORS[0].value,
+        showSingleArtist: singleArtist,
+        isBlackAndWhite: monochrome,
+        sessionId: null,
+        playlist: playlist.name,
         selected: true
       };
     });
@@ -1308,10 +1620,25 @@ function render(allSongs, playlist) {
     say('No playable tracks found.');
     return;
   }
-  songs = nextSongs;
+  const previousPlaylist = {
+    id: activePlaylistId,
+    sessionId: activeSessionId,
+    name: activePlaylistName,
+    url: activePlaylistUrl
+  };
   activePlaylistId = playlist.id;
   activePlaylistName = playlist.name;
   activePlaylistUrl = playlist.url;
+  try {
+    await persistImportedSongs(nextSongs, playlist);
+  } catch (error) {
+    activePlaylistId = previousPlaylist.id;
+    activeSessionId = previousPlaylist.sessionId;
+    activePlaylistName = previousPlaylist.name;
+    activePlaylistUrl = previousPlaylist.url;
+    throw error;
+  }
+  songs = nextSongs;
   aiPromptState = null;
   $('ai-response').hidden = true;
   $('ai-years').value = '';
@@ -1348,6 +1675,7 @@ function savePlaylistState() {
   const savedState = {
     version: 1,
     playlistId: activePlaylistId,
+    sessionId: activeSessionId,
     playlistName: activePlaylistName,
     playlistUrl: activePlaylistUrl,
     songs,
@@ -1409,7 +1737,7 @@ function readPlaylistLibrary() {
   return library;
 }
 
-function restorePlaylistState(savedState) {
+async function restorePlaylistState(savedState) {
   if (!savedState) return false;
   const validSong = song => song && typeof song.url === 'string' &&
     typeof song.title === 'string' && typeof song.artist === 'string' &&
@@ -1486,6 +1814,20 @@ function restorePlaylistState(savedState) {
     aiPromptState = null;
   }
   $('ai-response').hidden = settings.aiResponseVisible !== true;
+  const playlistKey = activePlaylistId || activePlaylistName.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-');
+  if (!playlistKey) throw new Error('The saved playlist has no usable identity for card ownership.');
+  await persistImportedSongs(songs.map((song, index) => {
+    song.spotifyId ||= song.url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]+)/)?.[1];
+    if (!song.spotifyId) throw new Error(`Song ${index + 1} has no Spotify track ID.`);
+    song.artists = Array.isArray(song.artists)
+      ? song.artists.filter(artist => typeof artist === 'string')
+      : song.artist.split(',').map(artist => artist.trim()).filter(Boolean);
+    song.cardColor ||= CARD_COLORS[index % CARD_COLORS.length].value;
+    song.showSingleArtist = song.showSingleArtist === true || (!Object.hasOwn(song, 'showSingleArtist') && singleArtist);
+    song.isBlackAndWhite = song.isBlackAndWhite === true || (!Object.hasOwn(song, 'isBlackAndWhite') && monochrome);
+    return song;
+  }), { id: playlistKey, name: activePlaylistName });
+  activeSessionId = playlistSessionId(playlistKey);
   form.hidden = true;
   updatePlaylistTitle();
   $('generate').disabled = false;
@@ -1496,6 +1838,7 @@ function restorePlaylistState(savedState) {
   document.querySelector('main').dataset.view = 'list';
   renderSongList();
   loadSpotifyIframeApi();
+  savePlaylistState();
   return true;
 }
 
@@ -1561,13 +1904,23 @@ function drawCardDataIcon(context, id, x, y, size, color) {
   context.restore();
 }
 
+function pdfCardColors(song, palette) {
+  if (song.isBlackAndWhite) {
+    return { background: palette.printBackground, foreground: palette.printForeground };
+  }
+  const cardColor = normalizedCardColor(song.cardColor);
+  const knownColor = CARD_COLORS.find(item => item.value === cardColor);
+  return {
+    background: cardColor,
+    foreground: knownColor?.foreground || palette.printForeground
+  };
+}
+
 function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   const scale = PDF_DPI / 96;
   const inset = 16 * scale;
   const padding = 20 * scale;
-  const colors = palette.color
-    ? palette.cards[songs.indexOf(song) % palette.cards.length]
-    : { background: palette.printBackground, foreground: palette.printForeground };
+  const colors = pdfCardColors(song, palette);
   context.fillStyle = colors.background;
   context.fillRect(x, y, size, size);
 
@@ -1602,7 +1955,7 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   context.font = titleFont;
   const titleLines = wrapPdfText(context, song.title, contentWidth, 2);
   context.font = artistFont;
-  const artist = singleArtist ? song.primaryArtist : song.artist;
+  const artist = song.showSingleArtist ? song.primaryArtist : song.artist;
   const artistLines = wrapPdfText(context, artist, contentWidth, 2);
 
   const middleHeight = 2 * titleLine + 8 * scale + 2 * artistLine;
@@ -1612,8 +1965,8 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
   const titleTop = middleY + (2 - titleLines.length) * titleLine;
   titleLines.forEach((text, index) => context.fillText(text, centerX, titleTop + titleLine * (index + 0.5)));
   middleY += 2 * titleLine + 8 * scale;
-  context.globalAlpha = palette.color ? 0.72 : 1;
-  context.fillStyle = palette.color ? colors.foreground : '#444444';
+  context.globalAlpha = song.isBlackAndWhite ? 1 : 0.72;
+  context.fillStyle = song.isBlackAndWhite ? '#444444' : colors.foreground;
   context.font = artistFont;
   artistLines.forEach((text, index) => context.fillText(text, centerX, middleY + artistLine * (index + 0.5)));
   context.globalAlpha = 1;
@@ -1659,9 +2012,8 @@ function drawPdfCard(context, song, x, y, size, palette, iconColor) {
 }
 
 function drawPdfQrCard(context, song, x, y, size, palette) {
-  const printBackground = palette.color ? '#ffffff' : palette.printBackground;
-  const foreground = palette.color ? palette.cards[songs.indexOf(song) % palette.cards.length].foreground : palette.printForeground;
-  context.fillStyle = printBackground;
+  const foreground = pdfCardColors(song, palette).foreground;
+  context.fillStyle = '#ffffff';
   context.fillRect(x, y, size, size);
 
   const scale = PDF_DPI / 96;
@@ -1709,7 +2061,6 @@ function pdfPalette() {
   const style = getComputedStyle(document.documentElement);
   const value = name => style.getPropertyValue(name).trim();
   return {
-    color: document.querySelector('main').dataset.color === 'color',
     font: value('--font-sans'),
     printBackground: value('--print-bg'),
     printForeground: value('--print-fg'),
@@ -1954,7 +2305,7 @@ async function finishLogin() {
   return true;
 }
 
-function restoreRequestedPlaylist() {
+async function restoreRequestedPlaylist() {
   const playlistId = new URLSearchParams(location.search).get('playlist');
   if (!playlistId) return false;
   const playlist = readPlaylistLibrary().playlists.find(item => item.id === playlistId);
@@ -1984,6 +2335,9 @@ $('color-mode').addEventListener('click', event => {
   monochrome = !monochrome;
   event.currentTarget.setAttribute('aria-pressed', String(monochrome));
   document.querySelector('main').dataset.color = monochrome ? 'monochrome' : 'color';
+  songs.forEach(song => { song.isBlackAndWhite = monochrome; });
+  songs.forEach(song => { void saveCardChanges(song); });
+  renderSongRows();
   renderCardPreview();
 });
 $('duplex-mode').addEventListener('click', event => {
@@ -1994,6 +2348,9 @@ $('duplex-mode').addEventListener('click', event => {
 $('artist-mode').addEventListener('click', event => {
   singleArtist = !singleArtist;
   event.currentTarget.setAttribute('aria-pressed', String(singleArtist));
+  songs.forEach(song => { song.showSingleArtist = singleArtist; });
+  songs.forEach(song => { void saveCardChanges(song); });
+  renderSongRows();
   renderCardPreview();
 });
 $('spacing-mode').addEventListener('click', event => {
@@ -2023,7 +2380,12 @@ $('distribution-type').addEventListener('change', event => {
   savePlaylistState();
 });
 $('copy-ai-prompt').addEventListener('click', copyAiReleaseDatePrompt);
-$('import-ai-years').addEventListener('click', importAiReleaseDates);
+$('import-ai-years').addEventListener('click', () => {
+  importAiReleaseDates().catch(error => {
+    console.error('Could not import card data.', error);
+    say(`Error: ${error.message}`);
+  });
+});
 $('ai-batch').addEventListener('change', () => {
   invalidateAiPromptState('Batch changed. Copy its prompt before importing data.');
 });
@@ -2087,6 +2449,12 @@ document.addEventListener('input', event => {
   savePlaylistState();
 });
 document.addEventListener('change', event => {
+  const row = event.target.closest('[data-role="song-row"]');
+  if (!row || row.firstElementChild === event.target) return;
+  const song = songs[Number(row.dataset.songIndex)];
+  if (song) queueMicrotask(() => { void saveCardChanges(song); });
+}, true);
+document.addEventListener('change', event => {
   if (event.target.closest('#song-rows')) renderCardPreview();
   savePlaylistState();
 });
@@ -2098,9 +2466,9 @@ window.addEventListener('pagehide', savePlaylistState);
     const params = new URLSearchParams(location.search);
     let restoredPlaylist = false;
     if (params.has('playlist')) {
-      restoredPlaylist = restoreRequestedPlaylist();
+      restoredPlaylist = await restoreRequestedPlaylist();
     } else if (!params.has('new')) {
-      restoredPlaylist = restorePlaylistState(readLegacyPlaylistState());
+      restoredPlaylist = await restorePlaylistState(readLegacyPlaylistState());
     }
     const returnedFromLogin = await finishLogin();
     if (!returnedFromLogin && !restoredPlaylist && sessionStorage.playlistUrl) {
