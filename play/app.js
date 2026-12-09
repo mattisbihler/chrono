@@ -1,4 +1,4 @@
-const DEFAULT_CLIENT_ID = '0fdf3004865545cbbe13d06debb4d77c';
+const DEFAULT_CLIENT_ID = 'YOUR_SPOTIFY_CLIENT_ID';
 const FLIP_TO_PLAY_KEY = 'chrono.flipToPlay';
 function getClientId() {
   try {

@@ -1,4 +1,4 @@
-const DEFAULT_CLIENT_ID = '0fdf3004865545cbbe13d06debb4d77c';
+const DEFAULT_CLIENT_ID = 'YOUR_SPOTIFY_CLIENT_ID';
 function getClientId() {
   try {
     return localStorage.getItem('chrono.spotifyClientId')?.trim() || DEFAULT_CLIENT_ID;
@@ -9,7 +9,7 @@ function getClientId() {
 const CLIENT_ID = getClientId();
 const PLAYLIST_STORAGE_KEY = 'chrono.createPlaylistState';
 const PLAYLIST_LIBRARY_KEY = 'chrono.playlistLibrary';
-const CARD_URL_PREFIX = 'https://mattisbihler.github.io/chrono/play/?id=';
+const CARD_URL_PREFIX = 'https://<YOUR-HOSTNAME>/chrono/play/?id=';
 const inMemoryPlaylistSessionIds = new Map();
 const CARD_COLORS = [
   { value: '#e8f1f8', foreground: '#172f46', name: 'Blue' },

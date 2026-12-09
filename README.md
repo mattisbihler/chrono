@@ -37,12 +37,12 @@ Because Spotify apps in **Development Mode** are limited to 5 explicitly allowli
 2. **Spotify Developer App**
    - Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) *(requires Spotify Premium)* with the **Web API** enabled.
    - Add your exact Redirect URIs (including trailing slashes):
-     - `https://<your-username>.github.io/chrono/play/`
-     - `https://<your-username>.github.io/chrono/create/`
+     - `https://<YOUR-HOSTNAME>.github.io/chrono/play/`
+     - `https://<YOUR-HOSTNAME>.github.io/chrono/create/`
    - Add up to 5 player emails under **User Management**.
 3. **Configure & Deploy**
    - Replace `YOUR_SPOTIFY_CLIENT_ID` in `play/app.js` and `create/app.js` with your Client ID *(never embed a Client Secret)*.
-   - Update the `/chrono/play/` route if hosting under a different repository name or custom domain, and serve over `HTTPS` (or `localhost` for local testing).
+   - Replace `<YOUR-HOSTNAME>` in `create/app.js` with your Domain (if you use GitHub pages its `<your-username>.github.io`
 
 ## Legal & Disclaimer
 
