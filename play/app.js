@@ -766,6 +766,7 @@ async function tick(decoder) {
 }
 
 async function nextCard() {
+  history.replaceState({}, '', REDIRECT);
   if (pendingFlipResolve) {
     pendingFlipResolve();
     await startScan();
