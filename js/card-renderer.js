@@ -66,7 +66,7 @@
   }
 
   function drawFront(context, {
-    song, x, y, size, palette, iconColor, colors, playlistName, entries, artist, monochrome
+    song, x, y, size, palette, iconColor, colors, playlistName, entries, artist, monochrome, markerPosition = 0.5
   }) {
     const scale = PDF_DPI / 96;
     const inset = 16 * scale;
@@ -164,8 +164,10 @@
                   context.fillStyle = colors.background;
                   context.strokeStyle = colors.foreground;
                   context.lineWidth = scale;
-                  context.fillRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
-                  context.strokeRect(centerX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
+                  const clampedPosition = Math.max(0, Math.min(1, markerPosition));
+                  const squareCenterX = x + inset + contentWidth * clampedPosition;
+                  context.fillRect(squareCenterX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
+                  context.strokeRect(squareCenterX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
         }
 
         context.fillStyle = colors.foreground;
