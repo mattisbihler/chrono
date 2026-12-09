@@ -25,20 +25,14 @@
     <section class="scanner-content play-content" id="play" hidden aria-label="Playback controls">
       <div class="play-card" data-role="play-card" role="group" aria-label="Song card preview">
         <div class="play-card-scene">
-          <div class="play-card-face play-card-back" data-role="play-card-back">
-            <span class="play-card-wordmark">CHRONO</span>
-            <div class="play-card-ring">
-              <div class="equalizer" id="equalizer" role="img" aria-label="Playback indicator" aria-live="off">
-                <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-              </div>
+          <div class="play-card-face play-card-back" data-role="play-card-back" aria-hidden="false">
+            <canvas class="play-card-render" data-role="play-card-back-render" role="img" aria-label="Chrono card back with playback indicator"></canvas>
+            <div class="equalizer" id="equalizer" role="img" aria-label="Playback indicator" aria-live="off">
+              <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
           </div>
           <div class="play-card-face play-card-front" data-role="play-card-front" aria-hidden="true">
-            <div class="play-card-song">
-              <p class="play-card-title" data-role="track-title"></p>
-              <p class="play-card-artist" data-role="track-artist"></p>
-            </div>
-            <div class="play-card-stats" data-role="play-card-stats"></div>
+            <canvas class="play-card-render" data-role="play-card-front-render" role="img" aria-label="Chrono song card"></canvas>
           </div>
         </div>
       </div>
@@ -67,6 +61,7 @@
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase.js"></script>
+  <script src="../js/card-renderer.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
