@@ -226,8 +226,10 @@ function makeRow(song, index, types) {
   const include = row.querySelector('[data-role="song-include"]');
   include.checked = song.selected;
   include.setAttribute('aria-label', `Include ${song.title}`);
+  const titleInput = makeInput({ field: 'title', value: song.title, label: `Song ${index + 1} name` });
+  titleInput.classList.add('song-title-input');
   row.querySelector('[data-role="song-fields"]').append(
-    makeInput({ field: 'title', value: song.title, label: `Song ${index + 1} name` }),
+    titleInput,
     makeInput({ field: 'artist', value: song.artist, label: `Song ${index + 1} artist` }),
     ...types.map(type => makeDataEditor(type, song, index))
   );

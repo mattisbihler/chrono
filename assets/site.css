@@ -1015,6 +1015,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--line-height-compact);
 }
 .song-fields input:focus { border-color: var(--border-hover); }
+.song-fields .song-title-input { font-weight: var(--font-weight-bold); }
 .spotify-preview-players {
   position: absolute;
   width: var(--line-width);
