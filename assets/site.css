@@ -965,6 +965,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   height: var(--space-6);
   font-size: var(--space-6);
 }
+/* Play was pressed, but the preview has not started yet. */
+.song-preview-button.is-loading .material-symbols-sharp {
+  animation: preview-loading var(--animation-duration) ease-in-out infinite alternate;
+}
+@keyframes preview-loading { to { opacity: var(--disabled-opacity); } }
 .song-row > input[type="checkbox"] {
   width: var(--checkbox-size);
   height: var(--checkbox-size);
@@ -1013,7 +1018,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .song-fields input:focus { border-color: var(--border-hover); }
 .spotify-preview-players {
-  position: absolute;
+  /* Stays inside the viewport: browsers delay or skip loading iframes far outside it. */
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  pointer-events: none;
   width: var(--line-width);
   height: var(--line-width);
   overflow: hidden;

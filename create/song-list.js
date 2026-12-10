@@ -6,7 +6,9 @@ import {
 import { scheduleCardPreview } from './card-preview.js';
 import { saveCard } from './cards-db.js';
 import { formatDuration, parseDuration, splitArtists } from './format.js';
-import { refreshPreviewButtons, togglePreview, warmPreviewPlayer } from './preview-player.js';
+import {
+  cancelPreload, preloadPreview, refreshPreviewButtons, togglePreview, warmPreviewPlayer
+} from './preview-player.js';
 import { $, say, state } from './state.js';
 import { scheduleSave } from './storage.js';
 
@@ -344,11 +346,19 @@ function onRowClick(event) {
   if (button) togglePreview(Number(button.dataset.songIndex));
 }
 
+// Hover, focus or a press on a play button loads its song early, so the click starts it faster.
+function onRowPreviewIntent(event) {
+  const button = event.target.closest('[data-role="song-preview"]');
+  if (button) preloadPreview(Number(button.dataset.songIndex), event.type === 'pointerdown');
+  else if (event.type !== 'pointerdown') cancelPreload();
+}
+
 export function initSongList() {
   const rows = $('song-rows');
   rows.addEventListener('input', onRowInput);
   rows.addEventListener('change', onRowChange);
   rows.addEventListener('click', onRowClick);
+  ['pointerover', 'focusin', 'pointerdown'].forEach(type => rows.addEventListener(type, onRowPreviewIntent));
 
   $('song-search').addEventListener('input', renderSongRows);
   $('clear-song-search').addEventListener('click', () => {

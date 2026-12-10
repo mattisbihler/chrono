@@ -30,7 +30,8 @@
     dberror: 'Every Supabase call fails',
     unknowncard: 'Supabase finds no card for any ID',
     nocamera: 'Camera permission is denied',
-    slow: 'Every mocked call takes 1.5 seconds'
+    slow: 'Every mocked call takes 1.5 seconds',
+    noautoplay: 'Song previews ignore play(), like Safari blocking autoplay in the embed'
   };
 
   // ---------- Scenario switch ----------
