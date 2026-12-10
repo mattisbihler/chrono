@@ -56,6 +56,9 @@ jobs:
             }
           '
 
+      - name: Remove local development mocks
+        run: rm -rf dev
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

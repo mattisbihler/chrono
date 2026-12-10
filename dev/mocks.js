@@ -1,0 +1,565 @@
+// Local mocks for Spotify, Supabase, MusicBrainz and the camera.
+// Loaded only by dev/server.mjs, which injects it into every page. Never deployed.
+//
+// Error cases are switched with ?mock=<name>[,<name>...] on any page. The choice is kept
+// for the browser tab (sessionStorage), so it survives the app's own redirects.
+//   ?mock=ok      back to normal (clears the error cases)
+//   ?mock=reset   wipe all local Chrono data (playlists, cards, tokens) and start over
+// Camera: ?mockcam=<card id> shows one card's QR code; by default it cycles through all cards.
+(() => {
+  'use strict';
+
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+    console.warn('Chrono mocks are only for local development and were not activated.');
+    return;
+  }
+
+  const SCENARIO_KEY = 'chrono.mock.scenario';
+  const CAMERA_KEY = 'chrono.mock.camera';
+  const FRESH_TOKENS_KEY = 'chrono.mock.freshTokens';
+  const DB_KEY = 'chrono.mock.supabase.cards';
+  const SCENARIOS = {
+    '401': 'Spotify rejects the current access token once; the app has to refresh it or sign in again',
+    authfail: 'Spotify rejects every token and every sign-in',
+    '403': 'Spotify answers 403 (no access / no Premium)',
+    '429': 'Spotify answers 429 with Retry-After: 2 to the first call of each endpoint',
+    '500': 'Spotify answers 503 to every API call',
+    nodevices: 'No Spotify playback devices',
+    nomatch: 'MusicBrainz finds no recordings',
+    mberror: 'MusicBrainz answers 503',
+    dberror: 'Every Supabase call fails',
+    unknowncard: 'Supabase finds no card for any ID',
+    nocamera: 'Camera permission is denied',
+    slow: 'Every mocked call takes 1.5 seconds'
+  };
+
+  // ---------- Scenario switch ----------
+
+  const params = new URLSearchParams(location.search);
+  if (params.has('mock')) {
+    const requested = params.get('mock').split(',').map(item => item.trim()).filter(Boolean);
+    if (requested.includes('reset')) {
+      [localStorage, sessionStorage].forEach(storage => {
+        Object.keys(storage)
+          .filter(key => key.startsWith('chrono') || ['access', 'refresh', 'exp', 'verifier', 'state',
+            'pendingCardId', 'pendingTrack', 'pendingView', 'token', 'expires', 'playlistUrl'].includes(key))
+          .forEach(key => storage.removeItem(key));
+      });
+    }
+    const active = requested.filter(item => item in SCENARIOS);
+    requested.filter(item => !(item in SCENARIOS) && !['ok', 'reset'].includes(item))
+      .forEach(item => console.warn(`Unknown mock scenario "${item}". Known: ${Object.keys(SCENARIOS).join(', ')}`));
+    if (active.length) sessionStorage.setItem(SCENARIO_KEY, active.join(','));
+    else sessionStorage.removeItem(SCENARIO_KEY);
+    // Tokens issued before the switch count as expired in the 401 case.
+    localStorage.removeItem(FRESH_TOKENS_KEY);
+  }
+  if (params.has('mockcam')) {
+    const card = params.get('mockcam').trim();
+    if (card) sessionStorage.setItem(CAMERA_KEY, card);
+    else sessionStorage.removeItem(CAMERA_KEY);
+  }
+  const scenarios = new Set((sessionStorage.getItem(SCENARIO_KEY) || '').split(',').filter(Boolean));
+  const is = name => scenarios.has(name);
+
+  const latency = () => new Promise(resolve => setTimeout(resolve, is('slow') ? 1500 : 120));
+  const readJson = (key, fallback) => {
+    try {
+      const value = JSON.parse(localStorage.getItem(key));
+      return value ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
+  // ---------- Test data ----------
+
+  const PLAYLIST_NAME = 'Chrono Mock Mix';
+  const track = (n, name, artists, releaseDate, precision, durationMs, musicBrainzDate) => {
+    const id = `MockTrack${String(n).padStart(13, '0')}`; // 22 characters, like a real Spotify ID
+    return {
+      type: 'track',
+      id,
+      uri: `spotify:track:${id}`,
+      name,
+      artists: artists.map(artist => ({ name: artist, type: 'artist' })),
+      album: { name: `${name} (Album)`, release_date: releaseDate, release_date_precision: precision, images: [] },
+      external_ids: { isrc: `XXMCK${String(n).padStart(7, '0')}` },
+      duration_ms: durationMs,
+      is_local: false,
+      musicBrainzDate
+    };
+  };
+  const TRACKS = [
+    track(1, 'Neon Harbor', ['The Velvet Static'], '1984-06-12', 'day', 241000, '1983-11-01'),
+    track(2, 'The Extraordinarily Long and Winding Title of a Song That Keeps Going Well Past Where Any Card Layout Would Comfortably Fit It (Extended Remastered Version)',
+      ['Marigold Avenue'], '2001-02-14', 'day', 412000, '2001-02-14'),
+    track(3, 'Paper Satellites', ['Luna Ortiz', 'DJ Kestrel', 'The Hollow Pines', 'Featuring Somebody With a Rather Long Stage Name'],
+      '2019-03-08', 'day', 198000, '2019-03-08'),
+    track(4, 'Dust and Copper', ['Old Mill Choir'], '1967', 'year', 175000, '1966'),
+    track(5, 'Midnight Arcade', ['Synth Cartel'], '1991-10', 'month', 263000, '1991-09-23'),
+    track(6, 'Glass Lanterns', ['Ada Winter'], '2003-04-22', 'day', 221000, null),
+    track(7, 'Café Señorita', ['Los Relámpagos'], '1975-05-05', 'day', 189000, '1974-12-01'),
+    track(8, 'Saltwater Radio', ['Coastline Kids'], '2012-08-30', 'day', 205000, '2012-08-30')
+  ];
+  const LOCAL_FILE = {
+    type: 'track', id: null, uri: 'spotify:local:::My+Local+Demo:180', name: 'My Local Demo',
+    artists: [{ name: 'Me' }], album: { name: '', release_date: null }, duration_ms: 180000, is_local: true
+  };
+  const PLAYLIST_ITEMS = [...TRACKS.slice(0, 4), LOCAL_FILE, ...TRACKS.slice(4)];
+  const findTrack = id => TRACKS.find(item => item.id === id);
+  const publicTrack = item => {
+    if (!item) return item;
+    const { musicBrainzDate, ...rest } = item;
+    return rest;
+  };
+
+  // Cards that exist from the start, so /play/?id=MockCard01 works without creating a playlist first.
+  const SEED_CARDS = [
+    { id: 'MockCard01', track: TRACKS[0], release_date: '6/1984', card_color: '#e8f1f8', spotify_streams: 1250000 },
+    { id: 'MockCard02', track: TRACKS[2], release_date: '3/2019', card_color: '#f8e9e9', peak_chart_position: 4 },
+    { id: 'MockCard03', track: TRACKS[3], release_date: '1967', card_color: '#f1f0d9', song_word_count: 212 },
+    { id: 'MockCard04', track: TRACKS[1], release_date: '2/2001', card_color: '#e4f1e9', estimated_earnings: 98000.5 }
+  ].map(({ id, track: item, ...fields }, index) => ({
+    id,
+    spotify_id: item.id,
+    title: item.name,
+    artists: item.artists.map(artist => artist.name),
+    playlist: PLAYLIST_NAME,
+    show_single_artist: false,
+    is_black_and_white: false,
+    card_color: null,
+    release_date: null,
+    song_length: `${Math.floor(item.duration_ms / 60000)}:${String(Math.floor(item.duration_ms / 1000) % 60).padStart(2, '0')}`,
+    shazam_searches: null,
+    spotify_streams: null,
+    units_sold: null,
+    peak_chart_position: null,
+    song_word_count: null,
+    estimated_earnings: null,
+    ...fields,
+    session_id: 'mock-seed-session',
+    created_at: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString()
+  }));
+
+  // ---------- Signed-in state ----------
+
+  // create/ keeps its token in sessionStorage, play/ keeps tokens in localStorage.
+  // Pages coming back from the mock sign-in (?code= or ?error=) get no seeded tokens, so the
+  // app's own token exchange decides whether the user is signed in.
+  const inAnHour = () => Date.now() + 60 * 60 * 1000;
+  const returningFromSignIn = params.has('code') || params.has('error');
+  if (!localStorage.getItem('chrono.spotifyClientIdUsed')) localStorage.setItem('chrono.spotifyClientIdUsed', 'mock-client-id');
+  if (!sessionStorage.getItem('chrono.spotifyClientIdUsed')) sessionStorage.setItem('chrono.spotifyClientIdUsed', 'mock-client-id');
+  if (!returningFromSignIn && !sessionStorage.getItem('token')) {
+    sessionStorage.setItem('token', 'mock-access-seeded');
+    sessionStorage.setItem('expires', String(inAnHour()));
+  }
+  if (!returningFromSignIn && !localStorage.getItem('refresh')) {
+    localStorage.setItem('access', 'mock-access-seeded');
+    localStorage.setItem('refresh', 'mock-refresh-seeded');
+    localStorage.setItem('exp', String(inAnHour()));
+  }
+
+  // ---------- fetch ----------
+
+  const json = (status, body, headers = {}) => new Response(
+    body === null ? null : JSON.stringify(body),
+    { status, headers: { 'Content-Type': 'application/json', ...headers } }
+  );
+  const spotifyError = (status, message, headers) => json(status, { error: { status, message } }, headers);
+
+  let tokenCounter = 0;
+  function tokenEndpoint(body) {
+    const form = new URLSearchParams(body instanceof URLSearchParams ? body : String(body || ''));
+    const grant = form.get('grant_type');
+    if (is('authfail') || !['authorization_code', 'refresh_token'].includes(grant)) {
+      return json(400, { error: 'invalid_grant', error_description: 'Mock: sign-in rejected.' });
+    }
+    const accessToken = `mock-access-${Date.now()}-${++tokenCounter}`;
+    const fresh = readJson(FRESH_TOKENS_KEY, []);
+    localStorage.setItem(FRESH_TOKENS_KEY, JSON.stringify([...fresh.slice(-20), accessToken]));
+    return json(200, {
+      access_token: accessToken,
+      token_type: 'Bearer',
+      expires_in: 3600,
+      refresh_token: 'mock-refresh-token',
+      scope: 'mock'
+    });
+  }
+
+  // Playback state for this page.
+  const devices = [
+    { id: 'mock-laptop', name: 'Mock Laptop', type: 'Computer', is_active: false, is_restricted: false, volume_percent: 60 },
+    { id: 'mock-phone', name: 'Mock Phone', type: 'Smartphone', is_active: false, is_restricted: false, volume_percent: 80 },
+    { id: 'mock-tv', name: 'Mock TV', type: 'TV', is_active: false, is_restricted: true, volume_percent: null }
+  ];
+  const player = { item: null, isPlaying: false, progressMs: 0, startedAt: 0 };
+  const visibleDevices = () => (is('nodevices') ? [] : devices);
+  const activeDevice = () => visibleDevices().find(device => device.is_active) || null;
+  const progress = () => {
+    if (!player.item) return 0;
+    const value = player.isPlaying ? player.progressMs + (Date.now() - player.startedAt) : player.progressMs;
+    if (value >= player.item.duration_ms) {
+      player.isPlaying = false;
+      player.progressMs = player.item.duration_ms;
+    }
+    return Math.min(value, player.item.duration_ms);
+  };
+  const activate = id => {
+    const device = visibleDevices().find(item => item.id === id && !item.is_restricted);
+    if (!device) return null;
+    devices.forEach(item => { item.is_active = item === device; });
+    return device;
+  };
+  const throttled = new Set();
+
+  function spotifyApi(method, url, headers, body) {
+    const token = (headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    if (!token) return spotifyError(401, 'No token provided');
+    if (is('authfail')) return spotifyError(401, 'Mock: invalid access token');
+    if (is('401') && !readJson(FRESH_TOKENS_KEY, []).includes(token)) {
+      return spotifyError(401, 'Mock: the access token expired');
+    }
+    if (is('403')) return spotifyError(403, 'Mock: forbidden');
+    if (is('500')) return spotifyError(503, 'Mock: service unavailable');
+    const endpoint = `${method} ${url.pathname}`;
+    if (is('429') && !throttled.has(endpoint)) {
+      throttled.add(endpoint);
+      return spotifyError(429, 'Mock: too many requests', { 'Retry-After': '2' });
+    }
+
+    const path = url.pathname.replace(/^\/v1/, '');
+    let match;
+    if (method === 'GET' && (match = path.match(/^\/playlists\/([^/]+)\/items$/))) {
+      const limit = Math.min(Number(url.searchParams.get('limit')) || 50, 5); // small pages to exercise paging
+      const offset = Number(url.searchParams.get('offset')) || 0;
+      const next = offset + limit < PLAYLIST_ITEMS.length
+        ? `https://api.spotify.com/v1/playlists/${match[1]}/items?limit=${limit}&offset=${offset + limit}`
+        : null;
+      return json(200, {
+        items: PLAYLIST_ITEMS.slice(offset, offset + limit).map(item => ({
+          added_at: '2026-01-01T00:00:00Z',
+          is_local: item.is_local,
+          item: publicTrack(item)
+        })),
+        limit,
+        offset,
+        total: PLAYLIST_ITEMS.length,
+        next
+      });
+    }
+    if (method === 'GET' && (match = path.match(/^\/playlists\/([^/]+)$/))) {
+      return json(200, { name: PLAYLIST_NAME });
+    }
+    if (method === 'GET' && path === '/me/player/devices') {
+      return json(200, { devices: visibleDevices() });
+    }
+    if (method === 'GET' && path === '/me/player') {
+      const device = activeDevice();
+      if (!player.item || !device) return new Response(null, { status: 204 });
+      const progressMs = progress();
+      return json(200, {
+        device,
+        is_playing: player.isPlaying,
+        progress_ms: progressMs,
+        timestamp: Date.now(),
+        currently_playing_type: 'track',
+        item: publicTrack(player.item)
+      });
+    }
+    if (method === 'PUT' && path === '/me/player') {
+      const device = activate(body?.device_ids?.[0]);
+      if (!device) return spotifyError(404, 'Device not found');
+      if (body.play === true && player.item && !player.isPlaying) {
+        player.isPlaying = true;
+        player.startedAt = Date.now();
+      }
+      return new Response(null, { status: 204 });
+    }
+    if (method === 'PUT' && (path === '/me/player/play' || path === '/me/player/pause')) {
+      const deviceId = url.searchParams.get('device_id');
+      const device = deviceId ? activate(deviceId) : activeDevice();
+      if (!device) return spotifyError(404, 'Player command failed: No active device found');
+      if (path === '/me/player/pause') {
+        player.progressMs = progress();
+        player.isPlaying = false;
+        return new Response(null, { status: 204 });
+      }
+      const uri = body?.uris?.[0];
+      if (uri) {
+        const id = uri.split(':').pop();
+        player.item = findTrack(id) || {
+          type: 'track', id, uri, name: `Unknown mock track ${id}`,
+          artists: [{ name: 'Mock Artist' }], duration_ms: 180000, album: { release_date: '2000' }
+        };
+        player.progressMs = 0;
+      } else if (!player.item) {
+        return spotifyError(404, 'Player command failed: Nothing to play');
+      } else if (progress() >= player.item.duration_ms) {
+        player.progressMs = 0;
+      }
+      player.isPlaying = true;
+      player.startedAt = Date.now();
+      return new Response(null, { status: 204 });
+    }
+    return spotifyError(404, `Mock: no handler for ${method} ${url.pathname}`);
+  }
+
+  const normalize = value => String(value || '').normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+  function musicBrainz(url) {
+    if (is('mberror')) return json(503, { error: 'Mock: MusicBrainz is unavailable' });
+    if (is('nomatch')) return json(200, { created: new Date().toISOString(), count: 0, offset: 0, recordings: [] });
+    const query = url.searchParams.get('query') || '';
+    const isrc = query.match(/^isrc:(\S+)/)?.[1];
+    const title = query.match(/recording:"((?:[^"\\]|\\.)*)"/)?.[1]?.replace(/\\(.)/g, '$1');
+    const item = TRACKS.find(entry => (isrc && entry.external_ids.isrc === isrc) ||
+      (title && normalize(entry.name) === normalize(title)));
+    if (!item?.musicBrainzDate) return json(200, { count: 0, offset: 0, recordings: [] });
+    const credit = [{ name: item.artists[0].name, artist: { name: item.artists[0].name } }];
+    const year = Number(item.musicBrainzDate.slice(0, 4));
+    return json(200, {
+      count: 3,
+      offset: 0,
+      recordings: [
+        // Earlier, but a live version: the app must ignore it.
+        { id: `${item.id}-live`, title: item.name, disambiguation: 'live', 'artist-credit': credit, 'first-release-date': `${year - 5}` },
+        { id: `${item.id}-original`, title: item.name, disambiguation: '', 'artist-credit': credit, 'first-release-date': item.musicBrainzDate },
+        { id: `${item.id}-reissue`, title: item.name, disambiguation: '', 'artist-credit': credit, 'first-release-date': `${year + 10}-01-01` }
+      ]
+    });
+  }
+
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input, init = {}) => {
+    const isRequest = input instanceof Request;
+    const url = new URL(isRequest ? input.url : String(input), location.href);
+    const method = (init.method || (isRequest ? input.method : 'GET')).toUpperCase();
+    const headers = new Headers(init.headers || (isRequest ? input.headers : undefined));
+    if (url.hostname === 'accounts.spotify.com' && url.pathname === '/api/token') {
+      await latency();
+      return tokenEndpoint(init.body);
+    }
+    if (url.hostname === 'api.spotify.com') {
+      await latency();
+      let body = null;
+      try { body = init.body ? JSON.parse(init.body) : null; } catch {}
+      return spotifyApi(method, url, headers, body);
+    }
+    if (url.hostname === 'musicbrainz.org') {
+      await latency();
+      return musicBrainz(url);
+    }
+    return realFetch(input, init);
+  };
+
+  // ---------- Supabase ----------
+
+  if (!localStorage.getItem(DB_KEY)) localStorage.setItem(DB_KEY, JSON.stringify(SEED_CARDS));
+  const readRows = () => readJson(DB_KEY, []);
+  const writeRows = rows => localStorage.setItem(DB_KEY, JSON.stringify(rows));
+  const PUBLIC_COLUMNS = ['id', 'spotify_id', 'title', 'artists', 'playlist', 'show_single_artist',
+    'is_black_and_white', 'card_color', 'release_date', 'song_length', 'shazam_searches', 'spotify_streams',
+    'units_sold', 'peak_chart_position', 'song_word_count', 'estimated_earnings', 'created_at'];
+  const dbError = (code, message) => ({ data: null, error: { code, message, details: null, hint: null } });
+
+  class Query {
+    constructor(table) {
+      this.table = table;
+      this.action = 'select';
+      this.rows = null;
+      this.columns = null;
+      this.filters = [];
+      this.wantSingle = false;
+    }
+
+    insert(rows) {
+      this.action = 'insert';
+      this.rows = Array.isArray(rows) ? rows : [rows];
+      return this;
+    }
+
+    select(columns = '*') {
+      this.columns = columns;
+      return this;
+    }
+
+    eq(column, value) {
+      this.filters.push([column, value]);
+      return this;
+    }
+
+    single() {
+      this.wantSingle = true;
+      return this;
+    }
+
+    then(onFulfilled, onRejected) {
+      return this.run().then(onFulfilled, onRejected);
+    }
+
+    project(row) {
+      if (!this.columns || this.columns.trim() === '*') {
+        return Object.fromEntries(PUBLIC_COLUMNS.map(column => [column, row[column] ?? null]));
+      }
+      return Object.fromEntries(this.columns.split(',').map(column => column.trim()).filter(Boolean)
+        .map(column => [column, row[column] ?? null]));
+    }
+
+    async run() {
+      await latency();
+      if (is('dberror')) return dbError('500', 'Mock: Supabase is unavailable');
+      if (this.table !== 'cards') return dbError('42P01', `relation "public.${this.table}" does not exist`);
+      const requested = (this.columns || '').split(',').map(column => column.trim());
+      if (requested.includes('session_id')) return dbError('42501', 'permission denied for table cards');
+
+      let result;
+      if (this.action === 'insert') {
+        const rows = readRows();
+        const ids = new Set(rows.map(row => row.id));
+        for (const row of this.rows) {
+          if (ids.has(row.id)) return dbError('23505', 'duplicate key value violates unique constraint "cards_pkey"');
+          if (!row.id || !row.spotify_id || !row.title || !Array.isArray(row.artists) || !row.playlist || !row.session_id) {
+            return dbError('23502', 'null value in a required column of relation "cards"');
+          }
+          ids.add(row.id);
+        }
+        const created = this.rows.map((row, index) => ({
+          ...row,
+          created_at: new Date(Date.now() + index).toISOString()
+        }));
+        writeRows([...rows, ...created]);
+        if (this.columns === null) return { data: null, error: null };
+        result = created;
+      } else {
+        result = is('unknowncard')
+          ? []
+          : readRows().filter(row => this.filters.every(([column, value]) => row[column] === value));
+      }
+      const data = result.map(row => this.project(row));
+      if (this.wantSingle) {
+        if (data.length !== 1) {
+          return dbError('PGRST116', 'JSON object requested, multiple (or no) rows returned');
+        }
+        return { data: data[0], error: null };
+      }
+      return { data, error: null };
+    }
+  }
+
+  async function rpc(name, args = {}) {
+    await latency();
+    if (is('dberror')) return dbError('500', 'Mock: Supabase is unavailable');
+    if (name === 'get_cards_for_session') {
+      const rows = readRows().filter(row => row.session_id === args.p_session_id);
+      return { data: rows.map(row => Object.fromEntries(PUBLIC_COLUMNS.map(column => [column, row[column] ?? null]))), error: null };
+    }
+    if (name === 'update_card_if_owner') {
+      const rows = readRows();
+      const row = rows.find(item => item.id === args.p_id);
+      if (!row || row.session_id !== args.p_session_id) return { data: false, error: null };
+      Object.entries(args).forEach(([key, value]) => {
+        const column = key.replace(/^p_/, '');
+        if (!['id', 'session_id'].includes(column)) row[column] = value;
+      });
+      writeRows(rows);
+      return { data: true, error: null };
+    }
+    return dbError('PGRST202', `Could not find the function public.${name}`);
+  }
+
+  window.supabase = {
+    createClient: () => ({
+      from: table => new Query(table),
+      rpc
+    })
+  };
+
+  // ---------- Camera ----------
+
+  let qrLibrary = null;
+  const loadQrLibrary = () => {
+    if (window.qrcode) return Promise.resolve(window.qrcode);
+    qrLibrary ||= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+      script.onload = () => resolve(window.qrcode);
+      script.onerror = () => reject(new Error('Mock camera: could not load the QR code library.'));
+      document.head.append(script);
+    });
+    return qrLibrary;
+  };
+
+  async function fakeCameraStream() {
+    const qrcode = await loadQrLibrary();
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext('2d');
+    const started = Date.now();
+    const draw = () => {
+      const fixed = sessionStorage.getItem(CAMERA_KEY);
+      const ids = fixed ? [fixed] : readRows().map(row => row.id);
+      const id = ids.length ? ids[Math.floor((Date.now() - started) / 5000) % ids.length] : 'NoCards000';
+      const qr = qrcode(0, 'M');
+      qr.addData(`${location.origin}/play/?id=${encodeURIComponent(id)}`);
+      qr.make();
+      const count = qr.getModuleCount();
+      const cell = Math.floor(300 / (count + 8));
+      const size = cell * (count + 8);
+      const left = (canvas.width - size) / 2;
+      const top = (canvas.height - size) / 2 - 10;
+      context.fillStyle = '#2b2b2b';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#ffffff';
+      context.fillRect(left, top, size, size);
+      context.fillStyle = '#000000';
+      for (let row = 0; row < count; row += 1) {
+        for (let column = 0; column < count; column += 1) {
+          if (qr.isDark(row, column)) context.fillRect(left + (column + 4) * cell, top + (row + 4) * cell, cell, cell);
+        }
+      }
+      context.fillStyle = '#ffffff';
+      context.font = '16px system-ui, sans-serif';
+      context.textAlign = 'center';
+      context.fillText(`Mock camera · card ${id}`, canvas.width / 2, top + size + 28);
+    };
+    draw();
+    const stream = canvas.captureStream(15);
+    const timer = setInterval(() => {
+      if (stream.getVideoTracks().every(videoTrack => videoTrack.readyState === 'ended')) {
+        clearInterval(timer);
+        return;
+      }
+      draw();
+    }, 200);
+    return stream;
+  }
+
+  if (navigator.mediaDevices) {
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      await latency();
+      if (is('nocamera')) throw new DOMException('Mock: permission denied', 'NotAllowedError');
+      if (!constraints?.video) throw new DOMException('Mock camera only provides video', 'NotSupportedError');
+      return fakeCameraStream();
+    };
+  }
+
+  // ---------- Badge ----------
+
+  const showBadge = () => {
+    const badge = document.createElement('div');
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = `MOCK${scenarios.size ? ` · ${[...scenarios].join(', ')}` : ''}`;
+    badge.style.cssText = 'position:fixed;right:6px;bottom:6px;z-index:2147483647;padding:2px 6px;' +
+      'font:600 11px/1.4 system-ui,sans-serif;color:#111;background:#ffd84d;opacity:.85;pointer-events:none';
+    document.body.append(badge);
+  };
+  if (document.body) showBadge();
+  else document.addEventListener('DOMContentLoaded', showBadge, { once: true });
+
+  window.chronoMocks = { scenarios: [...scenarios], available: SCENARIOS, tracks: TRACKS.map(publicTrack) };
+  console.info(`Chrono mocks active${scenarios.size ? ` (${[...scenarios].join(', ')})` : ''}.`);
+})();
