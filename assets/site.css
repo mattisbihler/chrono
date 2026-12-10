@@ -1187,6 +1187,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .play-settings { flex: 1; display: flex; flex-direction: column; }
 .play-settings-content { justify-content: center; }
 .play-settings-content h1 { margin: 0; font-size: var(--font-size-title); }
+.play-settings .settings-toggle { text-align: left; }
 .device-picker label { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--font-size-small); }
 .device-picker select {
   min-width: 0;
