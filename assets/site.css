@@ -645,6 +645,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .year-chart-bar {
   display: block;
+  width: var(--pct);
   height: 100%;
   background: var(--text);
 }
