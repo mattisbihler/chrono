@@ -488,6 +488,15 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .equalizer.playing span:nth-child(3n) { animation-delay: var(--animation-delay-long); }
 @keyframes equalize { to { height: var(--space-8); } }
 
+.open-spotify {
+  position: relative;
+  z-index: var(--overlay-layer);
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--space-2);
+  padding: var(--space-0) var(--space-4);
+}
 .play-settings-link { margin-left: auto; }
 .settings-toggle {
   display: flex;

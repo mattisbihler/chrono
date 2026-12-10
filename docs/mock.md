@@ -47,6 +47,8 @@ If a placeholder or URL the server rewrites is renamed in the app code, the serv
 - `GET /v1/me/player`: returns `204` until something has played.
 - `PUT /v1/me/player`, `/v1/me/player/play` and `/v1/me/player/pause`: drive a fake player that tracks the current song, the active device and progress.
 
+**Opening the Spotify app:** clicks on links to `spotify:` or `https://open.spotify.com` (the play page's **Open Spotify** link) are intercepted, so the page never leaves. About 1.5 seconds later the mock fires a `visibilitychange` event, as if the user came back from Spotify. Phone browsers (for example the browser pane's mobile viewport) also try a hidden `spotify://` frame, which the mock notices too. Either one makes the devices appear with `?mock=sleepingdevice`.
+
 **Supabase** (`chrono.mock.supabase.cards` in `localStorage`)
 
 - `from('cards').insert(rows).select(columns)`, with and without `.single()`. A duplicate `id` returns `23505`.
@@ -108,6 +110,9 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `429` | The first call to each Spotify endpoint answers 429 with `Retry-After: 2` |
 | `500` | Every Spotify API call answers 503 |
 | `nodevices` | No Spotify playback devices |
+| `sleepingdevice` | No Spotify devices until the app tries to open Spotify (the hidden `spotify://` frame on phones, or the **Open Spotify** link); 1.5 seconds later the devices appear |
+| `inactivedevice` | Play commands sent to a device that is not active answer 404 until playback is transferred to it with `PUT /v1/me/player` |
+| `silentplay` | The first play command answers 204 but nothing starts playing, like Spotify sometimes does |
 | `nomatch` | MusicBrainz finds nothing |
 | `mberror` | MusicBrainz answers 503 |
 | `dberror` | Every Supabase call fails |

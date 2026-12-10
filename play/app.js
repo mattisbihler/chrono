@@ -31,6 +31,14 @@ const MOTION_CHECK_MS = 1500;
 const FACE_DOWN_SENSOR_TIMEOUT_MS = 2500;
 const DEVICE_WAKE_ATTEMPTS = 10;
 const DEVICE_WAKE_INTERVAL_MS = 750;
+// A device that just received playback needs a moment before it accepts commands.
+const DEVICE_TRANSFER_DELAY_MS = 500;
+// Spotify sometimes accepts a play command without starting playback; check this often.
+const PLAYBACK_CHECK_ATTEMPTS = 3;
+const PLAYBACK_CHECK_INTERVAL_MS = 1000;
+const SPOTIFY_APP_URL = 'spotify://';
+const SPOTIFY_WEB_PLAYER_URL = 'https://open.spotify.com/';
+const DEVICE_ERRORS = ['nodevice', 'deviceunavailable', 'notplaying'];
 
 const MOTION_UNAVAILABLE = 'Motion sensor unavailable. Check the device settings and try again.';
 const INVALID_CARD_CODE = 'This QR code does not contain a valid Chrono card ID.';
@@ -42,6 +50,9 @@ const $ = id => document.getElementById(id);
 const role = name => document.querySelector(`[data-role="${name}"]`);
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const isCardId = value => CARD_ID_PATTERN.test(value || '');
+const isDeviceError = error => DEVICE_ERRORS.includes(error?.message);
+const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 // localStorage with an in-memory copy, so a session keeps working when storage is unavailable.
 const memoryStore = new Map();
@@ -72,6 +83,7 @@ const ui = {
   header: role('play-header'),
   views: { scan: $('scan'), play: $('play'), settings: $('play-settings') },
   message: $('message'),
+  openSpotify: role('open-spotify'),
   settingsMessage: $('play-settings-status'),
   video: $('video'),
   canvas: $('canvas'),
@@ -115,6 +127,10 @@ let clipEnded = false;
 let clipStopFailed = false;
 // True while Spotify plays a track other than the scanned one, for example one started in the Spotify app.
 let playingOtherTrack = false;
+// Set when the track could not start on any device. Play then starts the track again instead of resuming.
+let restartNeeded = false;
+// True while a play command is sent and checked. The clip timer waits until playback has started.
+let playbackStarting = false;
 
 let selectedDevice = 'auto';
 let lastDevice = null;
@@ -148,8 +164,10 @@ function show(view) {
   updateProgressLoop();
 }
 
-function message(text = '') {
+// openSpotify: also show the Open Spotify link, for errors about missing Spotify devices.
+function message(text = '', { openSpotify = false } = {}) {
   ui.message.textContent = text;
+  ui.openSpotify.hidden = !(text && openSpotify);
 }
 
 function setSettingsMessage(text = '') {
@@ -346,12 +364,10 @@ function preferredDevice(devices) {
 
 // Best effort: on phones and tablets, try to open the Spotify app so it registers as a device.
 function openSpotifyApp() {
-  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (!mobile) return false;
+  if (!isMobileDevice()) return false;
   const frame = document.createElement('iframe');
   frame.hidden = true;
-  frame.src = 'spotify://';
+  frame.src = SPOTIFY_APP_URL;
   document.body.append(frame);
   setTimeout(() => frame.remove(), 1000);
   return true;
@@ -359,12 +375,18 @@ function openSpotifyApp() {
 
 async function wakeSpotifyAndFindDevice() {
   if (!openSpotifyApp()) return null;
-  for (let attempt = 0; attempt < DEVICE_WAKE_ATTEMPTS; attempt += 1) {
-    await delay(DEVICE_WAKE_INTERVAL_MS);
-    const device = preferredDevice(await listDevices());
-    if (device) return device;
+  const text = 'Opening Spotify…';
+  message(text);
+  try {
+    for (let attempt = 0; attempt < DEVICE_WAKE_ATTEMPTS; attempt += 1) {
+      await delay(DEVICE_WAKE_INTERVAL_MS);
+      const device = preferredDevice(await listDevices());
+      if (device) return device;
+    }
+    return null;
+  } finally {
+    if (ui.message.textContent === text) message();
   }
-  return null;
 }
 
 async function targetDeviceId() {
@@ -389,9 +411,14 @@ function renderDevices() {
 // silent: only report sign-in problems, not other failures.
 async function refreshDevices(silent = false) {
   try {
-    await listDevices();
+    const devices = await listDevices();
     renderDevices();
-    message();
+    if (!devices.some(device => !device.is_restricted)) {
+      setSettingsMessage('No Spotify devices found. Open Spotify on your phone or computer, then refresh devices.');
+    } else if (!silent) {
+      setSettingsMessage();
+    }
+    if (!restartNeeded) message();
   } catch (error) {
     if (!silent || error.message === 'auth') showError(error);
   }
@@ -433,47 +460,124 @@ function queuePlayerCommand(run) {
   return command;
 }
 
-// Sends a play or pause command. When the device is gone in automatic mode, picks another one.
-async function sendPlayerCommand(path, body, deviceId = lastDevice) {
-  const send = id => api('PUT', path + (id ? '?device_id=' + encodeURIComponent(id) : ''), body);
-  let response = await send(deviceId);
+// Moves playback to a device without starting it. Wakes up devices that are listed but not active.
+async function transferPlayback(deviceId) {
+  const response = await api('PUT', '/me/player', { device_ids: [deviceId], play: false });
+  if (response.ok) await delay(DEVICE_TRANSFER_DELAY_MS);
+  return response.ok;
+}
+
+// Sends a command to one device. An inactive device often answers a play command with 404;
+// then playback is transferred to it and the command is sent again.
+async function sendToDevice(path, body, deviceId, transferFirst = false) {
+  const send = () => api('PUT', path + (deviceId ? '?device_id=' + encodeURIComponent(deviceId) : ''), body);
+  const isPlay = path === '/me/player/play';
+  if (transferFirst && isPlay && deviceId) await transferPlayback(deviceId);
+  let response = await send();
+  if (response.status === 404 && isPlay && deviceId && !transferFirst && await transferPlayback(deviceId)) {
+    response = await send();
+  }
+  return response;
+}
+
+// Sends a play or pause command. When the device is gone in automatic mode, picks another one,
+// and as a last resort tries to open the Spotify app.
+async function sendPlayerCommand(path, body, deviceId = lastDevice, transferFirst = false) {
+  let response = await sendToDevice(path, body, deviceId, transferFirst);
   if (response.status === 404 && selectedDevice === 'auto') {
-    let device = preferredDevice(await listDevices()) || await wakeSpotifyAndFindDevice();
-    if (!device) throw new Error('nodevice');
-    lastDevice = device.id;
-    response = await send(device.id);
-    if (response.status === 404) {
+    let device = preferredDevice((await listDevices()).filter(item => item.id !== deviceId));
+    if (device) response = await sendToDevice(path, body, device.id);
+    if (!device || response.status === 404) {
       device = await wakeSpotifyAndFindDevice();
-      if (device) {
-        lastDevice = device.id;
-        response = await send(device.id);
-      }
+      if (!device) throw new Error('nodevice');
+      response = await sendToDevice(path, body, device.id);
     }
+    if (response.ok) lastDevice = device.id;
   }
   throwForPlayerResponse(response);
 }
 
-function playTrack(uri) {
-  return queuePlayerCommand(async () => {
-    await sendPlayerCommand('/me/player/play', { uris: [uri] }, await targetDeviceId());
+// After a play command: true once Spotify reports the current track playing, or when it cannot tell.
+// False when Spotify keeps reporting that nothing plays.
+async function playbackStarted(session) {
+  const change = localChange;
+  for (let attempt = 0; attempt < PLAYBACK_CHECK_ATTEMPTS; attempt += 1) {
+    await delay(PLAYBACK_CHECK_INTERVAL_MS);
+    // The user paused or moved on meanwhile.
+    if (session !== trackSession || change !== localChange) return true;
+    let state = null;
+    try {
+      const response = await api('GET', '/me/player');
+      if (response.status !== 204 && !response.ok) return true;
+      if (response.status !== 204) state = await response.json();
+    } catch {
+      return true;
+    }
+    if (state?.is_playing && isCurrentTrack(state.item)) return true;
+  }
+  return false;
+}
+
+// Plays the current track from positionMs and checks that Spotify really started it. If not,
+// moves playback to the device and tries once more. Returns false when a newer track took over.
+async function beginPlayback(session, positionMs = 0) {
+  const body = { uris: [currentTrackUri], ...(positionMs > 0 ? { position_ms: Math.round(positionMs) } : {}) };
+  const play = transferFirst => queuePlayerCommand(async () => {
+    await sendPlayerCommand('/me/player/play', body, await targetDeviceId(), transferFirst);
+    progress.ms = positionMs;
+    progress.updatedAt = performance.now();
   });
+  stopPlaybackSync();
+  paused = false;
+  progress.ms = positionMs;
+  progress.updatedAt = performance.now();
+  playbackStarting = true;
+  setPauseUi();
+  message();
+  try {
+    await play(false);
+    if (session === trackSession && !await playbackStarted(session)) {
+      await play(true);
+      if (session === trackSession && !await playbackStarted(session)) throw new Error('notplaying');
+    }
+  } catch (error) {
+    if (session !== trackSession) return false;
+    playbackStarting = false;
+    paused = true;
+    setPauseUi();
+    if (isDeviceError(error)) restartNeeded = true;
+    throw error;
+  } finally {
+    if (session === trackSession) playbackStarting = false;
+  }
+  if (session !== trackSession) return false;
+  restartNeeded = false;
+  clipEnded = false;
+  setPauseUi();
+  void refreshDevices(true);
+  startPlaybackSync();
+  return true;
 }
 
 // Updates the UI right away, then asks Spotify. Rolls back if it fails and nothing newer was asked.
-// body replaces the plain resume, for example to start the track again from the beginning.
-async function requestPaused(requested, body) {
+async function requestPaused(requested) {
   if (requested && !paused) progress.ms += performance.now() - progress.updatedAt;
   else if (!requested && paused) progress.updatedAt = performance.now();
   paused = requested;
   setPauseUi();
   message();
   const command = queuePlayerCommand(() =>
-    sendPlayerCommand(requested ? '/me/player/pause' : '/me/player/play', requested ? undefined : body));
+    sendPlayerCommand(requested ? '/me/player/pause' : '/me/player/play'));
   const change = localChange;
   try {
     await command;
   } catch (error) {
     if (change !== localChange) return;
+    // Nothing can be playing without a device, so the pause stands. Play then starts the track again.
+    if (requested && isDeviceError(error)) {
+      restartNeeded = true;
+      return;
+    }
     paused = !requested;
     setPauseUi();
     throw error;
@@ -512,7 +616,7 @@ function updateClipTimer() {
   if (clipTimer !== null) clearTimeout(clipTimer);
   clipTimer = null;
   const limitMs = clipSeconds() * 1000;
-  if (!limitMs || paused || !currentTrackUri || playingOtherTrack || clipStopFailed) return;
+  if (!limitMs || paused || playbackStarting || !currentTrackUri || playingOtherTrack || clipStopFailed) return;
   const session = trackSession;
   clipTimer = setTimeout(() => {
     clipTimer = null;
@@ -539,6 +643,7 @@ async function startTrack(trackId, card = null) {
   clipEnded = false;
   clipStopFailed = false;
   playingOtherTrack = false;
+  restartNeeded = false;
   try {
     if (!store.get('refresh')) {
       scanner.stop();
@@ -561,21 +666,18 @@ async function startTrack(trackId, card = null) {
         return false;
       }
     }
-    paused = false;
-    progress.updatedAt = performance.now();
-    setPauseUi();
     show('play');
-    message();
-    await playTrack(currentTrackUri);
-    if (session !== trackSession) return false;
-    void refreshDevices(true);
-    startPlaybackSync();
-    return true;
+    return await beginPlayback(session);
   } catch (error) {
     if (session !== trackSession) return false;
     if (error.message === 'auth') {
       showError(error);
       return false;
+    }
+    // Keep the card on screen; the message explains how to open Spotify, and play tries again.
+    if (isDeviceError(error)) {
+      showError(error);
+      return true;
     }
     await startScanWithMessage(errorText(error));
     return false;
@@ -586,11 +688,10 @@ async function togglePause() {
   if (paused && flipToPlayEnabled() && await waitForTurnOver() !== true) return;
   try {
     if (paused) clipStopFailed = false;
-    if (paused && clipSeconds() > 0 && (clipEnded || clipReached())) {
-      // The clip is over: play it again from the start.
-      progress.ms = 0;
-      await requestPaused(false, { uris: [currentTrackUri] });
-      clipEnded = false;
+    const clipOver = clipSeconds() > 0 && (clipEnded || clipReached());
+    if (paused && (clipOver || restartNeeded)) {
+      // Start the track again: from the beginning when the clip is over, otherwise where it stopped.
+      await beginPlayback(trackSession, clipOver ? 0 : progress.ms);
       return;
     }
     await requestPaused(!paused);
@@ -840,8 +941,9 @@ async function startScanWithMessage(text) {
 
 function errorText(error) {
   switch (error?.message) {
-    case 'nodevice': return 'No active Spotify device found.';
-    case 'deviceunavailable': return 'That Spotify device is unavailable. Refresh the device list and try again.';
+    case 'nodevice': return 'Spotify is not open on any device. Open Spotify on your phone or computer, then press play.';
+    case 'deviceunavailable': return 'That Spotify device is unavailable. Open Spotify on it or choose another device in the play settings, then press play.';
+    case 'notplaying': return 'Spotify did not start playing. Open Spotify on your phone or computer, then press play.';
     case 'premium': return 'Spotify Premium is required for playback.';
     case 'rate': return 'Spotify is busy. Try again shortly.';
     case 'auth': return 'Please connect Spotify again.';
@@ -856,7 +958,7 @@ function errorText(error) {
 function showError(error) {
   console.error('Spotify playback request failed.', error);
   if (error?.message !== 'auth') {
-    message(errorText(error));
+    message(errorText(error), { openSpotify: isDeviceError(error) });
     return;
   }
   const trackId = currentTrackUri ? currentTrackUri.split(':').pop() : null;
@@ -962,6 +1064,18 @@ function initMotionSetting() {
 
 // ---------- Startup ----------
 
+// On phones the link opens the Spotify app; elsewhere the Spotify web player in a new tab,
+// which also counts as a playback device.
+function initOpenSpotifyLink() {
+  if (isMobileDevice()) {
+    ui.openSpotify.href = SPOTIFY_APP_URL;
+    return;
+  }
+  ui.openSpotify.href = SPOTIFY_WEB_PLAYER_URL;
+  ui.openSpotify.target = '_blank';
+  ui.openSpotify.rel = 'noopener';
+}
+
 function bindEvents() {
   ui.pauseButton.addEventListener('click', togglePause);
   ui.nextButton.addEventListener('click', nextCard);
@@ -983,6 +1097,11 @@ function bindEvents() {
   window.addEventListener('hashchange', () => {
     if (location.hash === '#settings') openPlaySettings();
     else closePlaySettings();
+  });
+  // Back from the Spotify app or another tab: try the track again if it could not start.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && restartNeeded && paused &&
+      currentView() === 'play' && !ui.pauseButton.disabled) void togglePause();
   });
   window.addEventListener('pagehide', () => scanner.stop());
   // Restart the camera when the page comes back from the back/forward cache.
@@ -1056,6 +1175,7 @@ async function init() {
   bindEvents();
   initMotionSetting();
   initClipSetting();
+  initOpenSpotifyLink();
   setPauseUi();
 
   const params = new URLSearchParams(location.search);
