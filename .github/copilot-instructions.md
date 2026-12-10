@@ -46,7 +46,7 @@ Each item below is a decision the user made. Do not reverse it.
 
 Control layout, top to bottom:
 - Top row: Back (left), Download (right).
-- Download is an icon-only square matching the Back button's dimensions.
+- Download is an icon-only square matching the Back button's dimensions and look (see the top bar rule in section 7.4).
 - Export settings are grouped in a collapsed-by-default menu containing card options and card-data selection.
 - AI research-prompt and JSON import tools are grouped in a separate collapsed-by-default dropdown.
 - Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month.
@@ -253,6 +253,7 @@ Define these in `:root` in `assets/site.css`:
 - Checkboxes: custom square. Unchecked: 1px `--border`. Checked: `--text` fill with a `--bg` checkmark.
 - Bar charts (year distribution): 8px bars filled with `--text`, on a `--surface` track.
 - List rows: compact height, separated by 1px `--border`. No radius.
+- Top bar: every top-bar button looks like the Back button (icon-only square, transparent background, 1px `--border`). A page title sits centered in the top bar and keeps its own styling. The landing page has no top-bar title.
 
 ### 7.5 States and accessibility
 
@@ -407,3 +408,4 @@ Run this before reporting a change as done:
 - 2026-12-09: Use the create-preview card renderer for play-card fronts and QR-card back styling with a centered playing indicator.
 - 2026-12-09: Keep card color mode, black-and-white, and primary-artist settings playlist-wide in Export settings.
 - 2026-12-09: Align the camera viewfinder with the post-scan card preview and match their inner squares.
+- 2026-12-10: Make every top-bar button look like Back and move page titles into the top bar (none on the landing page).
