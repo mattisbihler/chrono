@@ -644,6 +644,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .playlist-form input:hover, .song-search:hover, .song-fields input:hover { border-color: var(--border-hover); }
 .playlist-form input::placeholder { color: var(--text-muted); }
 .playlist-form button { width: var(--full-size); }
+.playlist-hint {
+  margin: var(--space-0);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
 .app-shell[data-view="list"] .page-content { justify-content: flex-start; gap: var(--space-3); }
 .app-shell[data-view="list"] .page-content > .status { margin-top: var(--space-3); }
 .app-shell[data-view="list"] .page-content > .status:empty { display: block; }
