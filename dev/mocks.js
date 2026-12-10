@@ -249,7 +249,7 @@
         next
       });
     }
-    if (method === 'GET' && (match = path.match(/^\/playlists\/([^/]+)$/))) {
+    if (method === 'GET' && /^\/playlists\/[^/]+$/.test(path)) {
       return json(200, { name: PLAYLIST_NAME });
     }
     if (method === 'GET' && path === '/me/player/devices') {
@@ -364,6 +364,7 @@
     'is_black_and_white', 'card_color', 'release_date', 'song_length', 'shazam_searches', 'spotify_streams',
     'units_sold', 'peak_chart_position', 'song_word_count', 'estimated_earnings', 'created_at'];
   const dbError = (code, message) => ({ data: null, error: { code, message, details: null, hint: null } });
+  const pick = (row, columns) => Object.fromEntries(columns.map(column => [column, row[column] ?? null]));
 
   class Query {
     constructor(table) {
@@ -400,20 +401,16 @@
       return this.run().then(onFulfilled, onRejected);
     }
 
-    project(row) {
-      if (!this.columns || this.columns.trim() === '*') {
-        return Object.fromEntries(PUBLIC_COLUMNS.map(column => [column, row[column] ?? null]));
-      }
-      return Object.fromEntries(this.columns.split(',').map(column => column.trim()).filter(Boolean)
-        .map(column => [column, row[column] ?? null]));
-    }
-
     async run() {
       await latency();
       if (is('dberror')) return dbError('500', 'Mock: Supabase is unavailable');
       if (this.table !== 'cards') return dbError('42P01', `relation "public.${this.table}" does not exist`);
-      const requested = (this.columns || '').split(',').map(column => column.trim());
-      if (requested.includes('session_id')) return dbError('42501', 'permission denied for table cards');
+      // Like the real column grants: session_id is not readable, so neither is '*'.
+      const requested = (this.columns || '').split(',').map(column => column.trim()).filter(Boolean);
+      const returnsRows = this.action === 'select' || this.columns !== null;
+      if (returnsRows && (!requested.length || requested.includes('*') || requested.includes('session_id'))) {
+        return dbError('42501', 'permission denied for table cards');
+      }
 
       let result;
       if (this.action === 'insert') {
@@ -438,7 +435,7 @@
           ? []
           : readRows().filter(row => this.filters.every(([column, value]) => row[column] === value));
       }
-      const data = result.map(row => this.project(row));
+      const data = result.map(row => pick(row, requested));
       if (this.wantSingle) {
         if (data.length !== 1) {
           return dbError('PGRST116', 'JSON object requested, multiple (or no) rows returned');
@@ -454,7 +451,7 @@
     if (is('dberror')) return dbError('500', 'Mock: Supabase is unavailable');
     if (name === 'get_cards_for_session') {
       const rows = readRows().filter(row => row.session_id === args.p_session_id);
-      return { data: rows.map(row => Object.fromEntries(PUBLIC_COLUMNS.map(column => [column, row[column] ?? null]))), error: null };
+      return { data: rows.map(row => pick(row, PUBLIC_COLUMNS)), error: null };
     }
     if (name === 'update_card_if_owner') {
       const rows = readRows();
