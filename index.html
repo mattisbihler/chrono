@@ -14,34 +14,35 @@
 <body>
   <main class="landing">
     <header class="app-header">
-      <a class="back" href="play/#settings" aria-label="Play settings" title="Play settings">
+      <a class="back" href="play/#settings" aria-label="Play settings" title="Play settings" data-i18n-aria-label="common.playSettings" data-i18n-title="common.playSettings">
         <span class="material-symbols-sharp" aria-hidden="true">settings</span>
       </a>
     </header>
     <h1 class="landing-wordmark">CHRONO</h1>
-    <section class="landing-actions" aria-label="Actions">
+    <section class="landing-actions" aria-label="Actions" data-i18n-aria-label="landing.actions">
       <a class="button landing-action" href="play/">
         <span class="landing-action-icon material-symbols-sharp" aria-hidden="true">play_arrow</span>
-        <span>Play</span>
+        <span data-i18n="landing.play">Play</span>
       </a>
       <a class="button landing-action" href="create/?new=1">
         <span class="landing-action-icon material-symbols-sharp" aria-hidden="true">add</span>
-        <span>Create new</span>
+        <span data-i18n="landing.createNew">Create new</span>
       </a>
     </section>
     <section class="playlist-library" aria-labelledby="playlist-library-heading">
-      <h2 id="playlist-library-heading">Imported playlists</h2>
+      <h2 id="playlist-library-heading" data-i18n="landing.imported">Imported playlists</h2>
       <p class="playlist-library-status" data-role="playlist-library-status" role="status" aria-live="polite" hidden></p>
       <ul class="playlist-library-list" data-role="playlist-library-list"></ul>
-      <p class="playlist-library-empty" data-role="playlist-library-empty">No imported playlists yet.</p>
+      <p class="playlist-library-empty" data-role="playlist-library-empty" data-i18n="landing.empty">No imported playlists yet.</p>
     </section>
   </main>
   <template data-role="playlist-library-row-template">
     <li class="playlist-library-row">
       <a class="playlist-library-open" data-role="playlist-open"></a>
-      <button class="playlist-library-remove" data-role="playlist-remove" type="button">Remove</button>
+      <button class="playlist-library-remove" data-role="playlist-remove" type="button" data-i18n="landing.remove">Remove</button>
     </li>
   </template>
+  <script src="js/i18n.js" defer></script>
   <script src="landing.js" defer></script>
 </body>
 </html>

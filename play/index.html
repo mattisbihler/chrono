@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111111">
   <meta name="robots" content="noindex">
-  <title>Play · Chrono</title>
+  <title data-i18n="play.pageTitle">Play · Chrono</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,album,arrow_back,attach_money,calendar_today,download,flip,leaderboard,lyrics,pause,play_arrow,schedule,search,settings,skip_next&display=block">
@@ -14,89 +14,98 @@
 <body>
   <main class="app-shell scanner-shell" data-view="scan">
     <header class="app-header" data-role="play-header">
-      <a class="back" id="home" href="../" aria-label="Back to home" title="Back to home"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
-      <a class="back play-settings-link" href="#settings" data-role="play-settings-open" aria-label="Play settings" title="Play settings">
+      <a class="back" id="home" href="../" aria-label="Back to home" title="Back to home" data-i18n-aria-label="common.backHome" data-i18n-title="common.backHome"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
+      <a class="back play-settings-link" href="#settings" data-role="play-settings-open" aria-label="Play settings" title="Play settings" data-i18n-aria-label="common.playSettings" data-i18n-title="common.playSettings">
         <span class="material-symbols-sharp" aria-hidden="true">settings</span>
       </a>
     </header>
-    <section class="scanner-content" id="scan" hidden aria-label="QR scanner">
+    <section class="scanner-content" id="scan" hidden aria-label="QR scanner" data-i18n-aria-label="play.scanner">
       <div class="viewfinder">
         <video id="video" playsinline muted></video>
         <div class="frame" aria-hidden="true"></div>
       </div>
     </section>
-    <section class="scanner-content play-content" id="play" hidden aria-label="Playback controls">
-      <div class="play-card" data-role="play-card" role="group" aria-label="Song card preview">
+    <section class="scanner-content play-content" id="play" hidden aria-label="Playback controls" data-i18n-aria-label="play.controls">
+      <div class="play-card" data-role="play-card" role="group" aria-label="Song card preview" data-i18n-aria-label="play.cardPreview">
         <div class="play-card-scene">
           <div class="play-card-face play-card-back" data-role="play-card-back" aria-hidden="false">
-            <canvas class="play-card-render" data-role="play-card-back-render" role="img" aria-label="Chrono card back with playback indicator"></canvas>
-            <div class="equalizer" id="equalizer" role="img" aria-label="Playback indicator" aria-live="off">
+            <canvas class="play-card-render" data-role="play-card-back-render" role="img" aria-label="Chrono card back with playback indicator" data-i18n-aria-label="play.cardBack"></canvas>
+            <div class="equalizer" id="equalizer" role="img" aria-label="Playback indicator" data-i18n-aria-label="play.indicator" aria-live="off">
               <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
           </div>
           <div class="play-card-face play-card-front" data-role="play-card-front" aria-hidden="true">
-            <canvas class="play-card-render" data-role="play-card-front-render" role="img" aria-label="Chrono song card"></canvas>
+            <canvas class="play-card-render" data-role="play-card-front-render" role="img" aria-label="Chrono song card" data-i18n-aria-label="play.cardFront"></canvas>
           </div>
         </div>
       </div>
-      <div class="play-actions" role="group" aria-label="Card and playback controls">
-        <button class="play-action" id="btn-flip" type="button" aria-label="Turn over card" title="Turn over card" aria-pressed="false">
+      <div class="play-actions" role="group" aria-label="Card and playback controls" data-i18n-aria-label="play.cardControls">
+        <button class="play-action" id="btn-flip" type="button" aria-label="Turn over card" title="Turn over card" data-i18n-aria-label="play.turnOver" data-i18n-title="play.turnOver" aria-pressed="false">
           <span class="material-symbols-sharp" aria-hidden="true">flip</span>
         </button>
-        <button class="play-action play-control" id="btn-pause" type="button" aria-label="Pause" title="Play or pause">
+        <button class="play-action play-control" id="btn-pause" type="button" aria-label="Pause" title="Play or pause" data-i18n-title="play.playOrPause">
           <span id="pause-icon" class="material-symbols-sharp" aria-hidden="true">pause</span>
         </button>
-        <button class="play-action" id="btn-next" type="button" aria-label="Next Card" title="Next Card">
+        <button class="play-action" id="btn-next" type="button" aria-label="Next Card" title="Next Card" data-i18n-aria-label="play.next" data-i18n-title="play.next">
           <span class="material-symbols-sharp" aria-hidden="true">skip_next</span>
         </button>
       </div>
     </section>
-    <section class="play-settings" id="play-settings" hidden aria-label="Play settings">
+    <section class="play-settings" id="play-settings" hidden aria-label="Play settings" data-i18n-aria-label="common.playSettings">
       <header class="app-header">
-        <a class="back" href="#play" data-role="play-settings-back" aria-label="Back to play" title="Back to play">
+        <a class="back" href="#play" data-role="play-settings-back" aria-label="Back to play" title="Back to play" data-i18n-aria-label="common.backPlay" data-i18n-title="common.backPlay">
           <span class="material-symbols-sharp" aria-hidden="true">arrow_back</span>
         </a>
-        <h1 class="play-settings-title">Play settings</h1>
+        <h1 class="play-settings-title" data-i18n="common.playSettings">Play settings</h1>
       </header>
       <div class="page-content play-settings-content">
         <div class="device-picker">
-          <label for="device-select">Play on</label>
-          <select id="device-select" aria-label="Spotify playback device">
-            <option value="auto">Automatic</option>
+          <label for="device-select" data-i18n="settings.playOn">Play on</label>
+          <select id="device-select" aria-label="Spotify playback device" data-i18n-aria-label="settings.device">
+            <option value="auto" data-i18n="settings.automatic">Automatic</option>
           </select>
-          <button class="device-refresh" id="btn-refresh-devices" type="button">Refresh devices</button>
+          <button class="device-refresh" id="btn-refresh-devices" type="button" data-i18n="settings.refreshDevices">Refresh devices</button>
           <p class="status device-status" data-role="device-status" role="status" aria-live="polite"></p>
         </div>
         <div class="play-message-slot" data-role="settings-message-slot"></div>
         <label class="settings-toggle" data-role="motion-setting">
           <input data-role="flip-to-play" type="checkbox" disabled>
-          <span>Turn your phone over before music starts playing</span>
+          <span data-i18n="settings.flipToPlay">Turn your phone over before music starts playing</span>
         </label>
-        <p class="settings-help" data-role="motion-support">Checking for a motion sensor…</p>
+        <p class="settings-help" data-role="motion-support" data-i18n="settings.motionChecking">Checking for a motion sensor…</p>
         <p class="status" data-role="motion-status" role="status" aria-live="polite"></p>
         <div class="clip-picker">
-          <label for="clip-length">Play length</label>
+          <label for="clip-length" data-i18n="settings.playLength">Play length</label>
           <select id="clip-length" data-role="clip-length">
-            <option value="0">Whole song</option>
-            <option value="10">First 10 seconds</option>
-            <option value="15">First 15 seconds</option>
-            <option value="20">First 20 seconds</option>
-            <option value="30">First 30 seconds</option>
-            <option value="45">First 45 seconds</option>
-            <option value="60">First 60 seconds</option>
+            <option value="0" data-i18n="settings.wholeSong">Whole song</option>
+            <option value="10" data-i18n="settings.first10">First 10 seconds</option>
+            <option value="15" data-i18n="settings.first15">First 15 seconds</option>
+            <option value="20" data-i18n="settings.first20">First 20 seconds</option>
+            <option value="30" data-i18n="settings.first30">First 30 seconds</option>
+            <option value="45" data-i18n="settings.first45">First 45 seconds</option>
+            <option value="60" data-i18n="settings.first60">First 60 seconds</option>
           </select>
-          <p class="settings-help">Stops the song after this time. Press play to hear the start again.</p>
+          <p class="settings-help" data-i18n="settings.clipHelp">Stops the song after this time. Press play to hear the start again.</p>
           <p class="status" data-role="clip-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="language-picker">
+          <label for="language-select" data-i18n="settings.language">Language</label>
+          <select id="language-select" data-role="language">
+            <option value="en" lang="en">English</option>
+            <option value="de" lang="de">Deutsch</option>
+          </select>
+          <p class="status" data-role="language-status" role="status" aria-live="polite"></p>
         </div>
       </div>
     </section>
     <div class="play-message" data-role="play-message">
       <p class="status" id="message" role="status" aria-live="polite"></p>
-      <a class="button open-spotify" data-role="open-spotify" href="https://open.spotify.com/" hidden>Open Spotify</a>
+      <a class="button open-spotify" data-role="open-spotify" href="https://open.spotify.com/" hidden data-i18n="play.openSpotify">Open Spotify</a>
     </div>
     <canvas id="canvas" hidden></canvas>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/i18n.js" defer></script>
   <script src="../js/supabase.js" defer></script>
   <script src="../js/card-renderer.js" defer></script>
   <script src="motion.js" defer></script>

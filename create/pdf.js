@@ -3,7 +3,7 @@
 import {
   CARD_COLORS, CARD_DATA_SYMBOLS, cardDataEntries, normalizedCardColor, selectedCardDataTypes
 } from './card-data.js';
-import { state } from './state.js';
+import { state, t } from './state.js';
 
 const PDF_DPI = 600;
 const PAGE_WIDTH_MM = 210;
@@ -36,7 +36,7 @@ export function cardPixelSize() {
 }
 
 // Waits for the icon font so canvas drawing does not fall back to plain text.
-export async function loadCardIconFont(errorMessage = 'Material Symbols could not be loaded for card rendering.') {
+export async function loadCardIconFont(errorMessage = t('common.materialSymbols')) {
   const fonts = await document.fonts.load('300 16px "Material Symbols Sharp"', CARD_DATA_SYMBOLS.join(' '));
   if (!fonts.length) throw new Error(errorMessage);
 }
@@ -109,7 +109,7 @@ export function drawCardBack(context, song, x, y, size, { palette }) {
 // RGB rows with a PNG "none" filter byte each, deflated: the format /Predictor 15 expects.
 async function compressPage(canvas) {
   if (typeof CompressionStream === 'undefined') {
-    throw new Error('PDF download is not supported by this browser version. Update Safari and try again.');
+    throw new Error(t('create.pdfUnsupported'));
   }
   const { width, height } = canvas;
   const rgba = canvas.getContext('2d').getImageData(0, 0, width, height).data;
@@ -179,7 +179,7 @@ function assemblePdf(images, width, height) {
 // Double-sided: a page of fronts, then a page of QR backs with every row mirrored.
 // Single-sided: [front][QR][front][QR] per row.
 export async function createCardsPdf(songs) {
-  await loadCardIconFont('Material Symbols could not be loaded for card export.');
+  await loadCardIconFont(t('create.iconsExport'));
   const { duplex } = state.settings;
   const { margin, gap, cardSize, rowsPerPage, cardsPerRow } = printLayout();
   const songsPerPage = duplex ? rowsPerPage * cardsPerRow : rowsPerPage * 2;
@@ -234,7 +234,7 @@ export async function shareOrDownloadPdf(pdf) {
   const file = new File([pdf], 'chrono-cards.pdf', { type: 'application/pdf' });
   if (navigator.share && navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'Chrono cards' });
+      await navigator.share({ files: [file], title: t('create.shareTitle') });
       return;
     } catch (error) {
       if (error.name !== 'NotAllowedError') throw error;

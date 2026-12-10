@@ -2,7 +2,7 @@
 // The landing page reads the same library to list imported playlists.
 
 import { selectedCardDataTypes } from './card-data.js';
-import { $, say, state } from './state.js';
+import { $, say, state, t } from './state.js';
 
 const LEGACY_PLAYLIST_KEY = 'chrono.createPlaylistState';
 const PLAYLIST_LIBRARY_KEY = 'chrono.playlistLibrary';
@@ -19,7 +19,7 @@ export function readPlaylistLibrary() {
         playlist && typeof playlist.id === 'string' &&
         typeof playlist.name === 'string' && playlist.state &&
         typeof playlist.state === 'object')) {
-    throw new Error('The saved playlist library has an invalid format.');
+    throw new Error(t('create.libraryInvalid'));
   }
   return library;
 }
@@ -89,7 +89,7 @@ export function savePlaylistState() {
     localStorage.removeItem(LEGACY_PLAYLIST_KEY);
   } catch (error) {
     console.error('Could not save the playlist state.', error);
-    say('Could not save this playlist in this browser. Check available storage and try again.');
+    say(t('create.saveFailed'));
   }
 }
 

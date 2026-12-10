@@ -9,10 +9,12 @@ import { formatDuration, parseDuration, splitArtists } from './format.js';
 import {
   cancelPreload, preloadPreview, refreshPreviewButtons, togglePreview, warmPreviewPlayer
 } from './preview-player.js';
-import { $, clearRowMessage, placeRowMessage, sayAtRow, state } from './state.js';
+import { $, clearRowMessage, placeRowMessage, sayAtRow, state, t } from './state.js';
 import { scheduleSave } from './storage.js';
 
+// Stored filter value for missing data; shown in the page language.
 const UNKNOWN = 'Unknown';
+const valueLabel = value => (value === UNKNOWN ? t('common.unknown') : value);
 
 // ---- Filters -------------------------------------------------------------
 
@@ -54,7 +56,7 @@ function setFiltersOpen(open) {
   const toggle = $('toggle-year-filters');
   $('year-distribution').hidden = !open;
   toggle.setAttribute('aria-expanded', String(open));
-  const label = `${open ? 'Hide' : 'Show'} filters`;
+  const label = t(open ? 'create.hideFilters' : 'create.showFilters');
   toggle.setAttribute('aria-label', label);
   toggle.title = label;
 }
@@ -90,17 +92,17 @@ function renderFilterGroups(types) {
     const group = document.createElement('section');
     group.className = 'data-filter-group';
     const heading = document.createElement('h2');
-    heading.textContent = type.label(state.settings.yearOnly);
+    heading.textContent = type.uiLabel(state.settings.yearOnly);
     const choices = document.createElement('div');
     choices.className = 'year-distribution';
     const counts = selectedCounts(type);
     const values = sortedValues(new Set(state.songs.map(song => dataPointValue(song, type))), type);
     const active = state.filters[type.id];
     choices.append(makeFilterButton(
-      type.id, null, type.id === 'release-date' ? 'All years' : 'All', selectedCount, active === undefined
+      type.id, null, t(type.id === 'release-date' ? 'list.allYears' : 'list.all'), selectedCount, active === undefined
     ));
     values.forEach(value => choices.append(
-      makeFilterButton(type.id, value, value, counts.get(value) || 0, active === value)
+      makeFilterButton(type.id, value, valueLabel(value), counts.get(value) || 0, active === value)
     ));
     group.append(heading, choices);
     return group;
@@ -109,7 +111,7 @@ function renderFilterGroups(types) {
 }
 
 function renderDistributionChart(type) {
-  const title = type.label(state.settings.yearOnly).toLocaleLowerCase();
+  const title = type.uiLabel(state.settings.yearOnly);
   const counts = selectedCounts(type);
   const values = sortedValues(counts.keys(), type);
   const maxCount = Math.max(1, ...counts.values());
@@ -120,9 +122,9 @@ function renderDistributionChart(type) {
     row.type = 'button';
     row.className = 'year-chart-row';
     row.setAttribute('aria-pressed', String(active === value));
-    row.setAttribute('aria-label', `Filter by ${title}: ${value}, ${count} selected`);
+    row.setAttribute('aria-label', t('list.filterBy', { label: title, value: valueLabel(value), count }));
     const label = document.createElement('span');
-    label.textContent = value;
+    label.textContent = valueLabel(value);
     const track = document.createElement('span');
     track.className = 'year-chart-track';
     const bar = document.createElement('span');
@@ -139,8 +141,11 @@ function renderDistributionChart(type) {
   const chart = $('data-chart');
   chart.replaceChildren(...rows);
   chart.setAttribute('aria-label', values.length
-    ? `Distribution of selected songs by ${title}: ${values.map(value => `${value}: ${counts.get(value)}`).join(', ')}`
-    : `No selected songs to show in the ${title} distribution.`);
+    ? t('list.distribution', {
+        label: title,
+        values: values.map(value => `${valueLabel(value)}: ${counts.get(value)}`).join(', ')
+      })
+    : t('list.noDistribution', { label: title }));
 }
 
 // Distribution selector, chart and filter groups. The release year is always filterable.
@@ -158,7 +163,7 @@ export function renderDataViews() {
   selector.replaceChildren(...selectedTypes.map(type => {
     const option = document.createElement('option');
     option.value = type.id;
-    option.textContent = type.label(state.settings.yearOnly);
+    option.textContent = type.uiLabel(state.settings.yearOnly);
     return option;
   }));
   selector.value = state.distributionTypeId;
@@ -171,8 +176,8 @@ export function renderDataViews() {
 function updateSelectAllButton(visible) {
   const button = $('toggle-visible-selection');
   const allSelected = visible.length > 0 && visible.every(({ song }) => song.selected);
-  button.textContent = allSelected ? 'Deselect all' : 'Select all';
-  button.setAttribute('aria-label', `${allSelected ? 'Deselect' : 'Select'} all visible songs`);
+  button.textContent = t(allSelected ? 'create.deselectAll' : 'create.selectAll');
+  button.setAttribute('aria-label', t(allSelected ? 'create.deselectAllLabel' : 'create.selectAllLabel'));
   button.disabled = visible.length === 0;
 }
 
@@ -188,7 +193,7 @@ function makeInput({ field, value, label, placeholder = '', inputMode = 'text' }
 }
 
 function makeDataEditor(type, song, index) {
-  const label = type.label(state.settings.yearOnly);
+  const label = type.uiLabel(state.settings.yearOnly);
   const field = document.createElement('div');
   field.className = 'song-data-field';
   const icon = document.createElement('span');
@@ -200,21 +205,27 @@ function makeDataEditor(type, song, index) {
   let input;
   if (type.id === 'release-date') {
     input = makeInput({
-      field: type.id, value: song.releaseDate, label: `Song ${index + 1} release date`, placeholder: 'YYYY or MM/YYYY'
+      field: type.id,
+      value: song.releaseDate,
+      label: t('list.songReleaseDate', { number: index + 1 }),
+      placeholder: t('data.datePlaceholder')
     });
     input.classList.add('song-date');
     input.dataset.role = 'song-date';
   } else if (type.id === 'duration') {
     input = makeInput({
-      field: type.id, value: formatDuration(song.durationMs), label: `Song ${index + 1} song length`, placeholder: 'm:ss'
+      field: type.id,
+      value: formatDuration(song.durationMs),
+      label: t('list.songLength', { number: index + 1 }),
+      placeholder: 'm:ss'
     });
   } else {
     const value = song[type.property];
     input = makeInput({
       field: type.id,
       value: value == null ? '' : String(value),
-      label: `Song ${index + 1} ${label}`,
-      placeholder: type.editor.placeholder,
+      label: t('list.songField', { number: index + 1, label }),
+      placeholder: type.editor.placeholder(),
       inputMode: type.editor.decimal ? 'decimal' : 'numeric'
     });
   }
@@ -227,12 +238,12 @@ function makeRow(song, index, types) {
   row.dataset.songIndex = String(index);
   const include = row.querySelector('[data-role="song-include"]');
   include.checked = song.selected;
-  include.setAttribute('aria-label', `Include ${song.title}`);
-  const titleInput = makeInput({ field: 'title', value: song.title, label: `Song ${index + 1} name` });
+  include.setAttribute('aria-label', t('list.include', { title: song.title }));
+  const titleInput = makeInput({ field: 'title', value: song.title, label: t('list.songName', { number: index + 1 }) });
   titleInput.classList.add('song-title-input');
   row.querySelector('[data-role="song-fields"]').append(
     titleInput,
-    makeInput({ field: 'artist', value: song.artist, label: `Song ${index + 1} artist` }),
+    makeInput({ field: 'artist', value: song.artist, label: t('list.songArtist', { number: index + 1 }) }),
     ...types.map(type => makeDataEditor(type, song, index))
   );
   row.querySelector('[data-role="song-preview"]').dataset.songIndex = String(index);
@@ -271,14 +282,14 @@ function commitField(song, type, text) {
   }
   if (type.id === 'duration') {
     if (!text) song.durationMs = null;
-    else if (parseDuration(text) === null) return 'a duration in m:ss format';
+    else if (parseDuration(text) === null) return t('list.problemDuration');
     else song.durationMs = parseDuration(text);
     return null;
   }
   const decimal = type.editor.decimal === true;
   if (!text) song[type.property] = null;
   else if ((decimal ? /^\d+(?:\.\d+)?$/ : /^\d+$/).test(text)) song[type.property] = Number(text);
-  else return decimal ? 'a non-negative number' : 'a non-negative whole number';
+  else return t(decimal ? 'list.problemNumber' : 'list.problemWholeNumber');
   return null;
 }
 
@@ -321,7 +332,7 @@ function onRowChange(event) {
     if (!text) {
       // Card titles cannot be empty: keep the last saved title.
       song.title = input.value = input.defaultValue;
-      sayAtRow(index, 'Error: Song titles cannot be empty.');
+      sayAtRow(index, t('list.titleEmpty'));
       scheduleCardPreview();
       return;
     }
@@ -333,7 +344,9 @@ function onRowChange(event) {
     const problem = commitField(song, type, text);
     if (problem) {
       input.value = input.defaultValue;
-      sayAtRow(index, `Song ${index + 1} ${type.label(state.settings.yearOnly)} must be ${problem}.`);
+      sayAtRow(index, t('list.invalidValue', {
+        number: index + 1, label: type.uiLabel(state.settings.yearOnly), problem
+      }));
       return;
     }
   }

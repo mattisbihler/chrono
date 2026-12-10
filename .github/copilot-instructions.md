@@ -107,6 +107,10 @@ The grid gap between cards on screen is `16px`.
 
 - The Settings page can require the phone to be turned face down before playback starts. Use device orientation events, and disable the setting when no accessible orientation sensor is available.
 
+### 2.8 Language
+
+- The interface is available in English and German. The language setting is in play settings and applies to the landing, play and create pages.
+
 ## 3. Working rules for the agent
 
 - Make the smallest change that satisfies the request. Do not refactor, rename, reformat, reorder, or "tidy up" unrelated code.
@@ -413,3 +417,4 @@ Run this before reporting a change as done:
 - 2026-12-10: Make every top-bar button look like Back and move page titles into the top bar (none on the landing page).
 - 2026-12-10: Open play settings from a landing Settings button at the Back button position; Back from there returns to the landing page.
 - 2026-12-10: Redesign the landing page to match the create page, with full-width actions and playlist rows and hover borders on every button.
+- 2026-12-10: Add English and German interface languages with a language setting in play settings (issue #7).

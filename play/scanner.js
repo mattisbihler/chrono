@@ -20,6 +20,9 @@
 
   let jsQrPromise = null;
 
+  // The error constants above are internal; the user sees them in the page language.
+  const userMessage = error => window.chronoI18n.t(error === DECODER_ERROR ? 'scanner.decoderError' : 'scanner.cameraError');
+
   function loadJsQr() {
     if (window.jsQR) return Promise.resolve(window.jsQR);
     if (!jsQrPromise) {
@@ -102,7 +105,7 @@
       } catch (error) {
         if (id !== runId) return false;
         stop();
-        onError(error.message === DECODER_ERROR ? DECODER_ERROR : CAMERA_ERROR);
+        onError(userMessage(error.message === DECODER_ERROR ? DECODER_ERROR : CAMERA_ERROR));
         return false;
       }
     }
@@ -150,7 +153,7 @@
           if (state.id !== runId) return;
           if (error.message === DECODER_ERROR) {
             stop();
-            onError(DECODER_ERROR);
+            onError(userMessage(DECODER_ERROR));
             return;
           }
           console.error('Could not decode the camera frame.', error);

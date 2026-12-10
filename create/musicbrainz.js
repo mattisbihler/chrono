@@ -4,7 +4,7 @@
 import { saveCard } from './cards-db.js';
 import { formatReleaseDate, normalizeText } from './format.js';
 import { renderDataViews, renderSongRows } from './song-list.js';
-import { $, say, state } from './state.js';
+import { $, say, state, t } from './state.js';
 import { savePlaylistState } from './storage.js';
 
 const SEARCH_URL = 'https://musicbrainz.org/ws/2/recording/';
@@ -125,18 +125,18 @@ export async function enrichOriginalReleaseDates() {
       if (!listHasFocus()) renderSongRows();
     }
     if (checked % PROGRESS_EVERY === 0 || index === songs.length - 1) {
-      say(`Checking original release dates… ${checked}/${songs.length}`);
+      say(t('mb.progress', { checked, total: songs.length }));
     }
   }
   if (saveFailed) return;
   if (updated && unavailable) {
-    say(`Updated ${updated} original release ${updated === 1 ? 'date' : 'dates'} with MusicBrainz metadata; ${unavailable} lookup${unavailable === 1 ? '' : 's'} unavailable.`);
+    say(t('mb.updatedUnavailable', { updated, unavailable }));
   } else if (updated) {
-    say(`Updated ${updated} original release ${updated === 1 ? 'date' : 'dates'} with MusicBrainz metadata.`);
+    say(t('mb.updated', { updated }));
   } else if (unavailable) {
-    say(`MusicBrainz was unavailable for ${unavailable} lookup${unavailable === 1 ? '' : 's'}; Spotify album dates remain as fallback.`);
+    say(t('mb.unavailable', { unavailable }));
   } else {
-    say('No exact MusicBrainz matches found; Spotify dates are used as fallback.');
+    say(t('mb.noMatches'));
   }
   if (!listHasFocus()) renderSongRows();
   savePlaylistState();

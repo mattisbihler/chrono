@@ -5,6 +5,7 @@
   const PLAYLIST_SESSION_KEY_PREFIX = 'chrono_session_';
   const LIBRARY_VERSION = 1;
   const CREATE_URL = new URL('create/', document.baseURI);
+  const { t } = window.chronoI18n;
 
   const elements = {};
 
@@ -47,7 +48,7 @@
   function showLibraryError(error, row = null) {
     if (row) row.append(elements.status);
     else elements.heading.after(elements.status);
-    elements.status.textContent = 'Error: Could not read the saved playlists from this browser.';
+    elements.status.textContent = t('landing.readError');
     elements.status.hidden = false;
     console.error('Unable to read the playlist library.', error);
   }
@@ -59,7 +60,7 @@
     openLink.href = `${CREATE_URL.href}?playlist=${encodeURIComponent(playlist.id)}`;
     openLink.textContent = playlist.name;
     removeButton.dataset.playlistId = playlist.id;
-    removeButton.setAttribute('aria-label', `Remove ${playlist.name}`);
+    removeButton.setAttribute('aria-label', t('landing.removeNamed', { name: playlist.name }));
     return row;
   }
 

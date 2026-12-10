@@ -10,7 +10,7 @@ import { enrichOriginalReleaseDates } from './musicbrainz.js';
 import { createCardsPdf, shareOrDownloadPdf } from './pdf.js';
 import { loadPreviewApi } from './preview-player.js';
 import { initSongList, renderSongList, sanitizeFilters } from './song-list.js';
-import { $, clearRowMessage, config, say, sayAt, state } from './state.js';
+import { $, clearRowMessage, config, say, sayAt, state, t } from './state.js';
 import {
   isValidSavedState, readLegacyPlaylistState, readPlaylistLibrary, savePlaylistState, scheduleSave
 } from './storage.js';
@@ -77,7 +77,7 @@ async function finishLogin(params) {
   try {
     history.replaceState(null, '', REDIRECT);
     if (params.has('error') || params.get('state') !== expectedState) {
-      throw new Error('Spotify sign-in was cancelled or could not be verified.');
+      throw new Error(t('create.signInUnverified'));
     }
     const response = await fetch(SPOTIFY_TOKEN_URL, {
       method: 'POST',
@@ -90,9 +90,9 @@ async function finishLogin(params) {
       })
     });
     const data = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(data?.error_description || 'Spotify sign-in failed.');
+    if (!response.ok) throw new Error(data?.error_description || t('create.signInFailed'));
     if (typeof data?.access_token !== 'string' || !Number.isFinite(data.expires_in)) {
-      throw new Error('Spotify sign-in returned an invalid response.');
+      throw new Error(t('create.signInInvalid'));
     }
     sessionStorage.token = data.access_token;
     sessionStorage.expires = Date.now() + data.expires_in * 1000;
@@ -122,8 +122,8 @@ async function spotifyGet(url, failureMessage) {
       continue;
     }
     if (response.status === 401) throw new SignInRequired();
-    if (response.status === 403) throw new Error('You do not have access to this playlist.');
-    if (!response.ok) throw new Error(`${failureMessage} (${response.status}).`);
+    if (response.status === 403) throw new Error(t('create.noAccess'));
+    if (!response.ok) throw new Error(t('create.requestFailed', { message: failureMessage, status: response.status }));
     return response.json();
   }
 }
@@ -132,14 +132,14 @@ async function fetchPlaylist(playlistId) {
   const tracks = [];
   let next = `${SPOTIFY_API_URL}/playlists/${playlistId}/items?limit=50`;
   while (next) {
-    const page = await spotifyGet(next, 'Could not load playlist');
+    const page = await spotifyGet(next, t('create.playlistFailed'));
     tracks.push(...page.items.map(item => item.item || item.track));
     next = page.next;
   }
   const details = await spotifyGet(`${SPOTIFY_API_URL}/playlists/${playlistId}?fields=name`,
-    'Could not load playlist details');
+    t('create.detailsFailed'));
   if (typeof details.name !== 'string' || !details.name.trim()) {
-    throw new Error('Spotify did not return a name for this playlist.');
+    throw new Error(t('create.noName'));
   }
   return { tracks, name: details.name.trim() };
 }
@@ -179,7 +179,7 @@ async function loadPlaylist() {
   const url = $('playlist-url').value.trim();
   const playlistId = spotifyPlaylistId(url);
   if (!playlistId) {
-    say('Enter a valid Spotify playlist link.');
+    say(t('create.invalidLink'));
     return;
   }
   sessionStorage.playlistUrl = url;
@@ -190,11 +190,11 @@ async function loadPlaylist() {
 
   $('generate').disabled = true;
   try {
-    say('Loading playlist…');
+    say(t('create.loading'));
     const { tracks, name } = await fetchPlaylist(playlistId);
     const songs = tracks.filter(isPlayableTrack).map(track => songFromSpotifyTrack(track, name));
     if (!songs.length) {
-      say('No playable tracks found.');
+      say(t('create.noTracks'));
       return;
     }
     const sessionId = playlistSessionId(playlistId);
@@ -209,7 +209,7 @@ async function loadPlaylist() {
     renderAiBatches();
     showSongList();
     savePlaylistState();
-    say('Checking original release dates…');
+    say(t('create.checkingDates'));
     enrichOriginalReleaseDates();
   } catch (error) {
     if (!(error instanceof SignInRequired)) throw error;
@@ -292,7 +292,7 @@ async function restorePlaylist(saved, libraryEntry = null) {
   if (!saved) return false;
   if (!isValidSavedState(saved)) {
     console.error('The saved playlist state has an invalid format.');
-    say('The saved playlist could not be restored. Load the playlist again.');
+    say(t('create.restoreFailed'));
     return false;
   }
   const savedString = value => typeof value === 'string' ? value : '';
@@ -328,7 +328,7 @@ async function restorePlaylist(saved, libraryEntry = null) {
 async function restoreRequestedPlaylist(playlistId) {
   const entry = readPlaylistLibrary().playlists.find(item => item.id === playlistId);
   if (!entry) {
-    say('This saved playlist could not be found in this browser.');
+    say(t('create.savedNotFound'));
     return false;
   }
   return restorePlaylist(entry.state, entry);
@@ -356,9 +356,9 @@ function syncSettingButtons() {
   $('artist-mode').setAttribute('aria-pressed', String(singleArtist));
   $('spacing-mode').setAttribute('aria-pressed', String(cardSpacing));
   const yearButton = $('year-only-mode');
-  const dateLabel = yearOnly ? 'Show year only on cards' : 'Show month and year on cards';
+  const dateLabel = t(yearOnly ? 'create.yearLabel' : 'create.monthLabel');
   yearButton.setAttribute('aria-pressed', String(yearOnly));
-  yearButton.textContent = yearOnly ? 'Year' : 'Month';
+  yearButton.textContent = t(yearOnly ? 'create.year' : 'create.month');
   yearButton.setAttribute('aria-label', dateLabel);
   yearButton.title = dateLabel;
 }
@@ -387,17 +387,17 @@ function initExportSettings() {
   $('spacing-mode').addEventListener('click', () => toggleSetting('cardSpacing'));
   $('year-only-mode').addEventListener('click', () => {
     toggleSetting('yearOnly');
-    invalidateAiPrompt('Date format changed. Copy a new batch prompt before importing.', 'export-settings-status');
+    invalidateAiPrompt(t('create.dateFormatChanged'), 'export-settings-status');
     renderSongList(); // labels of the date field change
   });
   document.querySelectorAll('[data-card-data]').forEach(input => {
     input.addEventListener('change', () => {
       if (!document.querySelector('[data-card-data]:checked')) {
         input.checked = true;
-        sayAt('export-settings-status', 'Select at least one datapoint to show on card fronts.');
+        sayAt('export-settings-status', t('create.selectDatapoint'));
         return;
       }
-      if (!invalidateAiPrompt('Selected datapoints changed. Copy a new batch prompt before importing.', 'export-settings-status')) {
+      if (!invalidateAiPrompt(t('create.datapointsChanged'), 'export-settings-status')) {
         sayAt('export-settings-status', '');
       }
       renderSongList();
@@ -410,7 +410,7 @@ function initExportSettings() {
 async function download() {
   const selected = state.songs.filter(song => song.selected);
   if (!selected.length) {
-    say('Select at least one song to download.');
+    say(t('create.selectSong'));
     return;
   }
   $('download').disabled = true;
@@ -423,13 +423,13 @@ async function download() {
         playlistName: state.playlist.name
       });
       savePlaylistState();
-      if (!selected.every(hasCard)) throw new Error('Some selected songs could not be saved for download.');
+      if (!selected.every(hasCard)) throw new Error(t('create.downloadSaveFailed'));
     }
     await shareOrDownloadPdf(await createCardsPdf(selected));
   } catch (error) {
     if (error.name === 'AbortError') return; // share sheet closed
     console.error(error);
-    say(`Error: ${error.message}`);
+    say(t('common.error', { message: error.message }));
   } finally {
     $('download').disabled = false;
   }

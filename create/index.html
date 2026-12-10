@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <meta name="robots" content="noindex">
-  <title>Create QR Codes · Chrono</title>
+  <title data-i18n="create.pageTitle">Create QR Codes · Chrono</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,arrow_back,attach_money,calendar_today,lyrics,close,download,filter_list,search,schedule,keyboard_arrow_right,leaderboard,pause,play_arrow,sell,settings,album&display=block">
@@ -13,11 +13,11 @@
 </head>
 <body>
   <main class="app-shell" data-view="create" data-color="color">
-    <header class="create-toolbar" aria-label="Create controls">
+    <header class="create-toolbar" aria-label="Create controls" data-i18n-aria-label="create.controls">
       <div class="create-toolbar-primary">
-        <a class="back" id="back" href="../" aria-label="Back to home" title="Back to home"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
+        <a class="back" id="back" href="../" aria-label="Back to home" title="Back to home" data-i18n-aria-label="common.backHome" data-i18n-title="common.backHome"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
         <h1 class="create-playlist-title" data-role="playlist-title" hidden></h1>
-        <button class="toolbar-download" id="download" type="button" aria-label="Download" title="Download" disabled>
+        <button class="toolbar-download" id="download" type="button" aria-label="Download" title="Download" data-i18n-aria-label="create.download" data-i18n-title="create.download" disabled>
           <span class="toolbar-download-icon material-symbols-sharp" aria-hidden="true">download</span>
         </button>
       </div>
@@ -25,40 +25,42 @@
     <section class="page-content">
       <form class="playlist-form" id="playlist-form">
         <input id="playlist-url" type="url" autocomplete="url" spellcheck="false"
-          placeholder="Paste Spotify playlist link..." aria-label="Spotify playlist link" required>
-        <button id="generate" type="submit">Load playlist</button>
+          placeholder="Paste Spotify playlist link..." aria-label="Spotify playlist link"
+          data-i18n-placeholder="create.playlistPlaceholder" data-i18n-aria-label="create.playlistLink" required>
+        <button id="generate" type="submit" data-i18n="create.loadPlaylist">Load playlist</button>
       </form>
       <p class="status" id="status" role="status" aria-live="polite"></p>
-      <section class="song-list" id="song-list" hidden aria-label="Playlist songs">
+      <section class="song-list" id="song-list" hidden aria-label="Playlist songs" data-i18n-aria-label="create.songs">
         <details class="export-settings">
-          <summary>Export settings<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
+          <summary data-i18n="create.exportSettings">Export settings<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
           <div class="export-settings-content">
-            <div class="create-toolbar-options" role="group" aria-label="Card options">
-              <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white printing" title="Black and white printing" aria-pressed="false">B/W</button>
-              <button class="toolbar-toggle" id="duplex-mode" type="button" aria-label="Double-sided cards" title="Double-sided cards" aria-pressed="false">2-sided</button>
-              <button class="toolbar-toggle" id="artist-mode" type="button" aria-label="Show primary artist only" title="Show primary artist only" aria-pressed="false">1 artist</button>
-              <button class="toolbar-toggle" id="spacing-mode" type="button" aria-label="Add spacing between cards" title="Add spacing between cards" aria-pressed="false">Spacing</button>
-              <button class="toolbar-toggle" id="year-only-mode" type="button" aria-label="Show year only on cards" title="Show year only on cards" aria-pressed="true">Year</button>
+            <div class="create-toolbar-options" role="group" aria-label="Card options" data-i18n-aria-label="create.cardOptions">
+              <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white printing" title="Black and white printing" data-i18n-aria-label="create.bwLabel" data-i18n-title="create.bwLabel" data-i18n="create.bw" aria-pressed="false">B/W</button>
+              <button class="toolbar-toggle" id="duplex-mode" type="button" aria-label="Double-sided cards" title="Double-sided cards" data-i18n-aria-label="create.duplexLabel" data-i18n-title="create.duplexLabel" data-i18n="create.duplex" aria-pressed="false">2-sided</button>
+              <button class="toolbar-toggle" id="artist-mode" type="button" aria-label="Show primary artist only" title="Show primary artist only" data-i18n-aria-label="create.singleArtistLabel" data-i18n-title="create.singleArtistLabel" data-i18n="create.singleArtist" aria-pressed="false">1 artist</button>
+              <button class="toolbar-toggle" id="spacing-mode" type="button" aria-label="Add spacing between cards" title="Add spacing between cards" data-i18n-aria-label="create.spacingLabel" data-i18n-title="create.spacingLabel" data-i18n="create.spacing" aria-pressed="false">Spacing</button>
+              <button class="toolbar-toggle" id="year-only-mode" type="button" aria-label="Show year only on cards" title="Show year only on cards" data-i18n-aria-label="create.yearLabel" data-i18n-title="create.yearLabel" data-i18n="create.year" aria-pressed="true">Year</button>
             </div>
             <fieldset class="card-data-options">
-              <legend>Show on card fronts</legend>
+              <legend data-i18n="create.showOnFronts">Show on card fronts</legend>
               <div class="card-data-option-list">
-                <label class="card-data-option"><input type="checkbox" data-card-data value="release-date" checked><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">calendar_today</span><span>Release year / date</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="duration"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">schedule</span><span>Song length</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="shazam-tags"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">search</span><span>Shazam searches*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="spotify-streams"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">play_arrow</span><span>Spotify streams*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">album</span><span>Units sold*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">leaderboard</span><span>Peak chart position*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">lyrics</span><span>Song word count*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">attach_money</span><span>Estimated earnings*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="release-date" checked><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">calendar_today</span><span data-i18n="create.option.releaseDate">Release year / date</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="duration"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">schedule</span><span data-i18n="create.option.songLength">Song length</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="shazam-tags"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">search</span><span data-i18n="create.option.shazam">Shazam searches*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="spotify-streams"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">play_arrow</span><span data-i18n="create.option.streams">Spotify streams*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">album</span><span data-i18n="create.option.unitsSold">Units sold*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">leaderboard</span><span data-i18n="create.option.peakChart">Peak chart position*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">lyrics</span><span data-i18n="create.option.wordCount">Song word count*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">attach_money</span><span data-i18n="create.option.earnings">Estimated earnings*</span></span></label>
               </div>
             </fieldset>
             <p class="status" id="export-settings-status" role="status" aria-live="polite"></p>
-            <p class="card-data-note">* Not pulled automatically; use AI export to research these. Missing values show as —.</p>
+            <p class="card-data-note" data-i18n="create.cardDataNote">* Not pulled automatically; use AI export to research these. Missing values show as —.</p>
             <section class="card-preview-panel" aria-labelledby="card-preview-title">
-              <h2 class="card-preview-title" id="card-preview-title">Card preview</h2>
+              <h2 class="card-preview-title" id="card-preview-title" data-i18n="create.cardPreview">Card preview</h2>
               <div class="card-preview" data-role="card-preview" tabindex="0" role="group"
-                aria-label="Interactive card preview. Drag horizontally to turn it over; release to return to the front.">
+                aria-label="Interactive card preview. Drag horizontally to turn it over; release to return to the front."
+                data-i18n-aria-label="create.cardPreviewLabel">
                 <div class="card-preview-scene" data-role="card-preview-scene"></div>
               </div>
               <p class="status" id="card-preview-status" role="status" aria-live="polite"></p>
@@ -66,60 +68,62 @@
           </div>
         </details>
         <details class="export-settings">
-          <summary>AI export<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
+          <summary data-i18n="create.aiExport">AI export<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
           <div class="export-settings-content">
             <div class="ai-tools">
-              <label class="ai-batch-picker" for="ai-batch-size">Songs per batch
-                <select id="ai-batch-size" aria-label="Songs per batch">
-                  <option value="all" selected>One batch (all songs)</option>
+              <label class="ai-batch-picker" for="ai-batch-size" data-i18n="create.batchSize">Songs per batch
+                <select id="ai-batch-size" aria-label="Songs per batch" data-i18n-aria-label="create.batchSize">
+                  <option value="all" selected data-i18n="create.oneBatch">One batch (all songs)</option>
                   <option value="5">5</option>
                   <option value="10">10</option>
                   <option value="20">20</option>
                   <option value="50">50</option>
                 </select>
               </label>
-              <p class="ai-batch-help">Smaller batches help the AI research each song individually and reduce mistakes.</p>
-              <label class="ai-batch-picker" id="ai-batch-picker" for="ai-batch" hidden>Prompt batch
-                <select id="ai-batch" aria-label="Prompt batch"></select>
+              <p class="ai-batch-help" data-i18n="create.batchHelp">Smaller batches help the AI research each song individually and reduce mistakes.</p>
+              <label class="ai-batch-picker" id="ai-batch-picker" for="ai-batch" hidden data-i18n="create.promptBatch">Prompt batch
+                <select id="ai-batch" aria-label="Prompt batch" data-i18n-aria-label="create.promptBatch"></select>
               </label>
-              <button id="copy-ai-prompt" type="button">Copy batch research prompt</button>
+              <button id="copy-ai-prompt" type="button" data-i18n="create.copyPrompt">Copy batch research prompt</button>
               <p class="status ai-prompt-status" id="ai-prompt-status" role="status" aria-live="polite"></p>
               <div class="ai-response" id="ai-response" hidden>
                 <textarea id="ai-years" rows="5"
                   placeholder="Paste the sourced JSON array for this batch..."
-                  aria-label="Pasted card data JSON batch"></textarea>
-                <button id="import-ai-years" type="button">Merge batch data</button>
+                  aria-label="Pasted card data JSON batch"
+                  data-i18n-placeholder="create.aiPlaceholder" data-i18n-aria-label="create.aiLabel"></textarea>
+                <button id="import-ai-years" type="button" data-i18n="create.mergeBatch">Merge batch data</button>
                 <p class="status" id="ai-import-status" role="status" aria-live="polite"></p>
               </div>
             </div>
           </div>
         </details>
         <details class="export-settings">
-          <summary>Distributions<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
+          <summary data-i18n="create.distributions">Distributions<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
           <div class="export-settings-content">
-            <label class="ai-batch-picker" for="distribution-type">Show distribution for
-              <select id="distribution-type" aria-label="Distribution datapoint"></select>
+            <label class="ai-batch-picker" for="distribution-type" data-i18n="create.distributionFor">Show distribution for
+              <select id="distribution-type" aria-label="Distribution datapoint" data-i18n-aria-label="create.distributionType"></select>
             </label>
-            <div class="year-chart" id="data-chart" role="group" aria-label="Distribution of selected songs"></div>
+            <div class="year-chart" id="data-chart" role="group" aria-label="Distribution of selected songs" data-i18n-aria-label="create.distributionChart"></div>
           </div>
         </details>
         <div class="song-list-controls">
           <button class="song-filter-toggle" id="toggle-year-filters" type="button"
-            aria-label="Show filters" title="Show filters"
+            aria-label="Show filters" title="Show filters" data-i18n-aria-label="create.showFilters" data-i18n-title="create.showFilters"
             aria-expanded="false" aria-controls="year-distribution">
             <span class="material-symbols-sharp" aria-hidden="true">filter_list</span>
           </button>
           <div class="song-search-wrap">
             <input class="song-search" id="song-search" type="search"
-              placeholder="Filter songs or artists..." aria-label="Filter songs or artists">
+              placeholder="Filter songs or artists..." aria-label="Filter songs or artists"
+              data-i18n-placeholder="create.searchPlaceholder" data-i18n-aria-label="create.searchLabel">
             <button class="song-search-clear" id="clear-song-search" type="button"
-              aria-label="Clear search" title="Clear search" hidden>
+              aria-label="Clear search" title="Clear search" data-i18n-aria-label="create.clearSearch" data-i18n-title="create.clearSearch" hidden>
               <span class="material-symbols-sharp" aria-hidden="true">close</span>
             </button>
           </div>
-          <button id="toggle-visible-selection" type="button" aria-label="Select all visible songs">Select all</button>
+          <button id="toggle-visible-selection" type="button" aria-label="Select all visible songs" data-i18n-aria-label="create.selectAllLabel" data-i18n="create.selectAll">Select all</button>
         </div>
-        <div class="data-filter-groups" id="year-distribution" aria-label="Filter songs by selected datapoints" hidden></div>
+        <div class="data-filter-groups" id="year-distribution" aria-label="Filter songs by selected datapoints" data-i18n-aria-label="create.filterGroups" hidden></div>
         <div class="song-rows" id="song-rows"></div>
         <p class="status song-row-status" id="song-row-status" role="status" aria-live="polite"></p>
         <div class="spotify-preview-players" id="spotify-preview-players" aria-hidden="true"></div>
@@ -137,6 +141,7 @@
   </main>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/i18n.js" defer></script>
   <script src="../js/supabase.js"></script>
   <script src="../js/card-renderer.js"></script>
   <script src="app.js" type="module"></script>

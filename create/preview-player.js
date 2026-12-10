@@ -12,14 +12,14 @@
 //   loaded; play()/pause() sent meanwhile are queued by the API and sent after 'ready'.
 
 import { spotifyTrackIdFromUrl } from './format.js';
-import { $, clearRowMessage, say, sayAtRow, state } from './state.js';
+import { $, clearRowMessage, say, sayAtRow, state, t } from './state.js';
 
 const READY_TIMEOUT = 20000;  // embed never became ready -> drop it so a tap can retry
 const LOAD_TIMEOUT = 20000;   // play was requested while the track was still loading
 const START_TIMEOUT = 5000;   // the track is loaded and play was requested, but audio never started
 const START_GRACE = 1200;     // ignore stale "paused" updates right after start
 const PRELOAD_DELAY = 150;    // hover or focus this long on a play button before its song is loaded
-const START_FAILED = 'The Spotify preview did not start. Tap play to try again.';
+const startFailed = () => t('preview.startFailed');
 const PRECONNECT_ORIGINS = [
   'https://open.spotify.com',
   'https://embed-cdn.spotifycdn.com',
@@ -70,7 +70,7 @@ export function refreshPreviewButtons() {
     button.dataset.previewKey = key;
 
     const isOn = status === 'loading' || status === 'playing';
-    const label = `${isOn ? 'Pause' : 'Play'} preview of ${song.title}`;
+    const label = t(isOn ? 'preview.pause' : 'preview.play', { title: song.title });
     button.querySelector('[data-role="song-preview-icon"]').textContent = isOn ? 'pause' : 'play_arrow';
     button.disabled = status === 'none';
     button.classList.toggle('is-loading', status === 'loading');
@@ -88,7 +88,7 @@ function setPreview(uri, status) {
   preview.status = status;
   if (status === 'playing') {
     preview.startedAt = performance.now();
-    clearRowMessage(null, START_FAILED);
+    clearRowMessage(null, startFailed());
   }
   if (status === 'loading') {
     const loaded = active?.trackReady && active.loadedUri === uri;
@@ -105,7 +105,7 @@ function armStartTimer(uri, ms) {
     if (preview.uri !== uri || preview.status !== 'loading') return;
     if (preview.pendingUri === uri) preview.pendingUri = null;
     setPreview(uri, 'idle');
-    sayPreview(START_FAILED);
+    sayPreview(startFailed());
   }, ms);
 }
 
@@ -177,7 +177,7 @@ function onEmbedError(embed, { data }) {
   console.error('Spotify preview error.', data);
   if (embed !== active || preview.status !== 'loading') return;
   setPreview(preview.uri, 'idle');
-  sayPreview('The Spotify preview could not be played.');
+  sayPreview(t('preview.playFailed'));
 }
 
 function destroyEmbed(embed) {
@@ -256,7 +256,7 @@ function createEmbed(initialUri) {
   } catch (error) {
     destroyEmbed(embed);
     console.error('Could not initialize the Spotify preview player.', error);
-    sayPreview('Spotify previews could not be initialized.');
+    sayPreview(t('preview.initFailed'));
     return null;
   }
   return embed;
@@ -301,7 +301,7 @@ export function loadPreviewApi(url = apiUrl) {
     script.remove();
     stopLoading();
     console.error('Could not load the Spotify iFrame API.');
-    sayPreview('Spotify previews could not be loaded.');
+    sayPreview(t('preview.loadFailed'));
   };
   document.head.append(script);
 }

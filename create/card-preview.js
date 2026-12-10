@@ -1,7 +1,7 @@
 // The turnable card preview in Export settings.
 
 import { cardDrawingContext, cardPixelSize, drawCardBack, drawCardFront, loadCardIconFont } from './pdf.js';
-import { sayAt, state } from './state.js';
+import { sayAt, state, t } from './state.js';
 
 const KEYBOARD_STEP_DEGREES = 30;
 const DRAG_DEGREES_PER_WIDTH = 200;
@@ -34,14 +34,14 @@ async function renderCardPreview() {
     const drawing = cardDrawingContext();
     const playlistName = state.playlist.name;
     const front = makeFace('card-preview-front', size,
-      `${playlistName ? `${playlistName}: ` : ''}Front of ${song.title} by ${song.artist}`);
+      t('create.previewFront', { playlist: playlistName, title: song.title, artist: song.artist }));
     drawCardFront(front.getContext('2d', { alpha: false }), song, 0, 0, size, drawing);
-    const back = makeFace('card-preview-back', size, `QR code for ${song.title} by ${song.artist}`);
+    const back = makeFace('card-preview-back', size, t('create.previewBack', { title: song.title, artist: song.artist }));
     drawCardBack(back.getContext('2d', { alpha: false }), song, 0, 0, size, drawing);
     scene.replaceChildren(front, back);
   } catch (error) {
     console.error('Could not render the card preview.', error);
-    sayAt('card-preview-status', `Error: ${error.message}`);
+    sayAt('card-preview-status', t('common.error', { message: error.message }));
   }
 }
 

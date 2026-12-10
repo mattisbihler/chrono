@@ -3,7 +3,7 @@
 import { defaultCardColor, normalizedCardColor } from './card-data.js';
 import { scheduleCardPreview } from './card-preview.js';
 import { formatDuration, nullableNumber, nullableText, parseDuration } from './format.js';
-import { cardUrl, say, state } from './state.js';
+import { cardUrl, say, state, t } from './state.js';
 import { savePlaylistState } from './storage.js';
 
 const CARD_COLUMNS = 'id, spotify_id, title, artists, playlist, show_single_artist, is_black_and_white, ' +
@@ -18,7 +18,7 @@ let saveQueue = Promise.resolve();
 
 function database() {
   if (!window.chronoSupabase) {
-    throw new Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in js/supabase.js before importing playlists.');
+    throw new Error(t('db.noSupabase'));
   }
   return window.chronoSupabase;
 }
@@ -65,7 +65,7 @@ function newCardId(usedIds) {
 
 function songFromCardRow(row, selected) {
   if (!Array.isArray(row.artists) || !row.artists.every(artist => typeof artist === 'string')) {
-    throw new Error(`Card ${row.id} has invalid artist data in Supabase.`);
+    throw new Error(t('db.invalidArtists', { id: row.id }));
   }
   const artists = row.artists.slice();
   return {
@@ -145,7 +145,7 @@ async function insertNewCards(db, rows, entries, sessionId) {
       break;
     }
     if (error.code !== DUPLICATE_KEY) {
-      throw new Error(`Could not save new cards to Supabase: ${describeError(error)}`);
+      throw new Error(t('db.insertFailed', { details: describeError(error) }));
     }
     // A card ID is taken: draw new IDs for the whole batch and retry.
     const replacements = new Map(rows.map(row => [row.id, newCardId(usedIds)]));
@@ -154,7 +154,7 @@ async function insertNewCards(db, rows, entries, sessionId) {
   }
   entries.forEach(({ song, id }) => {
     const row = inserted.get(id);
-    if (!row) throw new Error('Supabase did not return every inserted card.');
+    if (!row) throw new Error(t('db.missingInserted'));
     applyCardRow(song, row, sessionId, { keepLocal: true });
   });
 }
@@ -165,7 +165,7 @@ export async function persistSongs(songs, { sessionId, playlistName }) {
   const db = database();
   const { data: ownedRows, error } = await db.rpc('get_cards_for_session', { p_session_id: sessionId });
   if (error) {
-    throw new Error(`Could not verify card ownership in Supabase: ${describeError(error)}`);
+    throw new Error(t('db.ownershipFailed', { details: describeError(error) }));
   }
   const rowsByAge = [...(ownedRows || [])].sort((a, b) => {
     const aTime = Date.parse(a.created_at);
@@ -203,7 +203,7 @@ async function saveCardNow(song) {
   const db = database();
   const { sessionId, name: playlistName } = state.playlist;
   const row = cardRowFromSong(song, { playlistName });
-  if (!row.title) throw new Error('Song titles cannot be empty.');
+  if (!row.title) throw new Error(t('db.titleEmpty'));
 
   if (song.id && song.sessionId && song.sessionId === sessionId) {
     const { data, error } = await db.rpc('update_card_if_owner', {
@@ -223,7 +223,7 @@ async function saveCardNow(song) {
       p_song_word_count: row.song_word_count,
       p_estimated_earnings: row.estimated_earnings
     });
-    if (error) throw new Error(`Could not update this card in Supabase: ${error.message}`);
+    if (error) throw new Error(t('db.updateFailed', { details: error.message }));
     if (data === true) {
       song.artists = row.artists;
       song.artist = row.artists.join(', ');
@@ -231,13 +231,13 @@ async function saveCardNow(song) {
       savePlaylistState();
       return;
     }
-    if (data !== false) throw new Error('Supabase returned an invalid card ownership result.');
+    if (data !== false) throw new Error(t('db.invalidOwnership'));
   }
 
   // Not this session's card (or not saved yet): save the edit as a new card owned by this session.
   const copiedRow = cardRowFromSong(song, { id: newCardId(new Set()), sessionId, playlistName });
   const { data: inserted, error } = await db.from('cards').insert(copiedRow).select(CARD_COLUMNS).single();
-  if (error) throw new Error(`Could not save this copied card to Supabase: ${error.message}`);
+  if (error) throw new Error(t('db.copyFailed', { details: error.message }));
   applyCardRow(song, inserted, sessionId, { keepLocal: true });
   savePlaylistState();
   scheduleCardPreview();
@@ -248,7 +248,7 @@ async function saveCardNow(song) {
 export function saveCard(song, report = say) {
   const result = saveQueue.then(() => saveCardNow(song)).then(() => true, error => {
     console.error('Could not save the card edit.', error);
-    report(`Error: ${error.message}`);
+    report(t('common.error', { message: error.message }));
     return false;
   });
   saveQueue = result;
