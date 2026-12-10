@@ -48,13 +48,22 @@ let aiPromptState = null;
 let musicBrainzLastRequest = 0;
 let spotifyIframeApi = null;
 let spotifyIframeApiLoading = false;
-const spotifyPreviewControllers = new Map();
+const spotifyPreviewControllers = new Map(); // uri -> player
 let cardSaveQueue = Promise.resolve();
 let spotifyPreviewObserver = null;
 const visiblePreviewRows = new Set();
+const previewCreateQueue = [];               // players waiting for their iframe
+let previewLoadingCount = 0;
 let previewSongUri = null;
-let previewIsPlaying = false;
-let previewStartPendingUri = null;
+let previewStatus = 'idle';                  // 'idle' | 'loading' | 'playing'
+let previewStartTimer = 0;
+let previewStartedAt = 0;
+const PREVIEW_IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+const PREVIEW_MAX_PLAYERS = PREVIEW_IS_TOUCH ? 6 : 10; // every embed is a full web app, keep few alive
+const PREVIEW_MAX_CONCURRENT_LOADS = 2;
+const PREVIEW_READY_TIMEOUT = 12000;         // embed never became ready -> drop it so it can retry
+const PREVIEW_START_TIMEOUT = 8000;          // play was requested but audio never started
+const PREVIEW_START_GRACE = 1200;            // ignore stale "paused" updates right after start
 const CARD_DATA_TYPES = [
   {
     id: 'release-date',
@@ -175,96 +184,212 @@ function newCardId(usedIds = new Set()) {
   return id;
 }
 
+function visiblePreviewUris() {
+  const uris = new Set();
+  visiblePreviewRows.forEach(row => {
+    const song = songs[Number(row.dataset.songIndex)];
+    const uri = song && spotifyTrackUri(song);
+    if (uri) uris.add(uri);
+  });
+  return uris;
+}
+
 function updatePreviewButtons() {
   document.querySelectorAll('[data-role="song-preview"]').forEach(button => {
-    const index = Number(button.dataset.songIndex);
-    const song = songs[index];
+    const song = songs[Number(button.dataset.songIndex)];
     if (!song) return;
     const uri = spotifyTrackUri(song);
-    const player = spotifyPreviewControllers.get(uri);
-    const isPlaying = previewSongUri === uri && previewIsPlaying;
-    const action = isPlaying ? 'Pause' : 'Play';
-    const icon = button.querySelector('.material-symbols-sharp');
-    icon.textContent = isPlaying ? 'pause' : 'play_arrow';
-    button.disabled = !player?.ready;
-    button.setAttribute('aria-label', `${action} preview of ${song.title}`);
-    button.title = `${action} preview of ${song.title}`;
-    button.setAttribute('aria-pressed', String(isPlaying));
+    const state = !uri ? 'none' : uri === previewSongUri ? previewStatus : 'idle';
+    const key = `${state}|${song.title}`;
+    if (button.dataset.previewKey === key) return; // nothing changed -> no DOM writes
+    button.dataset.previewKey = key;
+
+    const isOn = state === 'loading' || state === 'playing';
+    const label = `${isOn ? 'Pause' : 'Play'} preview of ${song.title}`;
+    button.querySelector('.material-symbols-sharp').textContent = isOn ? 'pause' : 'play_arrow';
+    button.disabled = state === 'none'; // only songs without a Spotify id are disabled
+    button.classList.toggle('is-loading', state === 'loading');
+    button.setAttribute('aria-busy', String(state === 'loading'));
+    button.setAttribute('aria-pressed', String(isOn));
+    button.setAttribute('aria-label', label);
+    button.title = label;
   });
 }
 
-function setPreviewState(uri, isPlaying) {
+function setPreviewState(uri, status) {
+  if (previewSongUri === uri && previewStatus === status) return;
+  clearTimeout(previewStartTimer);
   previewSongUri = uri;
-  previewIsPlaying = isPlaying;
+  previewStatus = status;
+  if (status === 'playing') previewStartedAt = performance.now();
+  if (status === 'loading') {
+    // Safari can silently refuse playback (no user gesture reaches the iframe).
+    // Don't leave the button stuck on "pause" – fall back so the next tap retries.
+    previewStartTimer = setTimeout(() => {
+      if (previewSongUri !== uri || previewStatus !== 'loading') return;
+      const player = spotifyPreviewControllers.get(uri);
+      if (player) player.wantsPlay = false;
+      setPreviewState(uri, 'idle');
+    }, PREVIEW_START_TIMEOUT);
+  }
   updatePreviewButtons();
 }
 
 function handlePreviewPlaybackUpdate(uri, event) {
-  if (event.data?.playingURI !== uri || typeof event.data.isPaused !== 'boolean') return;
-  if (event.data.isPaused && previewStartPendingUri === uri) return;
-  if (event.data.isPaused && previewSongUri !== uri) return;
-  if (!event.data.isPaused && previewStartPendingUri === uri) previewStartPendingUri = null;
-  setPreviewState(uri, !event.data.isPaused);
-  pruneSpotifyPreviewPlayers();
+  const data = event.data;
+  if (!data || typeof data.isPaused !== 'boolean') return;
+  if (data.playingURI && data.playingURI !== uri) return;
+  if (uri !== previewSongUri || previewStatus === 'idle') return; // late events of a stopped player
+
+  if (!data.isPaused) {
+    if (!data.isBuffering) setPreviewState(uri, 'playing');
+    return;
+  }
+  // Paused: while starting, Spotify reports isPaused=true (buffering / old state) – that was the flicker.
+  if (previewStatus !== 'playing' || data.isBuffering) return;
+  if (performance.now() - previewStartedAt < PREVIEW_START_GRACE) return;
+  const player = spotifyPreviewControllers.get(uri);
+  if (player && data.duration && data.position >= data.duration - 1000) player.resumable = false; // ended
+  setPreviewState(uri, 'idle');
 }
 
 function handlePreviewPlaybackStarted(uri, event) {
-  if (event.data?.playingURI !== uri) return;
-  if (previewStartPendingUri === uri) previewStartPendingUri = null;
-  setPreviewState(uri, true);
-  pruneSpotifyPreviewPlayers();
+  if (event.data?.playingURI && event.data.playingURI !== uri) return;
+  if (uri === previewSongUri && previewStatus === 'loading') setPreviewState(uri, 'playing');
 }
 
-function createSpotifyPreviewController(song) {
-  const uri = spotifyTrackUri(song);
-  if (!spotifyIframeApi || !uri || spotifyPreviewControllers.has(uri)) return;
-  const container = document.createElement('div');
-  container.className = 'spotify-preview-player';
-  $('spotify-preview-players').append(container);
-  const player = { controller: null, container, ready: false };
-  spotifyPreviewControllers.set(uri, player);
-  try {
-    spotifyIframeApi.createController(
-      container,
-      { uri, width: 1, height: 1 },
-      controller => {
-        if (spotifyPreviewControllers.get(uri) !== player) {
-          controller.destroy();
-          return;
-        }
-        player.controller = controller;
-        controller.addListener('ready', () => {
-          player.ready = true;
-          updatePreviewButtons();
-        });
-        controller.addListener('playback_started', event => handlePreviewPlaybackStarted(uri, event));
-        controller.addListener('playback_update', event => handlePreviewPlaybackUpdate(uri, event));
-        updatePreviewButtons();
+// Frees a slot when the pool is full. Never touches the current song.
+function makeRoomForPreviewPlayer(allowVisible) {
+  if (spotifyPreviewControllers.size < PREVIEW_MAX_PLAYERS) return true;
+  const visible = visiblePreviewUris();
+  let victim = null;
+  let victimRank = Infinity;
+  for (const player of spotifyPreviewControllers.values()) {
+    if (player.uri === previewSongUri) continue;
+    const isVisible = visible.has(player.uri);
+    if (isVisible && !allowVisible) continue;
+    const rank = (isVisible ? 1e15 : 0) + player.lastUsed; // off-screen + least recently used first
+    if (rank < victimRank) { victim = player; victimRank = rank; }
+  }
+  if (!victim) return false;
+  destroyPreviewPlayer(victim);
+  return true;
+}
+
+// options.front: jump the load queue (hover / focus / tap)
+// options.now:   start loading immediately, ignoring the concurrency limit (click)
+function createSpotifyPreviewController(song, { front = false, now = false } = {}) {
+  const uri = song && spotifyTrackUri(song);
+  if (!spotifyIframeApi || !uri) return null;
+
+  let player = spotifyPreviewControllers.get(uri);
+  if (player) {
+    player.lastUsed = performance.now();
+    if (!player.started && (front || now)) {
+      const index = previewCreateQueue.indexOf(player);
+      if (index > 0) {
+        previewCreateQueue.splice(index, 1);
+        previewCreateQueue.unshift(player);
       }
-    );
+      if (now) startPreviewPlayer(player);
+    }
+    return player;
+  }
+
+  if (!makeRoomForPreviewPlayer(front || now)) return null;
+  player = {
+    uri, controller: null, host: null, ready: false, started: false, loading: false,
+    wantsPlay: false, resumable: false, readyTimer: 0, lastUsed: performance.now()
+  };
+  spotifyPreviewControllers.set(uri, player);
+  if (now) startPreviewPlayer(player);
+  else {
+    if (front) previewCreateQueue.unshift(player);
+    else previewCreateQueue.push(player);
+    pumpPreviewQueue();
+  }
+  return player;
+}
+
+function pumpPreviewQueue() {
+  while (previewLoadingCount < PREVIEW_MAX_CONCURRENT_LOADS && previewCreateQueue.length) {
+    startPreviewPlayer(previewCreateQueue.shift());
+  }
+}
+
+function startPreviewPlayer(player) {
+  const queued = previewCreateQueue.indexOf(player);
+  if (queued >= 0) previewCreateQueue.splice(queued, 1);
+  if (player.started || spotifyPreviewControllers.get(player.uri) !== player) return;
+  player.started = true;
+  player.loading = true;
+  previewLoadingCount++;
+
+  // The API replaces the target element with the iframe, so keep our own wrapper to remove later.
+  const host = document.createElement('div');
+  host.className = 'spotify-preview-player';
+  const target = document.createElement('div');
+  host.append(target);
+  $('spotify-preview-players').append(host);
+  player.host = host;
+
+  player.readyTimer = setTimeout(() => {
+    // Stalled (slow network, throttled iframe, Spotify rate limit) -> discard so a tap can retry.
+    destroyPreviewPlayer(player);
+    if (previewSongUri === player.uri && previewStatus === 'loading') setPreviewState(player.uri, 'idle');
+  }, PREVIEW_READY_TIMEOUT);
+
+  try {
+    spotifyIframeApi.createController(target, { uri: player.uri, width: 300, height: 80 }, controller => {
+      if (spotifyPreviewControllers.get(player.uri) !== player) {
+        controller.destroy();
+        return;
+      }
+      player.controller = controller;
+      controller.addListener('ready', () => {
+        if (player.ready) return;
+        player.ready = true;
+        finishPreviewLoad(player);
+        if (player.wantsPlay) {
+          player.wantsPlay = false;
+          if (previewSongUri === player.uri && previewStatus === 'loading') startPreview(player);
+        }
+      });
+      controller.addListener('playback_started', event => handlePreviewPlaybackStarted(player.uri, event));
+      controller.addListener('playback_update', event => handlePreviewPlaybackUpdate(player.uri, event));
+    });
   } catch (error) {
-    spotifyPreviewControllers.delete(uri);
-    container.remove();
+    destroyPreviewPlayer(player);
     console.error('Could not initialize the Spotify preview player.', error);
     say('Spotify previews could not be initialized.');
   }
 }
 
+function finishPreviewLoad(player) {
+  clearTimeout(player.readyTimer);
+  if (!player.loading) return;
+  player.loading = false;
+  previewLoadingCount--;
+  pumpPreviewQueue();
+}
+
+function destroyPreviewPlayer(player) {
+  if (spotifyPreviewControllers.get(player.uri) === player) spotifyPreviewControllers.delete(player.uri);
+  const queued = previewCreateQueue.indexOf(player);
+  if (queued >= 0) previewCreateQueue.splice(queued, 1);
+  finishPreviewLoad(player);
+  try { player.controller?.destroy(); } catch (error) { /* iframe already gone */ }
+  player.host?.remove();
+}
+
+// Called on scroll changes: only drops players that were queued but never started.
+// Loaded players stay as a small cache and are evicted LRU by makeRoomForPreviewPlayer.
 function pruneSpotifyPreviewPlayers() {
-  const visibleUris = new Set([...visiblePreviewRows].map(row =>
-    spotifyTrackUri(songs[Number(row.dataset.songIndex)])
-  ));
-  for (const [uri, player] of spotifyPreviewControllers) {
-    if (visibleUris.has(uri) || (uri === previewSongUri && previewIsPlaying)) continue;
-    player.controller?.destroy();
-    player.container.remove();
-    spotifyPreviewControllers.delete(uri);
-    if (uri === previewSongUri) {
-      previewSongUri = null;
-      previewIsPlaying = false;
-    }
-  }
-  updatePreviewButtons();
+  if (!previewCreateQueue.length) return;
+  const visible = visiblePreviewUris();
+  [...previewCreateQueue].forEach(player => {
+    if (!visible.has(player.uri) && player.uri !== previewSongUri) destroyPreviewPlayer(player);
+  });
 }
 
 function observePreviewRows() {
@@ -281,15 +406,15 @@ function observePreviewRows() {
   if (!spotifyPreviewObserver) {
     spotifyPreviewObserver = new IntersectionObserver(entries => {
       entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          visiblePreviewRows.add(entry.target);
-          createSpotifyPreviewController(songs[Number(entry.target.dataset.songIndex)]);
-        } else {
-          visiblePreviewRows.delete(entry.target);
-        }
+        if (entry.isIntersecting) visiblePreviewRows.add(entry.target);
+        else visiblePreviewRows.delete(entry.target);
       });
       pruneSpotifyPreviewPlayers();
-    }, { rootMargin: '400px 0px' });
+      // Preload in on-screen order so the rows the user sees first become ready first.
+      [...visiblePreviewRows]
+        .sort((a, b) => Number(a.dataset.songIndex) - Number(b.dataset.songIndex))
+        .forEach(row => createSpotifyPreviewController(songs[Number(row.dataset.songIndex)]));
+    }, { rootMargin: '150px 0px' });
   } else {
     spotifyPreviewObserver.disconnect();
     visiblePreviewRows.clear();
@@ -302,6 +427,13 @@ function loadSpotifyIframeApi() {
   spotifyIframeApiLoading = true;
   window.onSpotifyIframeApiReady = api => {
     spotifyIframeApi = api;
+    spotifyIframeApiLoading = false;
+    // A tap that happened before the API was ready.
+    if (previewSongUri && previewStatus === 'loading') {
+      const song = songs.find(item => spotifyTrackUri(item) === previewSongUri);
+      const player = createSpotifyPreviewController(song, { now: true });
+      if (player) player.wantsPlay = true;
+    }
     observePreviewRows();
   };
   const script = document.createElement('script');
@@ -309,38 +441,62 @@ function loadSpotifyIframeApi() {
   script.async = true;
   script.onerror = () => {
     spotifyIframeApiLoading = false;
+    script.remove();
+    if (previewStatus === 'loading') setPreviewState(previewSongUri, 'idle');
     console.error('Could not load the Spotify iFrame API.');
     say('Spotify previews could not be loaded.');
   };
   document.head.append(script);
 }
 
-function toggleSongPreview(index) {
-  const song = songs[index];
-  const uri = spotifyTrackUri(song);
-  const player = spotifyPreviewControllers.get(uri);
-  if (!player?.ready) return;
+function startPreview(player) {
   try {
-    if (previewSongUri === uri && previewIsPlaying) {
-      previewStartPendingUri = null;
-      player.controller.pause();
-      setPreviewState(uri, false);
-      return;
-    }
-
-    if (previewSongUri && previewSongUri !== uri) {
-      spotifyPreviewControllers.get(previewSongUri)?.controller?.pause();
-    }
-    previewStartPendingUri = uri;
-    if (previewSongUri === uri) player.controller.resume();
+    if (player.resumable) player.controller.resume();
     else player.controller.play();
-    setPreviewState(uri, true);
+    player.resumable = true;
   } catch (error) {
     console.error('Could not play the Spotify preview.', error);
-    previewStartPendingUri = null;
-    setPreviewState(uri, false);
+    setPreviewState(player.uri, 'idle');
     say(error.message);
   }
+}
+
+function toggleSongPreview(index) {
+  const song = songs[index];
+  const uri = song && spotifyTrackUri(song);
+  if (!uri) return;
+
+  // Same song is loading or playing -> pause.
+  if (uri === previewSongUri && previewStatus !== 'idle') {
+    const player = spotifyPreviewControllers.get(uri);
+    if (player) {
+      player.wantsPlay = false;
+      try { if (player.ready) player.controller.pause(); } catch (error) { console.error(error); }
+    }
+    setPreviewState(uri, 'idle');
+    return;
+  }
+
+  // Stop the previous song; switching back later restarts it from the beginning.
+  if (previewSongUri && previewSongUri !== uri) {
+    const previous = spotifyPreviewControllers.get(previewSongUri);
+    if (previous) {
+      previous.wantsPlay = false;
+      previous.resumable = false;
+      try { if (previous.ready && previewStatus !== 'idle') previous.controller.pause(); } catch (error) { /* ignore */ }
+    }
+  }
+
+  setPreviewState(uri, 'loading'); // pause icon immediately, it stays until audio really stops
+  if (!spotifyIframeApi) {
+    loadSpotifyIframeApi();
+    return;
+  }
+  const player = createSpotifyPreviewController(song, { now: true });
+  if (!player) return setPreviewState(uri, 'idle');
+  // Call play() synchronously inside the tap when possible – the most reliable path on iOS Safari.
+  if (player.ready) startPreview(player);
+  else player.wantsPlay = true;
 }
 
 async function login() {
@@ -1293,6 +1449,9 @@ function renderSongRows() {
     previewIcon.setAttribute('aria-hidden', 'true');
     previewIcon.textContent = 'play_arrow';
     preview.append(previewIcon);
+    const warmPreview = () => createSpotifyPreviewController(song, { front: true });
+    preview.addEventListener('pointerenter', warmPreview);
+    preview.addEventListener('focus', warmPreview);
     preview.addEventListener('click', () => toggleSongPreview(index));
     row.append(selected, details, preview);
     return row;
