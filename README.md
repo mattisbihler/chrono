@@ -37,7 +37,7 @@ You can click through the whole app without a Spotify account, a Supabase projec
 node dev/server.mjs
 ```
 
-Then open <http://localhost:8080/> (set `PORT` to use another port).
+Then open <http://localhost:8080/> (set `PORT` to use another port). For details, test data and how to extend the mocks, see [docs/mock.md](docs/mock.md).
 
 The server serves the repository unchanged on disk and rewrites a few things on the fly: it loads `dev/mocks.js` into every page instead of the Supabase library, fills in the placeholders in `js/supabase.js` and both `app.js` files, sends Spotify sign-in to a fake consent page, and replaces the Spotify preview player with `dev/spotify-iframe-api.js`. The deploy workflow deletes `dev/` before uploading, and the production HTML never references it. A yellow **MOCK** badge in the corner shows when mocks are active.
 
