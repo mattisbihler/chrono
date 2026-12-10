@@ -194,20 +194,42 @@ const random = size => Array.from(crypto.getRandomValues(new Uint8Array(size)),
 const base64Url = buffer => btoa(String.fromCharCode(...new Uint8Array(buffer)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-async function login() {
-  const verifier = random(64);
-  const state = random(32);
-  if (!store.set('verifier', verifier) || !store.set('state', state)) throw new Error('storage');
-  const challenge = base64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
-    client_id: CLIENT_ID,
-    response_type: 'code',
-    redirect_uri: REDIRECT,
-    code_challenge_method: 'S256',
-    code_challenge: challenge,
-    scope: SCOPE,
-    state
-  });
+let loginRedirecting = false;
+
+async function login(pending = {}) {
+  if (loginRedirecting) return;
+  loginRedirecting = true;
+  setTimeout(() => { loginRedirecting = false; }, 5000);
+  try {
+    const verifier = random(64);
+    const state = random(32);
+    const saved = [
+      ['verifier', verifier],
+      ['state', state],
+      ['pendingCardId', pending.cardId],
+      ['pendingTrack', pending.trackId],
+      ['pendingView', pending.view]
+    ].every(([key, value]) => {
+      if (value) return store.set(key, value);
+      store.del(key);
+      return true;
+    });
+    if (!saved) throw new Error('storage');
+    const challenge = base64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    message('Connecting to Spotify…');
+    location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+      client_id: CLIENT_ID,
+      response_type: 'code',
+      redirect_uri: REDIRECT,
+      code_challenge_method: 'S256',
+      code_challenge: challenge,
+      scope: SCOPE,
+      state
+    });
+  } catch (error) {
+    loginRedirecting = false;
+    throw error;
+  }
 }
 
 async function tokenRequest(params) {
@@ -653,10 +675,8 @@ async function startTrack(id, card = null) {
   try {
     currentCard = card;
     if (!store.get('refresh')) {
-      sessionStorage.pendingTrack = id;
-      if (card?.id) sessionStorage.pendingCardId = card.id;
-      else sessionStorage.removeItem('pendingCardId');
-      await login();
+      stopScan();
+      await login({ cardId: card?.id, trackId: card?.id ? null : id });
       return true;
     }
     currentTrackUri = 'spotify:track:' + id;
@@ -724,7 +744,17 @@ function errorText(error) {
 function showError(error) {
   console.error('Spotify playback request failed.', error);
   if (error?.message === 'auth') {
-    logout().then(() => message(errorText(error)));
+    const view = document.querySelector('main').dataset.view;
+    const trackId = currentTrackUri ? currentTrackUri.split(':').pop() : null;
+    ['access', 'refresh', 'exp'].forEach(store.del);
+    stopScan();
+    login({
+      cardId: currentCard?.id,
+      trackId: currentCard?.id ? null : trackId,
+      view: view === 'settings' ? 'settings' : null
+    }).catch(loginError => {
+      logout().then(() => message(errorText(loginError)));
+    });
     return;
   }
   message(errorText(error));
@@ -1121,10 +1151,13 @@ async function recoverScanWithMessage() {
 
 (async function initialize() {
   const params = new URLSearchParams(location.search);
+  const clearPending = () => ['pendingCardId', 'pendingTrack', 'pendingView'].forEach(store.del);
+
   if (params.has('code')) {
     const validState = params.get('state') && params.get('state') === store.get('state');
     history.replaceState({}, '', REDIRECT);
     if (!validState) {
+      clearPending();
       await startScan();
       return message('Spotify sign-in could not be verified.');
     }
@@ -1136,6 +1169,7 @@ async function recoverScanWithMessage() {
         code_verifier: store.get('verifier') || ''
       });
     } catch (error) {
+      clearPending();
       await startScan();
       return message(error.message === 'storage'
         ? errorText(error)
@@ -1143,22 +1177,42 @@ async function recoverScanWithMessage() {
     }
     store.del('verifier');
     store.del('state');
-    const pendingCardId = sessionStorage.pendingCardId;
-    sessionStorage.removeItem('pendingCardId');
-    const pendingTrack = sessionStorage.pendingTrack;
-    sessionStorage.removeItem('pendingTrack');
+    const pendingCardId = store.get('pendingCardId');
+    const pendingTrack = store.get('pendingTrack');
+    const pendingView = store.get('pendingView');
+    clearPending();
     if (pendingCardId) {
       const loaded = await loadCardById(pendingCardId);
       if (!loaded) await recoverScanWithMessage();
       return;
     }
     if (pendingTrack) return startTrack(pendingTrack);
+    if (pendingView === 'settings') {
+      history.replaceState({}, '', REDIRECT + '#settings');
+      return openPlaySettings();
+    }
   } else if (params.has('error')) {
     const validState = params.get('state') && params.get('state') === store.get('state');
     history.replaceState({}, '', REDIRECT);
     store.del('state');
+    clearPending();
     await startScan();
     return message(validState ? 'Spotify sign-in was cancelled.' : 'Spotify sign-in could not be verified.');
+  } else if (!store.get('refresh')) {
+    const cardId = params.has('id') ? parseCardId(params.get('id')) : null;
+    try {
+      await login({
+        cardId: /^[A-Za-z0-9]{10}$/.test(cardId || '') ? cardId : null,
+        view: location.hash === '#settings' ? 'settings' : null
+      });
+      return;
+    } catch (error) {
+      history.replaceState({}, '', REDIRECT);
+      await startScan();
+      return message(error.message === 'storage'
+        ? errorText(error)
+        : 'Spotify sign-in could not be started.');
+    }
   } else if (params.has('id')) {
     const loaded = await loadCardFromCode(params.get('id'));
     if (!loaded) {
