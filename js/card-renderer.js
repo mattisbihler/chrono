@@ -12,7 +12,7 @@
   const WORDMARK_FONT_SIZE = 9 * SCALE;
   const INSET = 16 * SCALE;   // horizontal content inset
   const PADDING = 8 * SCALE;  // vertical padding (front)
-  const BACK_WORDMARK_TOP = 20 * SCALE;
+  const BACK_WORDMARK_TOP = 8 * SCALE;
 
   const TITLE_FONT_SIZE = pt(12) * SCALE;
   const ARTIST_FONT_SIZE = pt(8) * SCALE;
@@ -20,6 +20,27 @@
   const MONOCHROME_ARTIST_COLOR = '#444444';
   const ARTIST_ALPHA = 0.72;
   const PLAYLIST_ALPHA = 0.45;
+
+  // PDF sheet spacing in millimetres, used when Spacing is on. Edit these values to
+  // change the export; js/card-preview.html shows the sheet and reloads on save.
+  // Row of a sheet: padding | frame | frameGap | card | frameGap | frame | bridge | frame | ...
+  const PRINT_SPACING = {
+    printerPadding: 6,     // white page edge that holds the cutting marks
+    frameGap: 0,           // white between a card front and its frame
+    frameWidth: 2,         // black frame around card fronts; 0 draws none
+    frameBleed: 2,         // extra black past the cut line, so an off cut shows no white; layout unchanged
+    bridge: 0,             // white between two frames, cut (or folded) in its centre
+    foldClearance: 1,      // white between the frame and a fold line (single-sided); no bleed there
+    cutMarkLength: 3,      // length of each cutting mark
+    cutMarkClearance: 0, // white between a cutting mark and the frame area
+    cutMarkWidth: 0.2      // line width of the cutting marks
+  };
+
+  // Page margin and gap (mm) for the print grid: each card keeps room for its frame.
+  function printSpacing(spacing = PRINT_SPACING) {
+    const around = spacing.frameGap + spacing.frameWidth;
+    return { margin: spacing.printerPadding + around, gap: 2 * around + spacing.bridge };
+  }
 
   const MARKER_HEIGHT = 6 * SCALE;
   const MARKER_SIZE = 5 * SCALE;
@@ -233,9 +254,76 @@
     context.strokeRect(x + (size - frameSize) / 2, y + (size - frameSize) / 2, frameSize, frameSize);
   }
 
+  const mmToPixels = millimeters => millimeters * PDF_DPI / 25.4;
+
+  // Black square frame frameGap outside a card, reaching frameBleed past the cut line.
+  // On foldSide ('left', 'right', 'top' or 'bottom') it stops foldClearance short of the
+  // fold line instead, so no black wraps onto the QR side. Draws nothing at width 0.
+  function drawFrame(context, { x, y, size, color = '#000000', foldSide = null, spacing = PRINT_SPACING }) {
+    if (spacing.frameWidth <= 0) return;
+    const inner = mmToPixels(spacing.frameGap);
+    const reach = mmToPixels(spacing.frameGap + spacing.frameWidth + spacing.frameBleed);
+    const foldLine = mmToPixels(spacing.frameGap + spacing.frameWidth + spacing.bridge / 2);
+    const foldReach = Math.max(inner, foldLine - mmToPixels(spacing.foldClearance));
+    const sideReach = side => (side === foldSide ? Math.min(reach, foldReach) : reach);
+    const left = x - sideReach('left');
+    const top = y - sideReach('top');
+    const right = x + size + sideReach('right');
+    const bottom = y + size + sideReach('bottom');
+    context.save();
+    context.fillStyle = '#000000';
+    context.beginPath();
+    context.rect(left, top, right - left, bottom - top);
+    context.rect(x - inner, y - inner, size + 2 * inner, size + 2 * inner);
+    context.fill('evenodd');
+    context.restore();
+  }
+
+  // Cutting marks in the printer padding, in line with the centre of every bridge and
+  // half a gap outside the outer cards, so all cut cards end up the same size.
+  // Lines listed in foldColumns (0 = left edge) are dashed: fold there instead of cutting.
+  function drawCutMarks(context, {
+    pageWidth, pageHeight, margin, gap, cardSize, columns, rows, color, foldColumns = [], spacing = PRINT_SPACING
+  }) {
+    // Marks stay clear of the frame including its bleed.
+    const around = spacing.frameGap + (spacing.frameWidth > 0 ? spacing.frameWidth + spacing.frameBleed : 0);
+    const length = mmToPixels(spacing.cutMarkLength);
+    const clearance = mmToPixels(spacing.cutMarkClearance);
+    const lineAt = index => mmToPixels(margin + index * (cardSize + gap) - gap / 2);
+    const startBefore = mmToPixels(margin - around) - clearance;
+    const rightStart = pageWidth - startBefore;
+    const bottomStart = mmToPixels(margin + rows * (cardSize + gap) - gap + around) + clearance;
+    const segment = (fromX, fromY, toX, toY) => {
+      context.beginPath();
+      context.moveTo(fromX, fromY);
+      context.lineTo(toX, toY);
+      context.stroke();
+    };
+    context.save();
+    context.strokeStyle = color;
+    context.lineWidth = mmToPixels(spacing.cutMarkWidth);
+    for (let column = 0; column <= columns; column += 1) {
+      const lineX = lineAt(column);
+      context.setLineDash(foldColumns.includes(column) ? [length / 6, length / 6] : []);
+      segment(lineX, Math.max(0, startBefore - length), lineX, startBefore);
+      segment(lineX, bottomStart, lineX, Math.min(pageHeight, bottomStart + length));
+    }
+    context.setLineDash([]);
+    for (let row = 0; row <= rows; row += 1) {
+      const lineY = lineAt(row);
+      segment(Math.max(0, startBefore - length), lineY, startBefore, lineY);
+      segment(rightStart, lineY, Math.min(pageWidth, rightStart + length), lineY);
+    }
+    context.restore();
+  }
+
   window.chronoCardRenderer = {
     drawFront,
     drawBackBase,
+    drawFrame,
+    drawCutMarks,
+    printSpacing,
+    PRINT_SPACING,
     pixelsForMillimeters: millimeters => Math.round(millimeters * PDF_DPI / 25.4)
   };
 })();

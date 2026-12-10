@@ -28,6 +28,11 @@
   body.show-guides .guides { display:block; }
   .guides i { position:absolute; display:block; border:1px dashed rgba(255,0,90,.75); }
   .guides .center { inset:0 auto 0 50%; border-width:0 0 0 1px; }
+  #sheet-controls { display:flex; flex-wrap:wrap; gap:12px 20px; align-items:end; padding:12px 16px 0; border-top:1px solid var(--line); }
+  #sheet-controls label { display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  #sheet-controls p { margin:0; font-size:12px; color:var(--muted); }
+  #sheet { padding:16px 16px 60px; }
+  #sheet canvas { width:min(100%, 620px); box-shadow:0 2px 14px rgba(0,0,0,.35); }
 </style>
 </head>
 <body>
@@ -49,6 +54,22 @@
 </header>
 <div id="error"></div>
 <main id="grid"></main>
+<section id="sheet-controls">
+  <label>PDF sheet
+    <select id="sheetMode">
+      <option value="duplex-front">2-sided, front page</option>
+      <option value="duplex-back">2-sided, back page</option>
+      <option value="single">1-sided (fold QR behind)</option>
+    </select>
+  </label>
+  <label>Printer padding (mm) <input type="number" id="printerPadding" step="0.5" min="0"></label>
+  <label>Frame gap (mm) <input type="number" id="frameGap" step="0.5" min="0"></label>
+  <label>Frame width (mm) <input type="number" id="frameWidth" step="0.1" min="0"></label>
+  <label>Bridge (mm) <input type="number" id="bridge" step="0.5" min="0"></label>
+  <p id="sheetInfo"></p>
+  <p>Inputs reset to PRINT_SPACING in card-renderer.js when it is saved; edit it there to change the PDF.</p>
+</section>
+<div id="sheet"><canvas id="sheetCanvas"></canvas></div>
 
 <script>
 /* ============================================================
@@ -147,9 +168,65 @@ async function render() {
         playlistName: $('playlist').value, entries: c.entries, artist: c.artist, monochrome
       });
     });
+    renderSheet(r, palette, monochrome);
     showError('');
   } catch (err) {
     showError('Render error: ' + (err && err.stack || err));
+  }
+}
+
+/* ---- PDF sheet: same layout as createCardsPdf in create/pdf.js with Spacing on ---- */
+const SPACING_INPUTS = ['printerPadding', 'frameGap', 'frameWidth', 'bridge'];
+const SHEET_DPI = 150;
+
+function fillSpacingInputs(r) {
+  SPACING_INPUTS.forEach(id => { $(id).value = r.PRINT_SPACING[id]; });
+}
+
+function renderSheet(r, palette, monochrome) {
+  const spacing = { ...r.PRINT_SPACING };
+  SPACING_INPUTS.forEach(id => { spacing[id] = Math.max(0, Number($(id).value) || 0); });
+  const { margin, gap } = r.printSpacing(spacing);
+  // Same formula as calcPrintGrid in create/pdf.js.
+  const cardSize = (210 - 2 * margin - 3 * gap) / 4;
+  const rows = Math.floor((297 - 2 * margin + gap) / (cardSize + gap));
+  $('sheetInfo').textContent = `card ${cardSize.toFixed(2)} mm, margin ${margin} mm, gap ${gap} mm, ${rows} rows`;
+
+  const mode = $('sheetMode').value;
+  const pageWidth = r.pixelsForMillimeters(210), pageHeight = r.pixelsForMillimeters(297);
+  const canvas = $('sheetCanvas');
+  canvas.width = Math.round(pageWidth * SHEET_DPI / PDF_DPI);
+  canvas.height = Math.round(pageHeight * SHEET_DPI / PDF_DPI);
+  const context = canvas.getContext('2d', { alpha: false });
+  context.setTransform(SHEET_DPI / PDF_DPI, 0, 0, SHEET_DPI / PDF_DPI, 0, 0);
+  context.fillStyle = PRINT_BG;
+  context.fillRect(0, 0, pageWidth, pageHeight);
+
+  const size = cardSize * PDF_DPI / 25.4;
+  const slot = index => (margin + index * (cardSize + gap)) * PDF_DPI / 25.4;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < 4; column += 1) {
+      const c = CASES[(row * 4 + column) % CASES.length];
+      const x = slot(column), y = slot(row);
+      const back = mode === 'duplex-back' || (mode === 'single' && column % 2 === 1);
+      if (back) {
+        r.drawBackBase(context, { x, y, size, palette });
+        continue;
+      }
+      const color = CARD_COLORS[(row * 4 + column) % CARD_COLORS.length];
+      const colors = monochrome ? { background: PRINT_BG, foreground: PRINT_FG } : { background: color.value, foreground: color.foreground };
+      r.drawFront(context, {
+        song: { title: c.title }, x, y, size, palette, iconColor: $('iconColor').value, colors,
+        playlistName: $('playlist').value, entries: c.entries, artist: c.artist, monochrome
+      });
+      r.drawFrame(context, { x, y, size, color: colors.background, spacing });
+    }
+  }
+  if (mode !== 'duplex-back') {
+    r.drawCutMarks(context, {
+      pageWidth, pageHeight, margin, gap, cardSize, columns: 4, rows, color: PRINT_FG,
+      foldColumns: mode === 'single' ? [1, 3] : [], spacing
+    });
   }
 }
 
@@ -172,6 +249,7 @@ async function checkForChanges() {
       showError('card-renderer.js has an error (showing the last working version):\n' + loadError);
       statusEl.className = ''; statusEl.textContent = 'error in card-renderer.js';
     } else {
+      fillSpacingInputs(window.chronoCardRenderer);
       await render();
       statusEl.className = 'ok';
       statusEl.textContent = 'reloaded ' + new Date().toLocaleTimeString();
@@ -182,7 +260,7 @@ async function checkForChanges() {
   }
 }
 
-['playlist', 'color', 'mm', 'zoom', 'font', 'iconColor'].forEach(id => $(id).addEventListener('input', render));
+['playlist', 'color', 'mm', 'zoom', 'font', 'iconColor', 'sheetMode', ...SPACING_INPUTS].forEach(id => $(id).addEventListener('input', render));
 $('guides').addEventListener('change', e => document.body.classList.toggle('show-guides', e.target.checked));
 
 buildGrid();

@@ -9,8 +9,6 @@ const PDF_DPI = 600;
 const PAGE_WIDTH_MM = 210;
 const PAGE_HEIGHT_MM = 297;
 const CARDS_PER_ROW = 4;
-const SPACED_MARGIN_MM = 3;
-const SPACED_GAP_MM = 16 * 25.4 / 96 + 2; // 16px screen grid gap plus 2 mm
 const QR_SIZE = 0.43;                     // share of the card covered by the QR code
 const QR_MODULE_OVERLAP = 0.5;            // px, hides hairlines between modules
 
@@ -18,7 +16,7 @@ const PIXELS_PER_MM = PDF_DPI / 25.4;
 const mmToPixels = millimeters => millimeters * PIXELS_PER_MM;
 
 // Pure print-grid math (section 6 of the project rules). Check it from the console:
-// calcPrintGrid({ margin: 3, gap: 6.23 })
+// calcPrintGrid({ margin: 6, gap: 4 })
 export function calcPrintGrid({ margin, gap }) {
   const cardSize = (PAGE_WIDTH_MM - 2 * margin - (CARDS_PER_ROW - 1) * gap) / CARDS_PER_ROW;
   const rowsPerPage = Math.floor((PAGE_HEIGHT_MM - 2 * margin + gap) / (cardSize + gap));
@@ -27,8 +25,8 @@ export function calcPrintGrid({ margin, gap }) {
 window.calcPrintGrid = calcPrintGrid;
 
 function printLayout() {
-  const spacing = state.settings.cardSpacing;
-  return calcPrintGrid({ margin: spacing ? SPACED_MARGIN_MM : 0, gap: spacing ? SPACED_GAP_MM : 0 });
+  // Spacing on: printer padding, frame room and bridges from PRINT_SPACING in js/card-renderer.js.
+  return calcPrintGrid(state.settings.cardSpacing ? window.chronoCardRenderer.printSpacing() : { margin: 0, gap: 0 });
 }
 
 export function cardPixelSize() {
@@ -80,6 +78,11 @@ export function drawCardFront(context, song, x, y, size, { palette, iconColor, t
     artist: singleArtist ? song.primaryArtist : song.artist,
     monochrome
   });
+}
+
+function drawCardFrontFrame(context, x, y, size, foldSide = null) {
+  if (!state.settings.cardSpacing) return;
+  window.chronoCardRenderer.drawFrame(context, { x, y, size, color: '#000000', foldSide });
 }
 
 export function drawCardBack(context, song, x, y, size, { palette }) {
@@ -206,13 +209,23 @@ export async function createCardsPdf(songs) {
       if (duplex) {
         const row = Math.floor(index / cardsPerRow);
         drawCardFront(context, song, slotX(index % cardsPerRow), slotY(row), size, drawing);
+        drawCardFrontFrame(context, slotX(index % cardsPerRow), slotY(row), size);
       } else {
         const row = Math.floor(index / 2);
         const column = (index % 2) * 2;
         drawCardFront(context, song, slotX(column), slotY(row), size, drawing);
+        drawCardFrontFrame(context, slotX(column), slotY(row), size, 'right');
         drawCardBack(context, song, slotX(column + 1), slotY(row), size, drawing);
       }
     });
+    if (margin > 0) {
+      // Single-sided: the line between a front and its QR square is a fold, not a cut.
+      window.chronoCardRenderer.drawCutMarks(context, {
+        pageWidth: width, pageHeight: height, margin, gap, cardSize, columns: cardsPerRow,
+        rows: Math.ceil(batch.length / (duplex ? cardsPerRow : 2)),
+        color: drawing.palette.printForeground, foldColumns: duplex ? [] : [1, 3]
+      });
+    }
     images.push(await compressPage(canvas));
 
     if (duplex) {
