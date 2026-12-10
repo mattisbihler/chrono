@@ -10,7 +10,7 @@ import { enrichOriginalReleaseDates } from './musicbrainz.js';
 import { createCardsPdf, shareOrDownloadPdf } from './pdf.js';
 import { loadPreviewApi } from './preview-player.js';
 import { initSongList, renderSongList, sanitizeFilters } from './song-list.js';
-import { $, config, say, state } from './state.js';
+import { $, clearRowMessage, config, say, sayAt, state } from './state.js';
 import {
   isValidSavedState, readLegacyPlaylistState, readPlaylistLibrary, savePlaylistState, scheduleSave
 } from './storage.js';
@@ -203,6 +203,7 @@ async function loadPlaylist() {
     state.loadRevision += 1;
     state.playlist = { id: playlistId, sessionId, name, url };
     state.songs = songs;
+    clearRowMessage();
     resetFilters();
     resetAiPrompt();
     renderAiBatches();
@@ -367,7 +368,7 @@ function setCardWideSetting(setting, songField) {
   state.settings[setting] = !state.settings[setting];
   state.songs.forEach(song => {
     song[songField] = state.settings[setting];
-    saveCard(song);
+    saveCard(song, text => sayAt('export-settings-status', text));
   });
   syncSettingButtons();
   scheduleCardPreview();
@@ -386,17 +387,19 @@ function initExportSettings() {
   $('spacing-mode').addEventListener('click', () => toggleSetting('cardSpacing'));
   $('year-only-mode').addEventListener('click', () => {
     toggleSetting('yearOnly');
-    invalidateAiPrompt('Date format changed. Copy a new batch prompt before importing.');
+    invalidateAiPrompt('Date format changed. Copy a new batch prompt before importing.', 'export-settings-status');
     renderSongList(); // labels of the date field change
   });
   document.querySelectorAll('[data-card-data]').forEach(input => {
     input.addEventListener('change', () => {
       if (!document.querySelector('[data-card-data]:checked')) {
         input.checked = true;
-        say('Select at least one datapoint to show on card fronts.');
+        sayAt('export-settings-status', 'Select at least one datapoint to show on card fronts.');
         return;
       }
-      if (!invalidateAiPrompt('Selected datapoints changed. Copy a new batch prompt before importing.')) say('');
+      if (!invalidateAiPrompt('Selected datapoints changed. Copy a new batch prompt before importing.', 'export-settings-status')) {
+        sayAt('export-settings-status', '');
+      }
       renderSongList();
     });
   });

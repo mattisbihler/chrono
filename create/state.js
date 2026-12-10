@@ -2,8 +2,66 @@
 
 export const $ = id => document.getElementById(id);
 
+// Page-wide messages (loading, Download) in the status line above the list.
 export function say(text) {
   $('status').textContent = text;
+}
+
+// Messages about one control, in the status element (id) placed right below it.
+export function sayAt(id, text) {
+  $(id).textContent = text;
+}
+
+// Messages about one song (editing, preview) show inside its row. The list re-renders its
+// rows often, so the message remembers its song and placeRowMessage() puts it back.
+let rowMessageIndex = null;
+let rowStatusElement = null;
+
+// Kept as a reference: while the rows re-render, the element is briefly outside the document.
+function rowStatus() {
+  rowStatusElement ||= $('song-row-status');
+  return rowStatusElement;
+}
+
+function songRow(index) {
+  return document.querySelector(`#song-rows [data-role="song-row"][data-song-index="${index}"]`);
+}
+
+export function sayAtRow(index, text) {
+  if (text && !songRow(index)) {
+    // The row is filtered out or gone: fall back to the status line above the list.
+    clearRowMessage();
+    say(text);
+    return;
+  }
+  rowMessageIndex = text ? index : null;
+  placeRowMessage();
+  rowStatus().textContent = text;
+}
+
+// Clears the row message; with index, only if it belongs to that song (and has that text).
+export function clearRowMessage(index = null, text = null) {
+  const status = rowStatus();
+  if (index !== null && index !== rowMessageIndex) return;
+  if (text !== null && status.textContent !== text) return;
+  rowMessageIndex = null;
+  status.textContent = '';
+  placeRowMessage();
+}
+
+// After rendering the rows: move the row message into its song's row, or park it below the list.
+export function placeRowMessage() {
+  const status = rowStatus();
+  const row = rowMessageIndex === null ? null : songRow(rowMessageIndex);
+  if (row) {
+    if (status.parentElement !== row) row.append(status);
+    return;
+  }
+  if (rowMessageIndex !== null) {
+    rowMessageIndex = null;
+    status.textContent = '';
+  }
+  if (status.previousElementSibling !== $('song-rows')) $('song-rows').after(status);
 }
 
 export const config = {

@@ -65,12 +65,15 @@
             <option value="auto">Automatic</option>
           </select>
           <button class="device-refresh" id="btn-refresh-devices" type="button">Refresh devices</button>
+          <p class="status device-status" data-role="device-status" role="status" aria-live="polite"></p>
         </div>
+        <div class="play-message-slot" data-role="settings-message-slot"></div>
         <label class="settings-toggle" data-role="motion-setting">
           <input data-role="flip-to-play" type="checkbox" disabled>
           <span>Turn your phone over before music starts playing</span>
         </label>
         <p class="settings-help" data-role="motion-support">Checking for a motion sensor…</p>
+        <p class="status" data-role="motion-status" role="status" aria-live="polite"></p>
         <div class="clip-picker">
           <label for="clip-length">Play length</label>
           <select id="clip-length" data-role="clip-length">
@@ -83,12 +86,14 @@
             <option value="60">First 60 seconds</option>
           </select>
           <p class="settings-help">Stops the song after this time. Press play to hear the start again.</p>
+          <p class="status" data-role="clip-status" role="status" aria-live="polite"></p>
         </div>
-        <p class="status" id="play-settings-status" role="status" aria-live="polite"></p>
       </div>
     </section>
-    <p class="status" id="message" role="status" aria-live="polite"></p>
-    <a class="button open-spotify" data-role="open-spotify" href="https://open.spotify.com/" hidden>Open Spotify</a>
+    <div class="play-message" data-role="play-message">
+      <p class="status" id="message" role="status" aria-live="polite"></p>
+      <a class="button open-spotify" data-role="open-spotify" href="https://open.spotify.com/" hidden>Open Spotify</a>
+    </div>
     <canvas id="canvas" hidden></canvas>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

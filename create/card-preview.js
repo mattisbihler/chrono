@@ -1,7 +1,7 @@
 // The turnable card preview in Export settings.
 
 import { cardDrawingContext, cardPixelSize, drawCardBack, drawCardFront, loadCardIconFont } from './pdf.js';
-import { say, state } from './state.js';
+import { sayAt, state } from './state.js';
 
 const KEYBOARD_STEP_DEGREES = 30;
 const DRAG_DEGREES_PER_WIDTH = 200;
@@ -41,7 +41,7 @@ async function renderCardPreview() {
     scene.replaceChildren(front, back);
   } catch (error) {
     console.error('Could not render the card preview.', error);
-    say(`Error: ${error.message}`);
+    sayAt('card-preview-status', `Error: ${error.message}`);
   }
 }
 

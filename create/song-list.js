@@ -9,7 +9,7 @@ import { formatDuration, parseDuration, splitArtists } from './format.js';
 import {
   cancelPreload, preloadPreview, refreshPreviewButtons, togglePreview, warmPreviewPlayer
 } from './preview-player.js';
-import { $, say, state } from './state.js';
+import { $, clearRowMessage, placeRowMessage, sayAtRow, state } from './state.js';
 import { scheduleSave } from './storage.js';
 
 const UNKNOWN = 'Unknown';
@@ -244,6 +244,7 @@ export function renderSongRows() {
   const visible = visibleSongs();
   const types = selectedCardDataTypes();
   $('song-rows').replaceChildren(...visible.map(({ song, index }) => makeRow(song, index, types)));
+  placeRowMessage();
   warmPreviewPlayer();
   refreshPreviewButtons();
   updateSelectAllButton(visible);
@@ -320,7 +321,7 @@ function onRowChange(event) {
     if (!text) {
       // Card titles cannot be empty: keep the last saved title.
       song.title = input.value = input.defaultValue;
-      say('Error: Song titles cannot be empty.');
+      sayAtRow(index, 'Error: Song titles cannot be empty.');
       scheduleCardPreview();
       return;
     }
@@ -332,17 +333,18 @@ function onRowChange(event) {
     const problem = commitField(song, type, text);
     if (problem) {
       input.value = input.defaultValue;
-      say(`Song ${index + 1} ${type.label(state.settings.yearOnly)} must be ${problem}.`);
+      sayAtRow(index, `Song ${index + 1} ${type.label(state.settings.yearOnly)} must be ${problem}.`);
       return;
     }
   }
   input.defaultValue = input.value;
+  clearRowMessage(index);
 
   renderDataViews();
   const stillVisible = visibleSongs().some(item => item.index === index);
   if (stillVisible) scheduleCardPreview();
   else renderSongRows();
-  saveCard(song);
+  saveCard(song, text => sayAtRow(index, text));
 }
 
 function onRowClick(event) {

@@ -310,6 +310,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text-muted);
   font-size: var(--font-size-small);
 }
+/* A failed Remove shows its message below that playlist row. */
+.playlist-library-row .playlist-library-status { grid-column: 1 / -1; }
 
 /* ==========================================================================
    4. Play page
@@ -318,7 +320,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .scanner-shell { position: relative; text-align: center; }
 .scanner-shell .app-header { position: relative; z-index: var(--overlay-layer); text-align: left; }
 .scanner-content {
-  position: fixed;
+  position: absolute;
   inset: var(--space-0);
   display: flex;
   flex-direction: column;
@@ -403,7 +405,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   transform: translate(-50%, -50%);
 }
 .play-actions {
-  position: fixed;
+  position: absolute;
   top: calc(50% + var(--viewfinder-half-size) + var(--space-4));
   left: 50%;
   display: flex;
@@ -490,13 +492,37 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .equalizer.playing span:nth-child(3n) { animation-delay: var(--animation-delay-long); }
 @keyframes equalize { to { height: var(--space-8); } }
 
-.open-spotify {
-  position: relative;
+/* Playback message and its Open Spotify link: below the camera square, or below the card controls.
+   The scanner, card and message are absolute, not fixed: on short screens the page scrolls to the link. */
+.play-message {
+  position: absolute;
+  top: calc(50% + var(--viewfinder-half-size) + var(--space-4));
+  left: 50%;
   z-index: var(--overlay-layer);
-  align-self: center;
+  width: var(--viewfinder-size);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-page);
+  transform: translateX(-50%);
+}
+.scanner-shell[data-view="play"] .play-message {
+  top: calc(50% + var(--viewfinder-half-size) + var(--space-4) + var(--control-height) + var(--space-4));
+}
+/* In play settings the message sits below the device picker. */
+.play-message-slot:empty { display: none; }
+.play-message-slot .play-message {
+  position: static;
+  width: var(--full-size);
+  justify-items: start;
+  padding-bottom: var(--space-0);
+  text-align: left;
+  transform: none;
+}
+.device-status { grid-column: 1 / -1; }
+.open-spotify {
   display: inline-flex;
   align-items: center;
-  margin-top: var(--space-2);
   padding: var(--space-0) var(--space-4);
 }
 .play-settings-link { margin-left: auto; }
@@ -620,8 +646,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .playlist-form button { width: var(--full-size); }
 .app-shell[data-view="list"] .page-content { justify-content: flex-start; gap: var(--space-3); }
 .app-shell[data-view="list"] .page-content > .status { margin-top: var(--space-3); }
-.app-shell[data-view="list"] .status:empty { display: block; }
-.app-shell[data-view="list"] .ai-prompt-status:empty { display: none; }
+.app-shell[data-view="list"] .page-content > .status:empty { display: block; }
 .song-list {
   position: relative;
   display: grid;
@@ -955,6 +980,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .year-filter-count { color: var(--text-muted); }
 .year-filter[aria-pressed="true"] { border-color: var(--text); background: var(--surface); }
 .song-rows { display: grid; gap: var(--space-2); }
+/* A message about one song sits inside its row, below the fields, aligned with them. */
+.song-row-status { grid-column: 2 / -1; min-height: var(--space-0); }
 .song-row {
   display: grid;
   grid-template-columns: var(--space-6) minmax(0, 1fr) var(--space-10);
