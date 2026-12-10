@@ -12,14 +12,14 @@
   <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-  <main class="landing" data-view="landing">
+  <main class="landing">
     <h1 class="landing-wordmark">CHRONO</h1>
     <section class="landing-actions" aria-label="Actions">
-      <a class="button landing-action" href="play/" aria-label="Play">
+      <a class="button landing-action" href="play/">
         <span class="landing-action-icon material-symbols-sharp" aria-hidden="true">play_arrow</span>
         <span>Play</span>
       </a>
-      <a class="button landing-action" href="create/?new=1" aria-label="Create new">
+      <a class="button landing-action" href="create/?new=1">
         <span class="landing-action-icon material-symbols-sharp" aria-hidden="true">add</span>
         <span>Create new</span>
       </a>
@@ -31,7 +31,7 @@
       <p class="playlist-library-empty" data-role="playlist-library-empty">No imported playlists yet.</p>
     </section>
   </main>
-  <template id="playlist-library-row">
+  <template data-role="playlist-library-row-template">
     <li class="playlist-library-row">
       <a class="playlist-library-open" data-role="playlist-open"></a>
       <button class="playlist-library-remove" data-role="playlist-remove" type="button">Remove</button>
