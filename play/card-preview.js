@@ -1,0 +1,160 @@
+// Post-scan card preview on the play page: the turned-over front is drawn with the
+// shared create-preview renderer, the back uses the QR-card back without the QR code.
+"use strict";
+
+(function () {
+  const CARD_SIZE_MM = 52.5;
+
+  const formatNumber = value => {
+    const number = Number(value);
+    return Number.isFinite(number)
+      ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(number)
+      : String(value);
+  };
+  const formatYear = value => {
+    const date = String(value || '').trim();
+    const match = date.match(/^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/) || date.match(/^\d{1,2}\/(\d{4})$/);
+    return match ? match[1] : '';
+  };
+  const formatEarnings = value => new Intl.NumberFormat('en', {
+    style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1
+  }).format(value);
+
+  // [card column, renderer icon id, label, Material Symbols icon, formatter], in card order.
+  const STAT_FIELDS = [
+    ['release_date', 'release-date', 'Release date', 'calendar_today', formatYear],
+    ['song_length', 'duration', 'Song length', 'schedule', value => value],
+    ['shazam_searches', 'shazam-tags', 'Shazam searches', 'search', formatNumber],
+    ['spotify_streams', 'spotify-streams', 'Spotify streams', 'play_arrow', formatNumber],
+    ['units_sold', 'units-sold', 'Units sold', 'album', formatNumber],
+    ['peak_chart_position', 'peak-chart', 'Peak chart position', 'leaderboard', formatNumber],
+    ['song_word_count', 'word-count', 'Song word count', 'lyrics', formatNumber],
+    ['estimated_earnings', 'earnings', 'Estimated earnings', 'attach_money', formatEarnings]
+  ];
+
+  const role = name => document.querySelector(`[data-role="${name}"]`);
+  const cardElement = role('play-card');
+  const backFace = role('play-card-back');
+  const frontFace = role('play-card-front');
+  const frontCanvas = role('play-card-front-render');
+  const backCanvas = role('play-card-back-render');
+  const renderer = () => window.chronoCardRenderer;
+
+  // Options of the rendered front, kept so the progress marker can be redrawn.
+  let frontOptions = null;
+
+  function statEntries(card) {
+    return STAT_FIELDS.flatMap(([key, id, label, icon, format]) => {
+      const value = card[key];
+      if (value === null || value === undefined || value === '') return [];
+      return [{ id, label, icon, value: format(value) }];
+    });
+  }
+
+  function readPalette() {
+    const style = getComputedStyle(document.documentElement);
+    const value = name => style.getPropertyValue(name).trim();
+    return {
+      font: value('--font-sans'),
+      qrBackground: value('--qr-background'),
+      printBackground: value('--print-bg'),
+      printForeground: value('--print-fg'),
+      iconColor: value('--card-stat-icon-color'),
+      cards: [0, 1, 2, 3, 4].map(index => ({
+        background: value(`--card-${index}-background`),
+        foreground: value(`--card-${index}-text`)
+      }))
+    };
+  }
+
+  function cardColors(card, palette) {
+    if (card.is_black_and_white) {
+      return { background: palette.printBackground, foreground: palette.printForeground };
+    }
+    const background = /^#[\da-f]{6}$/i.test(card.card_color || '')
+      ? card.card_color.toLowerCase()
+      : palette.cards[0].background;
+    const known = palette.cards.find(item => item.background.toLowerCase() === background);
+    return { background, foreground: known?.foreground || palette.printForeground };
+  }
+
+  function sizeCanvas(canvas) {
+    const size = renderer().pixelsForMillimeters(CARD_SIZE_MM);
+    canvas.width = size;
+    canvas.height = size;
+    return size;
+  }
+
+  function drawBack(palette) {
+    const size = sizeCanvas(backCanvas);
+    renderer().drawBackBase(backCanvas.getContext('2d'), { x: 0, y: 0, size, palette });
+  }
+
+  // card: { title, artists, playlist, show_single_artist, is_black_and_white, card_color, ...stats }
+  async function render(card) {
+    const palette = readPalette();
+    const entries = statEntries(card);
+    if (entries.length) {
+      const fonts = await document.fonts.load(
+        '300 16px "Material Symbols Sharp"',
+        entries.map(({ icon }) => icon).join(' ')
+      );
+      if (!fonts.length) throw new Error('Material Symbols could not be loaded for card rendering.');
+    }
+
+    const artists = card.artists.join(', ');
+    const statsLabel = entries.map(({ label, value }) => `${label}: ${value}`).join(', ');
+    frontCanvas.setAttribute(
+      'aria-label',
+      `${card.playlist ? `${card.playlist}: ` : ''}Front of ${card.title} by ${artists}` +
+        (statsLabel ? `. ${statsLabel}` : '')
+    );
+    const size = sizeCanvas(frontCanvas);
+    frontOptions = {
+      song: { title: card.title },
+      x: 0,
+      y: 0,
+      size,
+      palette,
+      iconColor: palette.iconColor,
+      colors: cardColors(card, palette),
+      playlistName: card.playlist || '',
+      entries,
+      artist: card.show_single_artist ? card.artists[0] || '' : artists,
+      monochrome: Boolean(card.is_black_and_white)
+    };
+    drawFront(0);
+    drawBack(palette);
+  }
+
+  // Empties the front until the track details are known. The back does not depend on the track.
+  function clear() {
+    frontOptions = null;
+    frontCanvas.getContext('2d').clearRect(0, 0, frontCanvas.width, frontCanvas.height);
+    drawBack(readPalette());
+  }
+
+  // The marker on the card divider shows playback progress (0 to 1). Only cards with stats have it.
+  // drawFront redraws the whole front with the marker at that position.
+  const hasMarker = () => Boolean(frontOptions?.entries.length);
+
+  function drawFront(markerPosition) {
+    if (!frontOptions) return;
+    renderer().drawFront(frontCanvas.getContext('2d'), { ...frontOptions, markerPosition });
+  }
+
+  function setFlipped(flipped) {
+    cardElement.classList.toggle('is-flipped', flipped);
+    backFace.setAttribute('aria-hidden', String(flipped));
+    frontFace.setAttribute('aria-hidden', String(!flipped));
+  }
+
+  window.chronoCardPreview = {
+    render,
+    clear,
+    hasMarker,
+    drawFront,
+    setFlipped,
+    isFlipped: () => cardElement.classList.contains('is-flipped')
+  };
+})();
