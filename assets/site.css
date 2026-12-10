@@ -83,6 +83,7 @@
   --checkmark-stroke: 2px;
   --textarea-min-height: 100px;
   --year-chart-label-width: 52px;
+  --chart-active-color: var(--card-stat-icon-color); /* filtered distribution line, same blue as the card-data icons */
   --status-height: 1.5em;
   --disabled-opacity: 0.55;
   --landing-logo-size: 1.75rem;
@@ -819,6 +820,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--text);
 }
 .year-chart-count { text-align: right; }
+.year-chart-row[aria-pressed="true"] { color: var(--text); }
+.year-chart-row[aria-pressed="true"] .year-chart-bar { background: var(--chart-active-color); }
 .ai-tools { display: grid; gap: var(--space-3); }
 .ai-batch-help {
   margin: var(--space-0);

@@ -111,11 +111,13 @@ function renderDistributionChart(type) {
   const counts = selectedCounts(type);
   const values = sortedValues(counts.keys(), type);
   const maxCount = Math.max(1, ...counts.values());
+  const active = state.filters[type.id];
   const rows = values.map(value => {
     const count = counts.get(value);
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'year-chart-row';
+    row.setAttribute('aria-pressed', String(active === value));
     row.setAttribute('aria-label', `Filter by ${title}: ${value}, ${count} selected`);
     const label = document.createElement('span');
     label.textContent = value;
