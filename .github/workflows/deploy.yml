@@ -32,6 +32,7 @@ jobs:
           HOSTNAME: ${{ secrets.HOSTNAME }}
         run: |
           node -e '
+            // Fill in the placeholders; fail the deploy if a secret or placeholder is missing.
             const fs = require("fs");
             const replacements = {
               "js/supabase.js": [
@@ -50,13 +51,14 @@ jobs:
               let content = fs.readFileSync(file, "utf8");
               for (const [placeholder, value] of pairs) {
                 if (!value) throw new Error(`Missing secret for ${placeholder}`);
+                if (!content.includes(placeholder)) throw new Error(`${file}: placeholder ${placeholder} not found`);
                 content = content.replaceAll(placeholder, value);
               }
               fs.writeFileSync(file, content, "utf8");
             }
           '
 
-      - name: Remove local development mocks
+      - name: Remove local development files
         run: rm -rf dev
 
       - name: Setup Pages
