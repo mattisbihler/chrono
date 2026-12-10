@@ -84,7 +84,11 @@ const ui = {
   views: { scan: $('scan'), play: $('play'), settings: $('play-settings') },
   message: $('message'),
   openSpotify: role('open-spotify'),
-  settingsMessage: $('play-settings-status'),
+  playMessage: role('play-message'),
+  settingsMessageSlot: role('settings-message-slot'),
+  deviceStatus: role('device-status'),
+  motionStatus: role('motion-status'),
+  clipStatus: role('clip-status'),
   video: $('video'),
   canvas: $('canvas'),
   equalizer: $('equalizer'),
@@ -160,6 +164,7 @@ function show(view) {
   for (const [name, element] of Object.entries(ui.views)) element.hidden = name !== view;
   ui.header.hidden = view === 'settings';
   ui.main.dataset.view = view;
+  placePlayMessage(view);
   if (view === 'scan') stopPlaybackSync();
   updateProgressLoop();
 }
@@ -170,8 +175,22 @@ function message(text = '', { openSpotify = false } = {}) {
   ui.openSpotify.hidden = !(text && openSpotify);
 }
 
-function setSettingsMessage(text = '') {
-  ui.settingsMessage.textContent = text;
+// The playback message (with its Open Spotify link) sits below the camera or the card controls.
+// In play settings it moves below the device picker, so device problems show next to it.
+function placePlayMessage(view) {
+  if (view === 'settings') ui.settingsMessageSlot.append(ui.playMessage);
+  else if (ui.playMessage.parentElement !== ui.main) ui.main.append(ui.playMessage);
+}
+
+// Settings messages appear below the setting that was changed (target: a status element).
+function setSettingsMessage(target, text = '') {
+  [ui.motionStatus, ui.clipStatus].forEach(status => {
+    status.textContent = status === target ? text : '';
+  });
+}
+
+function setDeviceHint(text = '') {
+  ui.deviceStatus.textContent = text;
 }
 
 function openPlaySettings() {
@@ -422,9 +441,9 @@ async function refreshDevices(silent = false) {
     const devices = await listDevices();
     renderDevices();
     if (!devices.some(device => !device.is_restricted)) {
-      setSettingsMessage('No Spotify devices found. Open Spotify on your phone or computer, then refresh devices.');
+      setDeviceHint('No Spotify devices found. Open Spotify on your phone or computer, then refresh devices.');
     } else if (!silent) {
-      setSettingsMessage();
+      setDeviceHint();
     }
     if (!restartNeeded) message();
   } catch (error) {
@@ -996,18 +1015,18 @@ function signOut() {
 
 function saveFlipToPlay() {
   if (store.set(FLIP_TO_PLAY_KEY, String(ui.flipToPlay.checked))) {
-    setSettingsMessage('Saved: Playback settings are updated.');
+    setSettingsMessage(ui.motionStatus, 'Saved: Playback settings are updated.');
   } else {
-    setSettingsMessage('Error: Browser storage is unavailable.');
+    setSettingsMessage(ui.motionStatus, 'Error: Browser storage is unavailable.');
     console.error('Unable to save the playback setting.');
   }
 }
 
 function saveClipLength() {
   if (store.set(CLIP_SECONDS_KEY, ui.clipLength.value)) {
-    setSettingsMessage('Saved: Playback settings are updated.');
+    setSettingsMessage(ui.clipStatus, 'Saved: Playback settings are updated.');
   } else {
-    setSettingsMessage('Error: Browser storage is unavailable.');
+    setSettingsMessage(ui.clipStatus, 'Error: Browser storage is unavailable.');
     console.error('Unable to save the clip length setting.');
   }
   updateClipTimer();
@@ -1032,7 +1051,7 @@ function setMotionAvailable(available) {
   }
   ui.flipToPlay.checked = false;
   if (!store.set(FLIP_TO_PLAY_KEY, 'false')) {
-    setSettingsMessage('Error: Browser storage is unavailable.');
+    setSettingsMessage(ui.motionStatus, 'Error: Browser storage is unavailable.');
     console.error('Unable to save the playback setting.');
   }
   ui.motionSupport.textContent = 'Unavailable: this device has no accessible motion sensor.';

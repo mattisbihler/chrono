@@ -43,7 +43,10 @@
 
   // ---------- Rendering ----------
 
-  function showLibraryError(error) {
+  // row: the playlist row whose Remove failed; the message then shows inside that row.
+  function showLibraryError(error, row = null) {
+    if (row) row.append(elements.status);
+    else elements.heading.after(elements.status);
     elements.status.textContent = 'Error: Could not read the saved playlists from this browser.';
     elements.status.hidden = false;
     console.error('Unable to read the playlist library.', error);
@@ -63,6 +66,7 @@
   function renderPlaylistLibrary() {
     try {
       const rows = readPlaylistLibrary().playlists.map(renderPlaylistRow);
+      elements.heading.after(elements.status);
       elements.list.replaceChildren(...rows);
       elements.empty.hidden = rows.length > 0;
       elements.status.hidden = true;
@@ -82,7 +86,7 @@
       removePlaylist(removeButton.dataset.playlistId);
       renderPlaylistLibrary();
     } catch (error) {
-      showLibraryError(error);
+      showLibraryError(error, removeButton.closest('li'));
     }
   }
 
@@ -90,6 +94,7 @@
     elements.list = document.querySelector('[data-role="playlist-library-list"]');
     elements.empty = document.querySelector('[data-role="playlist-library-empty"]');
     elements.status = document.querySelector('[data-role="playlist-library-status"]');
+    elements.heading = document.getElementById('playlist-library-heading');
     elements.template = document.querySelector('[data-role="playlist-library-row-template"]');
 
     elements.list.addEventListener('click', handleListClick);

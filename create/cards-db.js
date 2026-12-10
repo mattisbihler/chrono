@@ -244,10 +244,11 @@ async function saveCardNow(song) {
 }
 
 // Saves card edits one at a time. Resolves to false (after showing the error) on failure.
-export function saveCard(song) {
+// report shows the error next to the control that caused the save.
+export function saveCard(song, report = say) {
   const result = saveQueue.then(() => saveCardNow(song)).then(() => true, error => {
     console.error('Could not save the card edit.', error);
-    say(`Error: ${error.message}`);
+    report(`Error: ${error.message}`);
     return false;
   });
   saveQueue = result;

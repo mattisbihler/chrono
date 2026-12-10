@@ -3,7 +3,7 @@
 import { selectedCardDataTypes } from './card-data.js';
 import { saveCard } from './cards-db.js';
 import { renderSongList } from './song-list.js';
-import { $, say, state } from './state.js';
+import { $, sayAt, state } from './state.js';
 
 const NO_SEARCH_BATCH_SIZE = 20; // larger batches must be answered without searching
 const BATCH_SIZES = ['all', '5', '10', '20', '50'];
@@ -131,16 +131,18 @@ export function resetAiPrompt() {
 }
 
 // Called when the batch or the requested data changes after a prompt was copied.
-export function invalidateAiPrompt(message) {
+// statusId: the status element below the control that was changed.
+export function invalidateAiPrompt(message, statusId = 'ai-prompt-status') {
   if (!state.aiPrompt) return false;
   resetAiPrompt();
-  say(message);
+  sayAt(statusId, message);
   return true;
 }
 
 async function copyAiPrompt() {
   $('ai-response').hidden = false;
-  say('');
+  sayAt('export-settings-status', '');
+  sayAt('ai-import-status', '');
   setPromptStatus('');
   const types = aiPromptTypes();
   const { yearOnly } = state.settings;
@@ -220,34 +222,37 @@ function applyRecords(updates, { selectedTypes: types, yearOnly }) {
   return count;
 }
 
+// Import results and errors show below the Merge batch data button.
+const sayImportStatus = text => sayAt('ai-import-status', text);
+
 async function importAiResponse() {
   let records;
   try {
     const parsed = JSON.parse($('ai-years').value.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
     records = Array.isArray(parsed) ? parsed : parsed?.songs;
   } catch {
-    say('Could not parse the response. Paste a JSON array from the AI prompt.');
+    sayImportStatus('Could not parse the response. Paste a JSON array from the AI prompt.');
     return;
   }
   if (!Array.isArray(records) || !records.length) {
-    say('No card data records found. Paste a JSON array from the AI prompt.');
+    sayImportStatus('No card data records found. Paste a JSON array from the AI prompt.');
     return;
   }
   const prompt = state.aiPrompt;
   if (!prompt) {
-    say('Copy a batch prompt before importing its response.');
+    sayImportStatus('Copy a batch prompt before importing its response.');
     return;
   }
   const updates = matchRecords(records, prompt);
   if (!updates) {
-    say('Import stopped: each record must match a song in the copied batch by ID, name, and artist, and include its selected fields. Counts must be non-negative integers, chart positions positive integers, earnings non-negative numbers, and dates in the requested format (or null). No songs were changed.');
+    sayImportStatus('Import stopped: each record must match a song in the copied batch by ID, name, and artist, and include its selected fields. Counts must be non-negative integers, chart positions positive integers, earnings non-negative numbers, and dates in the requested format (or null). No songs were changed.');
     return;
   }
   const count = applyRecords(updates, prompt);
   renderSongList();
-  const saved = await Promise.all(updates.map(({ song }) => saveCard(song)));
+  const saved = await Promise.all(updates.map(({ song }) => saveCard(song, sayImportStatus)));
   if (saved.includes(false)) return; // the save error is already shown
-  say(`Imported ${count} selected data value${count === 1 ? '' : 's'} across ${updates.length} song${updates.length === 1 ? '' : 's'}.`);
+  sayImportStatus(`Imported ${count} selected data value${count === 1 ? '' : 's'} across ${updates.length} song${updates.length === 1 ? '' : 's'}.`);
 }
 
 export function initAiExport() {
@@ -255,7 +260,7 @@ export function initAiExport() {
   $('import-ai-years').addEventListener('click', () => {
     importAiResponse().catch(error => {
       console.error('Could not import card data.', error);
-      say(`Error: ${error.message}`);
+      sayImportStatus(`Error: ${error.message}`);
     });
   });
   $('ai-batch').addEventListener('change', () => {
