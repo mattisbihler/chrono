@@ -60,8 +60,8 @@ let previewStartTimer = 0;
 let previewStartedAt = 0;
 const PREVIEW_IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 const PREVIEW_MAX_PLAYERS = PREVIEW_IS_TOUCH ? 6 : 10; // every embed is a full web app, keep few alive
-const PREVIEW_MAX_CONCURRENT_LOADS = 2;
-const PREVIEW_READY_TIMEOUT = 12000;         // embed never became ready -> drop it so it can retry
+const PREVIEW_MAX_CONCURRENT_LOADS = PREVIEW_IS_TOUCH ? 3 : 4;
+const PREVIEW_READY_TIMEOUT = 20000;         // embed never became ready -> drop it so it can retry
 const PREVIEW_START_TIMEOUT = 8000;          // play was requested but audio never started
 const PREVIEW_START_GRACE = 1200;            // ignore stale "paused" updates right after start
 const CARD_DATA_TYPES = [
@@ -422,9 +422,23 @@ function observePreviewRows() {
   rows.forEach(row => spotifyPreviewObserver.observe(row));
 }
 
+function addSpotifyPreconnects() {
+  // Open the connections the embeds need before the first iframe asks for them.
+  ['https://open.spotify.com', 'https://embed-cdn.spotifycdn.com', 'https://p.scdn.co', 'https://i.scdn.co']
+    .forEach(href => {
+      if (document.querySelector(`link[rel="preconnect"][href="${href}"]`)) return;
+      const link = document.createElement('link');
+      link.rel = 'preconnect';
+      link.href = href;
+      link.crossOrigin = 'anonymous';
+      document.head.append(link);
+    });
+}
+
 function loadSpotifyIframeApi() {
   if (spotifyIframeApiLoading || spotifyIframeApi) return;
   spotifyIframeApiLoading = true;
+  addSpotifyPreconnects();
   window.onSpotifyIframeApiReady = api => {
     spotifyIframeApi = api;
     spotifyIframeApiLoading = false;
