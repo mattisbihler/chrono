@@ -25,6 +25,9 @@
     '429': 'Spotify answers 429 with Retry-After: 2 to the first call of each endpoint',
     '500': 'Spotify answers 503 to every API call',
     nodevices: 'No Spotify playback devices',
+    sleepingdevice: 'No Spotify devices until the app tries to open Spotify; then the phone appears after 1.5 seconds',
+    inactivedevice: 'Play commands to a device that is not active answer 404 until playback is transferred to it',
+    silentplay: 'The first play command is accepted but nothing starts playing',
     nomatch: 'MusicBrainz finds no recordings',
     mberror: 'MusicBrainz answers 503',
     dberror: 'Every Supabase call fails',
@@ -195,7 +198,33 @@
     { id: 'mock-tv', name: 'Mock TV', type: 'TV', is_active: false, is_restricted: true, volume_percent: null }
   ];
   const player = { item: null, isPlaying: false, progressMs: 0, startedAt: 0 };
-  const visibleDevices = () => (is('nodevices') ? [] : devices);
+  let spotifyOpened = false;
+  let silentPlayUsed = false;
+  const visibleDevices = () => (is('nodevices') || (is('sleepingdevice') && !spotifyOpened) ? [] : devices);
+
+  // "Opening" the Spotify app: the hidden spotify:// frame or the Open Spotify link.
+  // The link is intercepted so it never leaves the page; returning to the page is simulated
+  // with a visibilitychange event.
+  function openSpotify(fromLink) {
+    console.info('[mock] Spotify app opened');
+    setTimeout(() => {
+      spotifyOpened = true;
+      if (fromLink) document.dispatchEvent(new Event('visibilitychange'));
+    }, 1500);
+  }
+  new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.tagName === 'IFRAME' && /^spotify:/i.test(node.getAttribute('src') || '')) openSpotify(false);
+      }
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('click', event => {
+    const link = event.target.closest?.('a[href^="spotify:"], a[href^="https://open.spotify.com"]');
+    if (!link) return;
+    event.preventDefault();
+    openSpotify(true);
+  }, true);
   const activeDevice = () => visibleDevices().find(device => device.is_active) || null;
   const progress = () => {
     if (!player.item) return 0;
@@ -279,8 +308,15 @@
     }
     if (method === 'PUT' && (path === '/me/player/play' || path === '/me/player/pause')) {
       const deviceId = url.searchParams.get('device_id');
+      if (is('inactivedevice') && deviceId && !visibleDevices().some(item => item.id === deviceId && item.is_active)) {
+        return spotifyError(404, 'Device not found');
+      }
       const device = deviceId ? activate(deviceId) : activeDevice();
       if (!device) return spotifyError(404, 'Player command failed: No active device found');
+      if (path === '/me/player/play' && is('silentplay') && !silentPlayUsed) {
+        silentPlayUsed = true;
+        return new Response(null, { status: 204 });
+      }
       if (path === '/me/player/pause') {
         player.progressMs = progress();
         player.isPlaying = false;
