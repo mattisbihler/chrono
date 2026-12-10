@@ -80,9 +80,9 @@ export function drawCardFront(context, song, x, y, size, { palette, iconColor, t
   });
 }
 
-function drawCardFrontFrame(context, song, x, y, size, { palette }) {
+function drawCardFrontFrame(context, x, y, size, foldSide = null) {
   if (!state.settings.cardSpacing) return;
-  window.chronoCardRenderer.drawFrame(context, { x, y, size, color: cardColors(song, palette).background });
+  window.chronoCardRenderer.drawFrame(context, { x, y, size, color: '#000000', foldSide });
 }
 
 export function drawCardBack(context, song, x, y, size, { palette }) {
@@ -209,12 +209,12 @@ export async function createCardsPdf(songs) {
       if (duplex) {
         const row = Math.floor(index / cardsPerRow);
         drawCardFront(context, song, slotX(index % cardsPerRow), slotY(row), size, drawing);
-        drawCardFrontFrame(context, song, slotX(index % cardsPerRow), slotY(row), size, drawing);
+        drawCardFrontFrame(context, slotX(index % cardsPerRow), slotY(row), size);
       } else {
         const row = Math.floor(index / 2);
         const column = (index % 2) * 2;
         drawCardFront(context, song, slotX(column), slotY(row), size, drawing);
-        drawCardFrontFrame(context, song, slotX(column), slotY(row), size, drawing);
+        drawCardFrontFrame(context, slotX(column), slotY(row), size, 'right');
         drawCardBack(context, song, slotX(column + 1), slotY(row), size, drawing);
       }
     });

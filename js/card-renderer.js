@@ -12,7 +12,7 @@
   const WORDMARK_FONT_SIZE = 9 * SCALE;
   const INSET = 16 * SCALE;   // horizontal content inset
   const PADDING = 8 * SCALE;  // vertical padding (front)
-  const BACK_WORDMARK_TOP = 20 * SCALE;
+  const BACK_WORDMARK_TOP = 8 * SCALE;
 
   const TITLE_FONT_SIZE = pt(12) * SCALE;
   const ARTIST_FONT_SIZE = pt(8) * SCALE;
@@ -25,12 +25,14 @@
   // change the export; js/card-preview.html shows the sheet and reloads on save.
   // Row of a sheet: padding | frame | frameGap | card | frameGap | frame | bridge | frame | ...
   const PRINT_SPACING = {
-    printerPadding: 5,     // white page edge that holds the cutting marks
-    frameGap: 1,           // white between a card front and its frame
-    frameWidth: 0,         // frame around card fronts in the card colour; 0 draws none
-    bridge: 2,             // white between two frames, cut (or folded) in its centre
-    cutMarkLength: 4,      // length of each cutting mark
-    cutMarkClearance: 0.5, // white between a cutting mark and the frame area
+    printerPadding: 6,     // white page edge that holds the cutting marks
+    frameGap: 0,           // white between a card front and its frame
+    frameWidth: 2,         // black frame around card fronts; 0 draws none
+    frameBleed: 2,         // extra black past the cut line, so an off cut shows no white; layout unchanged
+    bridge: 0,             // white between two frames, cut (or folded) in its centre
+    foldClearance: 1,      // white between the frame and a fold line (single-sided); no bleed there
+    cutMarkLength: 3,      // length of each cutting mark
+    cutMarkClearance: 0, // white between a cutting mark and the frame area
     cutMarkWidth: 0.2      // line width of the cutting marks
   };
 
@@ -254,14 +256,27 @@
 
   const mmToPixels = millimeters => millimeters * PDF_DPI / 25.4;
 
-  // Square frame frameGap outside a card, in the card colour. Draws nothing at width 0.
-  function drawFrame(context, { x, y, size, color, spacing = PRINT_SPACING }) {
-    const width = mmToPixels(spacing.frameWidth);
-    if (width <= 0) return;
-    const offset = mmToPixels(spacing.frameGap) + width / 2;
-    context.strokeStyle = color;
-    context.lineWidth = width;
-    context.strokeRect(x - offset, y - offset, size + 2 * offset, size + 2 * offset);
+  // Black square frame frameGap outside a card, reaching frameBleed past the cut line.
+  // On foldSide ('left', 'right', 'top' or 'bottom') it stops foldClearance short of the
+  // fold line instead, so no black wraps onto the QR side. Draws nothing at width 0.
+  function drawFrame(context, { x, y, size, color = '#000000', foldSide = null, spacing = PRINT_SPACING }) {
+    if (spacing.frameWidth <= 0) return;
+    const inner = mmToPixels(spacing.frameGap);
+    const reach = mmToPixels(spacing.frameGap + spacing.frameWidth + spacing.frameBleed);
+    const foldLine = mmToPixels(spacing.frameGap + spacing.frameWidth + spacing.bridge / 2);
+    const foldReach = Math.max(inner, foldLine - mmToPixels(spacing.foldClearance));
+    const sideReach = side => (side === foldSide ? Math.min(reach, foldReach) : reach);
+    const left = x - sideReach('left');
+    const top = y - sideReach('top');
+    const right = x + size + sideReach('right');
+    const bottom = y + size + sideReach('bottom');
+    context.save();
+    context.fillStyle = '#000000';
+    context.beginPath();
+    context.rect(left, top, right - left, bottom - top);
+    context.rect(x - inner, y - inner, size + 2 * inner, size + 2 * inner);
+    context.fill('evenodd');
+    context.restore();
   }
 
   // Cutting marks in the printer padding, in line with the centre of every bridge and
@@ -270,7 +285,8 @@
   function drawCutMarks(context, {
     pageWidth, pageHeight, margin, gap, cardSize, columns, rows, color, foldColumns = [], spacing = PRINT_SPACING
   }) {
-    const around = spacing.frameGap + spacing.frameWidth;
+    // Marks stay clear of the frame including its bleed.
+    const around = spacing.frameGap + (spacing.frameWidth > 0 ? spacing.frameWidth + spacing.frameBleed : 0);
     const length = mmToPixels(spacing.cutMarkLength);
     const clearance = mmToPixels(spacing.cutMarkClearance);
     const lineAt = index => mmToPixels(margin + index * (cardSize + gap) - gap / 2);
