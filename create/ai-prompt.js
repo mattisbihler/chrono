@@ -3,7 +3,7 @@
 import { selectedCardDataTypes } from './card-data.js';
 import { saveCard } from './cards-db.js';
 import { renderSongList } from './song-list.js';
-import { $, sayAt, state } from './state.js';
+import { $, sayAt, state, t } from './state.js';
 
 const NO_SEARCH_BATCH_SIZE = 20; // larger batches must be answered without searching
 const BATCH_SIZES = ['all', '5', '10', '20', '50'];
@@ -33,6 +33,7 @@ function batchStart() {
 }
 
 // Prompt text for songs [startIndex, startIndex + size). Pure apart from its arguments.
+// Always English, whatever the page language: it uses the English `label` of each type.
 export function buildAiPrompt({ songs, startIndex, size, types, yearOnly }) {
   const hasType = id => types.some(type => type.id === id);
   const tracks = songs.slice(startIndex, startIndex + size).map((song, offset) => (
@@ -116,7 +117,9 @@ export function renderAiBatches() {
     const start = batch * size;
     const option = document.createElement('option');
     option.value = String(start);
-    option.textContent = `Batch ${batch + 1} (${start + 1}–${Math.min(start + size, state.songs.length)})`;
+    option.textContent = t('ai.batch', {
+      number: batch + 1, start: start + 1, end: Math.min(start + size, state.songs.length)
+    });
     return option;
   }));
   select.value = '0';
@@ -154,9 +157,9 @@ async function copyAiPrompt() {
     await navigator.clipboard.writeText(buildAiPrompt({ songs: state.songs, startIndex, size, types, yearOnly }));
     const batchNumber = Math.floor(startIndex / size) + 1;
     const batchCount = Math.ceil(state.songs.length / size);
-    setPromptStatus(`Batch ${batchNumber} of ${batchCount} copied. Paste its JSON response below to merge the selected data.`);
+    setPromptStatus(t('ai.copied', { number: batchNumber, count: batchCount }));
   } catch {
-    setPromptStatus('Could not access the clipboard. Allow clipboard access and try again; the JSON response field is ready below.');
+    setPromptStatus(t('ai.clipboardFailed'));
   }
 }
 
@@ -231,28 +234,28 @@ async function importAiResponse() {
     const parsed = JSON.parse($('ai-years').value.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
     records = Array.isArray(parsed) ? parsed : parsed?.songs;
   } catch {
-    sayImportStatus('Could not parse the response. Paste a JSON array from the AI prompt.');
+    sayImportStatus(t('ai.parseFailed'));
     return;
   }
   if (!Array.isArray(records) || !records.length) {
-    sayImportStatus('No card data records found. Paste a JSON array from the AI prompt.');
+    sayImportStatus(t('ai.noRecords'));
     return;
   }
   const prompt = state.aiPrompt;
   if (!prompt) {
-    sayImportStatus('Copy a batch prompt before importing its response.');
+    sayImportStatus(t('ai.copyFirst'));
     return;
   }
   const updates = matchRecords(records, prompt);
   if (!updates) {
-    sayImportStatus('Import stopped: each record must match a song in the copied batch by ID, name, and artist, and include its selected fields. Counts must be non-negative integers, chart positions positive integers, earnings non-negative numbers, and dates in the requested format (or null). No songs were changed.');
+    sayImportStatus(t('ai.mismatch'));
     return;
   }
   const count = applyRecords(updates, prompt);
   renderSongList();
   const saved = await Promise.all(updates.map(({ song }) => saveCard(song, sayImportStatus)));
   if (saved.includes(false)) return; // the save error is already shown
-  sayImportStatus(`Imported ${count} selected data value${count === 1 ? '' : 's'} across ${updates.length} song${updates.length === 1 ? '' : 's'}.`);
+  sayImportStatus(t('ai.imported', { count, songs: updates.length }));
 }
 
 export function initAiExport() {
@@ -260,14 +263,14 @@ export function initAiExport() {
   $('import-ai-years').addEventListener('click', () => {
     importAiResponse().catch(error => {
       console.error('Could not import card data.', error);
-      sayImportStatus(`Error: ${error.message}`);
+      sayImportStatus(t('common.error', { message: error.message }));
     });
   });
   $('ai-batch').addEventListener('change', () => {
-    invalidateAiPrompt('Batch changed. Copy its prompt before importing data.');
+    invalidateAiPrompt(t('ai.batchChanged'));
   });
   $('ai-batch-size').addEventListener('change', () => {
-    invalidateAiPrompt('Batch size changed. Copy a new batch prompt before importing.');
+    invalidateAiPrompt(t('ai.batchSizeChanged'));
     renderAiBatches();
   });
 }

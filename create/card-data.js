@@ -3,6 +3,7 @@
 import {
   formatCompactCurrency, formatCompactNumber, formatDuration, releaseYear
 } from './format.js';
+import { t } from './state.js';
 
 export const CARD_COLORS = [
   { value: '#e8f1f8', foreground: '#172f46', name: 'Blue' },
@@ -17,12 +18,14 @@ const isCount = value => Number.isInteger(value) && value >= 0;
 // Order matters: it is the order of the icons on the card and of the AI prompt fields.
 // `property` is the song field, `responseFields` the JSON keys of the AI prompt,
 // `editor` describes the in-list input for numeric fields.
+// `label` is English and goes into the AI prompt; `uiLabel` is the label shown on the page.
 export const CARD_DATA_TYPES = [
   {
     id: 'release-date',
     symbol: 'calendar_today',
     property: 'releaseDate',
     label: yearOnly => yearOnly ? 'Release year' : 'Release date',
+    uiLabel: yearOnly => t(yearOnly ? 'data.releaseYear' : 'data.releaseDate'),
     responseFields: yearOnly => [yearOnly ? 'year' : 'release_date'],
     format: (song, yearOnly) => yearOnly ? releaseYear(song.releaseDate) : song.releaseDate
   },
@@ -31,6 +34,7 @@ export const CARD_DATA_TYPES = [
     symbol: 'schedule',
     property: 'durationMs',
     label: () => 'Length',
+    uiLabel: () => t('data.length'),
     responseFields: () => ['duration_seconds'],
     format: song => formatDuration(song.durationMs),
     validate: isCount
@@ -40,60 +44,66 @@ export const CARD_DATA_TYPES = [
     symbol: 'search',
     property: 'shazamTags',
     label: () => 'Shazams',
+    uiLabel: () => t('data.shazams'),
     responseFields: () => ['shazam_tags'],
     format: song => formatCompactNumber(song.shazamTags),
     validate: isCount,
-    editor: { placeholder: 'whole number' }
+    editor: { placeholder: () => t('data.wholeNumber') }
   },
   {
     id: 'spotify-streams',
     symbol: 'play_arrow',
     property: 'spotifyStreams',
     label: () => 'Streams',
+    uiLabel: () => t('data.streams'),
     responseFields: () => ['spotify_streams'],
     format: song => formatCompactNumber(song.spotifyStreams),
     validate: isCount,
-    editor: { placeholder: 'whole number' }
+    editor: { placeholder: () => t('data.wholeNumber') }
   },
   {
     id: 'units-sold',
     symbol: 'album',
     property: 'unitsSold',
     label: () => 'Units sold',
+    uiLabel: () => t('data.unitsSold'),
     responseFields: () => ['units_sold'],
     format: song => formatCompactNumber(song.unitsSold),
     validate: isCount,
-    editor: { placeholder: 'whole number' }
+    editor: { placeholder: () => t('data.wholeNumber') }
   },
   {
     id: 'peak-chart',
     symbol: 'leaderboard',
     property: 'peakChartPosition',
     label: () => 'Peak',
+    uiLabel: () => t('data.peak'),
     responseFields: () => ['peak_chart_position'],
     format: song => song.peakChartPosition == null ? '' : String(song.peakChartPosition),
     validate: position => position === null || (Number.isInteger(position) && position > 0),
-    editor: { placeholder: 'Position' }
+    editor: { placeholder: () => t('data.position') }
   },
   {
     id: 'word-count',
     symbol: 'lyrics',
     property: 'wordCount',
     label: () => 'Words',
+    uiLabel: () => t('data.words'),
     responseFields: () => ['word_count'],
     format: song => formatCompactNumber(song.wordCount),
     validate: isCount,
-    editor: { placeholder: 'whole number' }
+    editor: { placeholder: () => t('data.wholeNumber') }
   },
   {
     id: 'earnings',
     symbol: 'attach_money',
     property: 'estimatedEarningsUsd',
     label: () => 'Est. USD',
+    uiLabel: () => t('data.earnings'),
     responseFields: () => ['estimated_earnings_usd'],
     format: song => formatCompactCurrency(song.estimatedEarningsUsd),
     validate: value => typeof value === 'number' && Number.isFinite(value) && value >= 0,
-    editor: { placeholder: 'USD amount', decimal: true }
+    editor: { placeholder: () => t('data.usdAmount'), decimal: true }
   }
 ];
 

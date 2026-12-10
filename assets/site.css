@@ -451,14 +451,14 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-align: center;
 }
 .play-settings .settings-toggle { text-align: left; }
-.clip-picker {
+.clip-picker, .language-picker {
   width: var(--full-size);
   display: grid;
   gap: var(--space-2);
   text-align: left;
 }
-.device-picker label, .clip-picker label { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--font-size-small); }
-.device-picker select, .clip-picker select {
+.device-picker label, .clip-picker label, .language-picker label { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--font-size-small); }
+.device-picker select, .clip-picker select, .language-picker select {
   min-width: 0;
   min-height: var(--control-height);
   padding: var(--space-3);
@@ -467,7 +467,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
   color: var(--text);
 }
-.device-picker select:hover, .clip-picker select:hover { border-color: var(--border-hover); }
+.device-picker select:hover, .clip-picker select:hover, .language-picker select:hover { border-color: var(--border-hover); }
 .device-refresh {
   padding: var(--space-2) var(--space-3);
   border-color: var(--border);

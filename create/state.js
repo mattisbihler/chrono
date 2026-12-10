@@ -2,6 +2,9 @@
 
 export const $ = id => document.getElementById(id);
 
+// Text in the page language (js/i18n.js). User data is never passed through it.
+export const t = (key, params) => window.chronoI18n.t(key, params);
+
 // Page-wide messages (loading, Download) in the status line above the list.
 export function say(text) {
   $('status').textContent = text;

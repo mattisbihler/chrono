@@ -20,17 +20,18 @@
     style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1
   }).format(value);
 
-  // [card column, renderer icon id, label, Material Symbols icon, formatter], in card order.
+  // [card column, renderer icon id, label translation key, Material Symbols icon, formatter], in card order.
   const STAT_FIELDS = [
-    ['release_date', 'release-date', 'Release date', 'calendar_today', formatYear],
-    ['song_length', 'duration', 'Song length', 'schedule', value => value],
-    ['shazam_searches', 'shazam-tags', 'Shazam searches', 'search', formatNumber],
-    ['spotify_streams', 'spotify-streams', 'Spotify streams', 'play_arrow', formatNumber],
-    ['units_sold', 'units-sold', 'Units sold', 'album', formatNumber],
-    ['peak_chart_position', 'peak-chart', 'Peak chart position', 'leaderboard', formatNumber],
-    ['song_word_count', 'word-count', 'Song word count', 'lyrics', formatNumber],
-    ['estimated_earnings', 'earnings', 'Estimated earnings', 'attach_money', formatEarnings]
+    ['release_date', 'release-date', 'play.stat.releaseDate', 'calendar_today', formatYear],
+    ['song_length', 'duration', 'play.stat.songLength', 'schedule', value => value],
+    ['shazam_searches', 'shazam-tags', 'play.stat.shazam', 'search', formatNumber],
+    ['spotify_streams', 'spotify-streams', 'play.stat.streams', 'play_arrow', formatNumber],
+    ['units_sold', 'units-sold', 'play.stat.unitsSold', 'album', formatNumber],
+    ['peak_chart_position', 'peak-chart', 'play.stat.peakChart', 'leaderboard', formatNumber],
+    ['song_word_count', 'word-count', 'play.stat.wordCount', 'lyrics', formatNumber],
+    ['estimated_earnings', 'earnings', 'play.stat.earnings', 'attach_money', formatEarnings]
   ];
+  const { t } = window.chronoI18n;
 
   const role = name => document.querySelector(`[data-role="${name}"]`);
   const cardElement = role('play-card');
@@ -42,12 +43,14 @@
 
   // Options of the rendered front, kept so the progress marker can be redrawn.
   let frontOptions = null;
+  // The rendered card, kept so its label can follow a language change.
+  let labelledCard = null;
 
   function statEntries(card) {
     return STAT_FIELDS.flatMap(([key, id, label, icon, format]) => {
       const value = card[key];
       if (value === null || value === undefined || value === '') return [];
-      return [{ id, label, icon, value: format(value) }];
+      return [{ id, label: t(label), icon, value: format(value) }];
     });
   }
 
@@ -99,16 +102,12 @@
         '300 16px "Material Symbols Sharp"',
         entries.map(({ icon }) => icon).join(' ')
       );
-      if (!fonts.length) throw new Error('Material Symbols could not be loaded for card rendering.');
+      if (!fonts.length) throw new Error(t('common.materialSymbols'));
     }
 
     const artists = card.artists.join(', ');
-    const statsLabel = entries.map(({ label, value }) => `${label}: ${value}`).join(', ');
-    frontCanvas.setAttribute(
-      'aria-label',
-      `${card.playlist ? `${card.playlist}: ` : ''}Front of ${card.title} by ${artists}` +
-        (statsLabel ? `. ${statsLabel}` : '')
-    );
+    labelledCard = card;
+    labelFront();
     const size = sizeCanvas(frontCanvas);
     frontOptions = {
       song: { title: card.title },
@@ -126,6 +125,18 @@
     drawFront(0);
     drawBack(palette);
   }
+
+  function labelFront() {
+    if (!labelledCard) return;
+    const statsLabel = statEntries(labelledCard).map(({ label, value }) => `${label}: ${value}`).join(', ');
+    frontCanvas.setAttribute('aria-label', t('play.cardFrontNamed', {
+      playlist: labelledCard.playlist,
+      title: labelledCard.title,
+      artists: labelledCard.artists.join(', '),
+      stats: statsLabel
+    }));
+  }
+  window.addEventListener('chrono:languagechange', labelFront);
 
   // Empties the front until the track details are known. The back does not depend on the track.
   function clear() {

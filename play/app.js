@@ -40,11 +40,9 @@ const SPOTIFY_APP_URL = 'spotify://';
 const SPOTIFY_WEB_PLAYER_URL = 'https://open.spotify.com/';
 const DEVICE_ERRORS = ['nodevice', 'deviceunavailable', 'notplaying'];
 
-const MOTION_UNAVAILABLE = 'Motion sensor unavailable. Check the device settings and try again.';
-const INVALID_CARD_CODE = 'This QR code does not contain a valid Chrono card ID.';
-const CLIP_FINISHED = 'Time is up. Press play to hear the start again.';
-
 // ---------- Helpers ----------
+
+const { t } = window.chronoI18n;
 
 const $ = id => document.getElementById(id);
 const role = name => document.querySelector(`[data-role="${name}"]`);
@@ -103,7 +101,9 @@ const ui = {
   flipToPlay: role('flip-to-play'),
   clipLength: role('clip-length'),
   motionSetting: role('motion-setting'),
-  motionSupport: role('motion-support')
+  motionSupport: role('motion-support'),
+  language: role('language'),
+  languageStatus: role('language-status')
 };
 
 const cardPreview = window.chronoCardPreview;
@@ -155,6 +155,8 @@ let cardLookupInProgress = false;
 const recentScans = new Map();
 let cancelFaceDownWait = null;
 let viewBeforeSettings = 'scan';
+// Translation key of the motion sensor help text, kept so a language change can redraw it.
+let motionSupportKey = null;
 
 // ---------- Views and messages ----------
 
@@ -184,7 +186,7 @@ function placePlayMessage(view) {
 
 // Settings messages appear below the setting that was changed (target: a status element).
 function setSettingsMessage(target, text = '') {
-  [ui.motionStatus, ui.clipStatus].forEach(status => {
+  [ui.motionStatus, ui.clipStatus, ui.languageStatus].forEach(status => {
     status.textContent = status === target ? text : '';
   });
 }
@@ -204,9 +206,14 @@ function openPlaySettings() {
 // Settings opened straight from a link (the landing page Settings button): Back leads home.
 function settingsBackToHome() {
   ui.settingsBack.href = '../';
-  ui.settingsBack.setAttribute('aria-label', 'Back to home');
-  ui.settingsBack.title = 'Back to home';
   ui.settingsBack.dataset.home = 'true';
+  labelSettingsBack();
+}
+
+function labelSettingsBack() {
+  if (!ui.settingsBack.dataset.home) return;
+  ui.settingsBack.setAttribute('aria-label', t('common.backHome'));
+  ui.settingsBack.title = t('common.backHome');
 }
 
 function closePlaySettings() {
@@ -252,7 +259,7 @@ async function login({ cardId, trackId, view } = {}) {
     });
     if (!saved) throw new Error('storage');
     const challenge = base64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-    message('Connecting to Spotify…');
+    message(t('play.connecting'));
     location.href = SPOTIFY_AUTHORIZE_URL + new URLSearchParams({
       client_id: CLIENT_ID,
       response_type: 'code',
@@ -402,7 +409,7 @@ function openSpotifyApp() {
 
 async function wakeSpotifyAndFindDevice() {
   if (!openSpotifyApp()) return null;
-  const text = 'Opening Spotify…';
+  const text = t('play.opening');
   message(text);
   try {
     for (let attempt = 0; attempt < DEVICE_WAKE_ATTEMPTS; attempt += 1) {
@@ -425,10 +432,10 @@ async function targetDeviceId() {
 
 function renderDevices() {
   const select = ui.deviceSelect;
-  select.replaceChildren(new Option('Automatic', 'auto'));
+  select.replaceChildren(new Option(t('settings.automatic'), 'auto'));
   spotifyDevices.filter(device => !device.is_restricted).forEach(device => {
-    const phone = device.type === 'Smartphone' ? ' · phone' : '';
-    const active = device.is_active ? ' · active' : '';
+    const phone = device.type === 'Smartphone' ? t('settings.phone') : '';
+    const active = device.is_active ? t('settings.active') : '';
     select.add(new Option(`${device.name}${phone}${active}`, device.id));
   });
   if (![...select.options].some(option => option.value === selectedDevice)) selectedDevice = 'auto';
@@ -441,7 +448,7 @@ async function refreshDevices(silent = false) {
     const devices = await listDevices();
     renderDevices();
     if (!devices.some(device => !device.is_restricted)) {
-      setDeviceHint('No Spotify devices found. Open Spotify on your phone or computer, then refresh devices.');
+      setDeviceHint(t('settings.noDevices'));
     } else if (!silent) {
       setDeviceHint();
     }
@@ -614,14 +621,14 @@ async function requestPaused(requested) {
 // Waits for the face-down gesture. Resolves true, false (no sensor) or null (cancelled).
 async function waitForTurnOver() {
   ui.pauseButton.disabled = true;
-  message('Turn your phone face down to start playback.');
+  message(t('play.faceDown'));
   const wait = motion.waitForFaceDown(FACE_DOWN_SENSOR_TIMEOUT_MS);
   cancelFaceDownWait = wait.cancel;
   const turnedOver = await wait.promise;
   if (cancelFaceDownWait === wait.cancel) cancelFaceDownWait = null;
   ui.pauseButton.disabled = false;
   if (turnedOver === true) message();
-  else if (turnedOver === false) message(MOTION_UNAVAILABLE);
+  else if (turnedOver === false) message(t('play.motionUnavailable'));
   return turnedOver;
 }
 
@@ -655,7 +662,7 @@ async function stopClip() {
   try {
     await requestPaused(true);
     clipEnded = true;
-    message(CLIP_FINISHED);
+    message(t('play.clipFinished'));
   } catch (error) {
     // Do not keep retrying a pause that Spotify rejects.
     clipStopFailed = true;
@@ -689,7 +696,7 @@ async function startTrack(trackId, card = null) {
       const turnedOver = await waitForTurnOver();
       if (session !== trackSession || turnedOver === null) return false;
       if (!turnedOver) {
-        await startScanWithMessage(MOTION_UNAVAILABLE);
+        await startScanWithMessage(t('play.motionUnavailable'));
         return false;
       }
     }
@@ -795,7 +802,7 @@ function stopPlaybackSync() {
 
 function setPauseUi() {
   ui.pauseIcon.textContent = paused ? 'play_arrow' : 'pause';
-  ui.pauseButton.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+  ui.pauseButton.setAttribute('aria-label', t(paused ? 'play.play' : 'play.pause'));
   ui.equalizer.classList.toggle('playing', !paused);
   updateProgressLoop();
   updateClipTimer();
@@ -803,10 +810,8 @@ function setPauseUi() {
 
 function setCardFlipped(flipped) {
   cardPreview.setFlipped(flipped);
-  const label = flipped ? 'Turn card back' : 'Turn over card';
   ui.flipButton.setAttribute('aria-pressed', String(flipped));
-  ui.flipButton.setAttribute('aria-label', label);
-  ui.flipButton.title = label;
+  labelFlipButton();
   if (flipped) drawProgress();
   updateProgressLoop();
 }
@@ -816,6 +821,12 @@ function drawProgress() {
   const elapsed = paused ? progress.ms : progress.ms + (performance.now() - progress.updatedAt);
   const position = progress.durationMs > 0 ? Math.max(0, Math.min(1, elapsed / progress.durationMs)) : 0;
   cardPreview.drawFront(position);
+}
+
+function labelFlipButton() {
+  const label = t(cardPreview.isFlipped() ? 'play.turnBack' : 'play.turnOver');
+  ui.flipButton.setAttribute('aria-label', label);
+  ui.flipButton.title = label;
 }
 
 const isMarkerMoving = () => !paused && currentView() === 'play' &&
@@ -852,7 +863,7 @@ async function renderTrackPreview(track) {
     });
   } catch (error) {
     console.error('Could not render the Spotify track card.', error);
-    message('Could not render this card preview.');
+    message(t('play.renderFailed'));
   }
 }
 
@@ -881,7 +892,7 @@ const isValidCard = card => Boolean(card) && typeof card.spotify_id === 'string'
 async function loadCardById(cardId, fromScan = false) {
   show('scan');
   if (!window.chronoSupabase) {
-    message('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in js/supabase.js to load Chrono cards.');
+    message(t('play.noSupabase'));
     return false;
   }
   try {
@@ -894,17 +905,15 @@ async function loadCardById(cardId, fromScan = false) {
     if (fromScan && !scanner.isRunning()) return false;
     if (error) {
       if (error.code === 'PGRST116') {
-        message('No Chrono card was found for this ID. Check the QR code and try again.');
+        message(t('play.cardNotFound'));
       } else {
         console.error('Could not load the Chrono card from Supabase.', error);
-        message(error.code === '42501'
-          ? 'Card access is misconfigured.'
-          : 'Could not load this card. Check your connection and try again.');
+        message(t(error.code === '42501' ? 'play.cardAccess' : 'play.cardLoadFailed'));
       }
       return false;
     }
     if (!isValidCard(card)) {
-      message('This Chrono card has incomplete or invalid data.');
+      message(t('play.cardInvalid'));
       return false;
     }
     await cardPreview.render(card);
@@ -914,7 +923,7 @@ async function loadCardById(cardId, fromScan = false) {
     return started;
   } catch (error) {
     console.error('Could not load the Chrono card.', error);
-    message('Could not load this card. Check your connection and try again.');
+    message(t('play.cardLoadFailed'));
     return false;
   }
 }
@@ -942,7 +951,7 @@ function handleScannedCode(data) {
   }
   const cardId = parseCardId(data);
   if (!cardId) {
-    if (!isRecentScan(data)) message(INVALID_CARD_CODE);
+    if (!isRecentScan(data)) message(t('play.invalidCard'));
     return;
   }
   if (isRecentScan(cardId)) return;
@@ -966,19 +975,12 @@ async function startScanWithMessage(text) {
 
 // ---------- Errors ----------
 
+const ERROR_CODES = ['nodevice', 'deviceunavailable', 'notplaying', 'premium', 'rate', 'auth', 'storage', 'network', 'fail'];
+
+// Error messages are internal codes; this turns them into text for the user.
 function errorText(error) {
-  switch (error?.message) {
-    case 'nodevice': return 'Spotify is not open on any device. Open Spotify on your phone or computer, then press play.';
-    case 'deviceunavailable': return 'That Spotify device is unavailable. Open Spotify on it or choose another device in the play settings, then press play.';
-    case 'notplaying': return 'Spotify did not start playing. Open Spotify on your phone or computer, then press play.';
-    case 'premium': return 'Spotify Premium is required for playback.';
-    case 'rate': return 'Spotify is busy. Try again shortly.';
-    case 'auth': return 'Please connect Spotify again.';
-    case 'storage': return 'Browser storage is required to connect Spotify.';
-    case 'network': return 'Could not reach Spotify. Check your connection and try again.';
-    case 'fail': return 'Spotify could not start playback. Refresh devices and try again.';
-    default: return 'Playback failed. Check that Spotify is open.';
-  }
+  const code = ERROR_CODES.includes(error?.message) ? error.message : 'default';
+  return t(`play.error.${code}`);
 }
 
 // Shows a playback error. A sign-in problem starts a new Spotify sign-in that returns here.
@@ -1015,18 +1017,18 @@ function signOut() {
 
 function saveFlipToPlay() {
   if (store.set(FLIP_TO_PLAY_KEY, String(ui.flipToPlay.checked))) {
-    setSettingsMessage(ui.motionStatus, 'Saved: Playback settings are updated.');
+    setSettingsMessage(ui.motionStatus, t('settings.saved'));
   } else {
-    setSettingsMessage(ui.motionStatus, 'Error: Browser storage is unavailable.');
+    setSettingsMessage(ui.motionStatus, t('common.storageError'));
     console.error('Unable to save the playback setting.');
   }
 }
 
 function saveClipLength() {
   if (store.set(CLIP_SECONDS_KEY, ui.clipLength.value)) {
-    setSettingsMessage(ui.clipStatus, 'Saved: Playback settings are updated.');
+    setSettingsMessage(ui.clipStatus, t('settings.saved'));
   } else {
-    setSettingsMessage(ui.clipStatus, 'Error: Browser storage is unavailable.');
+    setSettingsMessage(ui.clipStatus, t('common.storageError'));
     console.error('Unable to save the clip length setting.');
   }
   updateClipTimer();
@@ -1042,19 +1044,24 @@ function initClipSetting() {
   }
 }
 
+function setMotionSupport(key) {
+  motionSupportKey = key;
+  ui.motionSupport.textContent = t(key);
+}
+
 function setMotionAvailable(available) {
   ui.flipToPlay.disabled = !available;
   ui.motionSetting.classList.toggle('is-disabled', !available);
   if (available) {
-    ui.motionSupport.textContent = 'When enabled, turn the screen face down to start playback.';
+    setMotionSupport('settings.motionAvailable');
     return;
   }
   ui.flipToPlay.checked = false;
   if (!store.set(FLIP_TO_PLAY_KEY, 'false')) {
-    setSettingsMessage(ui.motionStatus, 'Error: Browser storage is unavailable.');
+    setSettingsMessage(ui.motionStatus, t('common.storageError'));
     console.error('Unable to save the playback setting.');
   }
-  ui.motionSupport.textContent = 'Unavailable: this device has no accessible motion sensor.';
+  setMotionSupport('settings.motionMissing');
 }
 
 async function changeFlipToPlay() {
@@ -1063,7 +1070,7 @@ async function changeFlipToPlay() {
     try {
       if (await motion.requestPermission() !== 'granted') {
         input.checked = false;
-        ui.motionSupport.textContent = 'Motion sensor permission was not granted.';
+        setMotionSupport('settings.motionDenied');
         saveFlipToPlay();
         return;
       }
@@ -1074,7 +1081,7 @@ async function changeFlipToPlay() {
       }
     } catch (error) {
       input.checked = false;
-      ui.motionSupport.textContent = 'Motion sensor permission could not be requested.';
+      setMotionSupport('settings.motionRequestFailed');
       console.error('Unable to access the device motion sensor.', error);
       return;
     }
@@ -1087,6 +1094,23 @@ function initMotionSetting() {
   if (!motion.isSupported()) setMotionAvailable(false);
   else if (motion.needsPermission()) setMotionAvailable(true);
   else motion.hasReading(MOTION_CHECK_MS).then(setMotionAvailable);
+}
+
+// ---------- Language ----------
+
+function changeLanguage() {
+  const saved = window.chronoI18n.setLanguage(ui.language.value);
+  setSettingsMessage(ui.languageStatus, t(saved ? 'settings.languageSaved' : 'common.storageError'));
+}
+
+// Static text is translated by js/i18n.js; this redraws the text set by this file.
+function relabelForLanguage() {
+  ui.language.value = window.chronoI18n.language();
+  labelSettingsBack();
+  labelFlipButton();
+  setPauseUi();
+  renderDevices();
+  if (motionSupportKey) ui.motionSupport.textContent = t(motionSupportKey);
 }
 
 // ---------- Startup ----------
@@ -1111,6 +1135,8 @@ function bindEvents() {
   ui.refreshDevicesButton.addEventListener('click', () => refreshDevices());
   ui.flipToPlay.addEventListener('change', changeFlipToPlay);
   ui.clipLength.addEventListener('change', saveClipLength);
+  ui.language.addEventListener('change', changeLanguage);
+  window.addEventListener('chrono:languagechange', relabelForLanguage);
   ui.settingsOpen.addEventListener('click', event => {
     event.preventDefault();
     if (location.hash !== '#settings') location.hash = 'settings';
@@ -1149,13 +1175,13 @@ async function finishLogin(params) {
     store.del('state');
     clearPending();
     await startScan();
-    message(validState ? 'Spotify sign-in was cancelled.' : 'Spotify sign-in could not be verified.');
+    message(t(validState ? 'play.signInCancelled' : 'play.signInUnverified'));
     return;
   }
   if (!validState) {
     clearPending();
     await startScan();
-    message('Spotify sign-in could not be verified.');
+    message(t('play.signInUnverified'));
     return;
   }
   try {
@@ -1168,7 +1194,7 @@ async function finishLogin(params) {
   } catch (error) {
     clearPending();
     await startScan();
-    message(error.message === 'storage' ? errorText(error) : 'Spotify sign-in failed.');
+    message(error.message === 'storage' ? errorText(error) : t('play.signInFailed'));
     return;
   }
   store.del('verifier');
@@ -1205,6 +1231,7 @@ async function init() {
   initMotionSetting();
   initClipSetting();
   initOpenSpotifyLink();
+  ui.language.value = window.chronoI18n.language();
   setPauseUi();
 
   const params = new URLSearchParams(location.search);
@@ -1222,7 +1249,7 @@ async function init() {
     } catch (error) {
       history.replaceState({}, '', REDIRECT);
       await startScan();
-      message(error.message === 'storage' ? errorText(error) : 'Spotify sign-in could not be started.');
+      message(error.message === 'storage' ? errorText(error) : t('play.signInNotStarted'));
     }
     return;
   }
@@ -1232,7 +1259,7 @@ async function init() {
       await openCard(cardId);
     } else {
       history.replaceState({}, '', REDIRECT);
-      await startScanWithMessage(INVALID_CARD_CODE);
+      await startScanWithMessage(t('play.invalidCard'));
     }
     return;
   }
