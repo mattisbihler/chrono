@@ -1,8 +1,35 @@
 "use strict";
 
+// Canvas renderer for Chrono song cards, shared by the create page (preview and
+// PDF export) and the play page (turned-over card). Exposes window.chronoCardRenderer.
+//
+// All sizes are CSS pixels at 96 dpi, scaled to the 600 dpi export resolution.
 (() => {
   const PDF_DPI = 600;
-  const CARD_WORDMARK_FONT_SIZE = 9;
+  const SCALE = PDF_DPI / 96;
+  const pt = points => points * 4 / 3; // typographic points to CSS pixels
+
+  const WORDMARK_FONT_SIZE = 9 * SCALE;
+  const INSET = 16 * SCALE;   // horizontal content inset
+  const PADDING = 8 * SCALE;  // vertical padding (front)
+  const BACK_WORDMARK_TOP = 20 * SCALE;
+
+  const TITLE_FONT_SIZE = pt(12) * SCALE;
+  const ARTIST_FONT_SIZE = pt(8) * SCALE;
+  const TEXT_LINE_HEIGHT = pt(10) * SCALE * 1.2;
+  const MONOCHROME_ARTIST_COLOR = '#444444';
+  const ARTIST_ALPHA = 0.72;
+  const PLAYLIST_ALPHA = 0.45;
+
+  const MARKER_HEIGHT = 6 * SCALE;
+  const MARKER_SIZE = 5 * SCALE;
+  const STATS_OFFSET = 16 * SCALE;  // divider top to first stat row
+  const STAT_ROW_GAP = 4 * SCALE;
+  const ICON_SIZE = 15 * SCALE;
+  const ICON_GAP = 6 * SCALE;
+  const ICON_CELL_PADDING = 8 * SCALE;
+
+  // Material Symbols Sharp ligature per card-data field.
   const CARD_DATA_SYMBOLS = {
     'release-date': 'calendar_today',
     duration: 'schedule',
@@ -14,191 +41,182 @@
     earnings: 'attach_money'
   };
 
+  const fits = (context, text, maxWidth) => context.measureText(text).width <= maxWidth;
+
+  // Splits text into at most maxLines lines no wider than maxWidth, breaking at spaces
+  // and, for words wider than a line, between characters. Adds an ellipsis when cut.
   function wrapText(context, text, maxWidth, maxLines) {
-    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    const words = String(text ?? '').trim().split(/\s+/).filter(Boolean);
     const lines = [];
     let line = '';
+    const pushLine = () => {
+      lines.push(line);
+      line = '';
+      return lines.length === maxLines;
+    };
+
     let truncated = false;
     for (const word of words) {
       const candidate = line ? `${line} ${word}` : word;
-      if (context.measureText(candidate).width <= maxWidth) {
+      if (fits(context, candidate, maxWidth)) {
         line = candidate;
         continue;
       }
-      if (line) {
-        lines.push(line);
-        line = '';
-        if (lines.length === maxLines) {
-          truncated = true;
-          break;
-        }
+      if (line && pushLine()) {
+        truncated = true;
+        break;
       }
       for (const character of Array.from(word)) {
-        if (line && context.measureText(line + character).width > maxWidth) {
-          lines.push(line);
-          line = '';
-          if (lines.length === maxLines) {
-            truncated = true;
-            break;
-          }
+        if (line && !fits(context, line + character, maxWidth) && pushLine()) {
+          truncated = true;
+          break;
         }
         line += character;
       }
       if (truncated) break;
     }
-    if (line && lines.length < maxLines) lines.push(line);
-    if (truncated && lines.length) {
-      let last = lines[lines.length - 1];
-      while (last && context.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
-      lines[lines.length - 1] = `${last}…`;
+    if (line) lines.push(line);
+
+    if (truncated) {
+      const last = Array.from(lines[lines.length - 1]);
+      while (last.length && !fits(context, `${last.join('')}…`, maxWidth)) last.pop();
+      lines[lines.length - 1] = `${last.join('')}…`;
     }
     return lines;
   }
 
-  function drawDataIcon(context, id, x, y, size, color) {
+  function drawDataIcon(context, id, x, y, color) {
+    const symbol = CARD_DATA_SYMBOLS[id];
+    if (!symbol) return;
     context.save();
-    context.font = `300 ${size}px "Material Symbols Sharp"`;
+    context.font = `300 ${ICON_SIZE}px "Material Symbols Sharp"`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = color;
-    context.fillText(CARD_DATA_SYMBOLS[id], x + size / 2, y + size / 2);
+    context.fillText(symbol, x + ICON_SIZE / 2, y + ICON_SIZE / 2);
     context.restore();
+  }
+
+  // Vertical positions of the title block, divider and (single) stat value.
+  function frontLayout({ y, size, titleLineCount, artistLineCount, entryCount, valueFontSize, statRowHeight }) {
+    const titleHeight = titleLineCount * TEXT_LINE_HEIGHT;
+    const artistBottomOffset = (TEXT_LINE_HEIGHT - ARTIST_FONT_SIZE) / 2;
+    const bottom = y + size - PADDING;
+
+    if (entryCount === 1) {
+      // Equal spacing: wordmark | space | title+artist | space | divider | space | stat | space | bottom
+      const wordmarkBottom = y + PADDING + WORDMARK_FONT_SIZE;
+      const blockHeight = titleHeight + artistLineCount * TEXT_LINE_HEIGHT - artistBottomOffset;
+      const glyphHeight = valueFontSize * 0.72; // approximate digit cap height
+      const space = (bottom - wordmarkBottom - blockHeight - MARKER_HEIGHT - glyphHeight) / 4;
+      const titleTop = wordmarkBottom + space;
+      const footerTop = titleTop + blockHeight + space;
+      return {
+        titleTop,
+        artistTop: titleTop + titleHeight,
+        footerTop,
+        statCenterY: footerTop + MARKER_HEIGHT + space + glyphHeight / 2
+      };
+    }
+
+    const statRows = Math.ceil(entryCount / 2);
+    const statsHeight = entryCount
+      ? statRows * statRowHeight + Math.max(0, statRows - 1) * STAT_ROW_GAP
+      : 0;
+    const footerHeight = entryCount ? MARKER_HEIGHT + 10 * SCALE + statsHeight : 0;
+    const footerTop = bottom - footerHeight;
+    const titleTopOffset = (TEXT_LINE_HEIGHT - TITLE_FONT_SIZE) / 2;
+    const middleHeight = titleHeight + artistLineCount * TEXT_LINE_HEIGHT - titleTopOffset - artistBottomOffset;
+    const titleTop = (y + PADDING + footerTop) / 2 - middleHeight / 2 - titleTopOffset;
+    return { titleTop, artistTop: titleTop + titleHeight, footerTop, statCenterY: null };
   }
 
   function drawFront(context, {
     song, x, y, size, palette, iconColor, colors, playlistName, entries, artist, monochrome, markerPosition = 0.5
   }) {
-    const scale = PDF_DPI / 96;
-    const inset = 16 * scale;
-    const padding = 8 * scale;
+    const centerX = x + size / 2;
+    const contentWidth = size - 2 * INSET;
+    const singleStat = entries.length === 1;
+    const valueFontSize = pt(singleStat ? 22 : 10) * SCALE;
+    const statRowHeight = Math.max(ICON_SIZE, valueFontSize * 1.1);
+    const titleFont = `700 ${TITLE_FONT_SIZE}px ${palette.font}`;
+    const artistFont = `${ARTIST_FONT_SIZE}px ${palette.font}`;
+
     context.fillStyle = colors.background;
     context.fillRect(x, y, size, size);
-
-    const centerX = x + size / 2;
-    const contentWidth = size - 2 * inset;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.font = `${CARD_WORDMARK_FONT_SIZE * scale}px ${palette.font}`;
-    context.globalAlpha = 0.45;
+
+    // Playlist name at the top, in the size of the back wordmark.
+    context.font = `${WORDMARK_FONT_SIZE}px ${palette.font}`;
+    context.globalAlpha = PLAYLIST_ALPHA;
     context.fillStyle = colors.foreground;
     const playlistTitle = wrapText(context, playlistName, contentWidth, 1)[0] || '';
-    context.fillText(
-      playlistTitle,
-      centerX,
-      y + padding + CARD_WORDMARK_FONT_SIZE * scale / 2
-    );
+    context.fillText(playlistTitle, centerX, y + PADDING + WORDMARK_FONT_SIZE / 2);
     context.globalAlpha = 1;
 
-    const titleFontSize = 12 * 4 / 3 * scale;
-    const artistFontSize = 8 * 4 / 3 * scale;
-    const titleFont = `${700} ${titleFontSize}px ${palette.font}`;
-    const artistFont = `${artistFontSize}px ${palette.font}`;
-    const titleLine = 10 * 4 / 3 * scale * 1.2;
-    const artistLine = 10 * 4 / 3 * scale * 1.2;
-    const statRows = Math.ceil(entries.length / 2);
-    const singleStat = entries.length === 1;
-    const iconSize = 15 * scale;
-    const valueFontSize = (singleStat ? 22 : 10) * 4 / 3 * scale;
-    const statRowHeight = Math.max(iconSize, valueFontSize * 1.1);
-    const statsHeight = entries.length
-          ? statRows * statRowHeight + Math.max(0, statRows - 1) * 4 * scale
-          : 0;
-        const footerHeight = entries.length ? 6 * scale + 10 * scale + statsHeight : 0; // <-- updated line
-        context.font = titleFont;
+    context.font = titleFont;
     const titleLines = wrapText(context, song.title, contentWidth, 2);
     context.font = artistFont;
     const artistLines = wrapText(context, artist, contentWidth, 2);
-    const gap = 0 * scale;
+    const { titleTop, artistTop, footerTop, statCenterY } = frontLayout({
+      y,
+      size,
+      titleLineCount: titleLines.length,
+      artistLineCount: artistLines.length,
+      entryCount: entries.length,
+      valueFontSize,
+      statRowHeight
+    });
 
-    let footerTop;
-    let titleTop;
-    let artistTop;
-    let statCenterY = null;
+    context.fillStyle = colors.foreground;
+    context.font = titleFont;
+    titleLines.forEach((text, index) => context.fillText(text, centerX, titleTop + TEXT_LINE_HEIGHT * (index + 0.5)));
+    context.globalAlpha = monochrome ? 1 : ARTIST_ALPHA;
+    context.fillStyle = monochrome ? MONOCHROME_ARTIST_COLOR : colors.foreground;
+    context.font = artistFont;
+    artistLines.forEach((text, index) => context.fillText(text, centerX, artistTop + TEXT_LINE_HEIGHT * (index + 0.5)));
+    context.globalAlpha = 1;
 
+    if (!entries.length) return;
+
+    // Divider with the small square marker (playback progress on the play page).
+    context.strokeStyle = colors.foreground;
+    context.lineWidth = SCALE;
+    context.beginPath();
+    context.moveTo(x + INSET, footerTop + 3 * SCALE);
+    context.lineTo(x + size - INSET, footerTop + 3 * SCALE);
+    context.stroke();
+    const markerX = x + INSET + contentWidth * Math.max(0, Math.min(1, markerPosition)) - MARKER_SIZE / 2;
+    const markerY = footerTop + 0.5 * SCALE;
+    context.fillStyle = colors.background;
+    context.fillRect(markerX, markerY, MARKER_SIZE, MARKER_SIZE);
+    context.strokeRect(markerX, markerY, MARKER_SIZE, MARKER_SIZE);
+
+    // Card data: one large centered value, or a two-column grid of icon + value.
+    context.fillStyle = colors.foreground;
+    context.font = `600 ${valueFontSize}px ${palette.font}`;
     if (singleStat) {
-          // Equal spacing: wordmark | gap | title+artist | gap | divider | gap | stat | gap | bottom
-          const wordmarkBottom = y + padding + CARD_WORDMARK_FONT_SIZE * scale;
-          const artistBottomOffset = (artistLine - artistFontSize) / 2;
-          const blockHeight =
-            titleLines.length * titleLine + gap + artistLines.length * artistLine - artistBottomOffset;
-          const markerHeight = 6 * scale;
-          const glyphHeight = valueFontSize * 0.72; // approx. digit cap height
-          const free = (y + size - padding) - wordmarkBottom - blockHeight - markerHeight - glyphHeight;
-          const space = free / 4;
-
-          titleTop = wordmarkBottom + space;
-          artistTop = titleTop + titleLines.length * titleLine + gap;
-          footerTop = titleTop + blockHeight + space;
-          statCenterY = footerTop + markerHeight + space + glyphHeight / 2;
-        } else {
-          footerTop = y + size - padding - footerHeight;
-          const titleTopOffset = (titleLine - titleFontSize) / 2;
-          const artistBottomOffset = (artistLine - artistFontSize) / 2;
-          const middleHeight =
-            titleLines.length * titleLine +
-            gap +
-            artistLines.length * artistLine -
-            titleTopOffset -
-            artistBottomOffset;
-          const middleY = (y + padding + footerTop) / 2 - middleHeight / 2;
-          titleTop = middleY - titleTopOffset;
-          artistTop = titleTop + titleLines.length * titleLine + gap;
-        }
-
-        context.fillStyle = colors.foreground;
-        context.font = titleFont;
-        titleLines.forEach((text, index) => context.fillText(text, centerX, titleTop + titleLine * (index + 0.5)));
-        context.globalAlpha = monochrome ? 1 : 0.72;
-        context.fillStyle = monochrome ? '#444444' : colors.foreground;
-        context.font = artistFont;
-        artistLines.forEach((text, index) => context.fillText(text, centerX, artistTop + artistLine * (index + 0.5)));
-        context.globalAlpha = 1;
-
-        if (entries.length) { // <-- wrap start
-                  context.strokeStyle = colors.foreground;
-                  context.lineWidth = scale;
-                  context.beginPath();
-                  context.moveTo(x + inset, footerTop + 3 * scale);
-                  context.lineTo(x + size - inset, footerTop + 3 * scale);
-                  context.stroke();
-                  context.fillStyle = colors.background;
-                  context.strokeStyle = colors.foreground;
-                  context.lineWidth = scale;
-                  const clampedPosition = Math.max(0, Math.min(1, markerPosition));
-                  const squareCenterX = x + inset + contentWidth * clampedPosition;
-                  context.fillRect(squareCenterX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
-                  context.strokeRect(squareCenterX - 2.5 * scale, footerTop + 0.5 * scale, 5 * scale, 5 * scale);
-        }
-
-        context.fillStyle = colors.foreground;
-        entries.forEach(({ id, value }, index) => {
-          const column = singleStat ? 0 : index % 2;
-          const row = singleStat ? 0 : Math.floor(index / 2);
-          const columnCount = singleStat ? 1 : 2;
-          const cellWidth = contentWidth / columnCount;
-          const cellX = x + inset + cellWidth * (column + 0.5);
-          const cellTop = footerTop + 16 * scale + row * (statRowHeight + 4 * scale);
-          context.font = `600 ${valueFontSize}px ${palette.font}`;
-          const iconGap = 6 * scale;
-          const valueWidth = singleStat ? cellWidth : cellWidth - 8 * scale - iconSize - iconGap;
-          const valueLines = wrapText(context, value, valueWidth, 1);
-          const valueText = valueLines[0] || '—';
-          if (singleStat) {
-            context.textAlign = 'center';
-            context.fillText(valueText, cellX, statCenterY);
-          } else {
-            const left = x + inset + cellWidth * column;
-            const iconTop = cellTop + (statRowHeight - iconSize) / 2;
-            drawDataIcon(context, id, left, iconTop, iconSize, iconColor);
-            context.textAlign = 'left';
-            context.fillText(valueText, left + iconSize + iconGap, cellTop + statRowHeight / 2);
-            context.textAlign = 'center';
-          }
-        });
+      const valueText = wrapText(context, entries[0].value, contentWidth, 1)[0] || '—';
+      context.fillText(valueText, x + INSET + contentWidth * 0.5, statCenterY);
+      return;
+    }
+    const cellWidth = contentWidth / 2;
+    const valueWidth = cellWidth - ICON_CELL_PADDING - ICON_SIZE - ICON_GAP;
+    context.textAlign = 'left';
+    entries.forEach(({ id, value }, index) => {
+      const left = x + INSET + cellWidth * (index % 2);
+      const cellTop = footerTop + STATS_OFFSET + Math.floor(index / 2) * (statRowHeight + STAT_ROW_GAP);
+      const valueText = wrapText(context, value, valueWidth, 1)[0] || '—';
+      drawDataIcon(context, id, left, cellTop + (statRowHeight - ICON_SIZE) / 2, iconColor);
+      context.fillText(valueText, left + ICON_SIZE + ICON_GAP, cellTop + statRowHeight / 2);
+    });
+    context.textAlign = 'center';
   }
 
+  // White QR card back with the CHRONO wordmark and the frame around the QR code.
+  // The caller draws the QR code (create) or the playing indicator (play) inside the frame.
   function drawBackBase(context, { x, y, size, palette }) {
-    const scale = PDF_DPI / 96;
     const foreground = palette.printForeground;
     context.fillStyle = palette.qrBackground;
     context.fillRect(x, y, size, size);
@@ -206,16 +224,12 @@
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = foreground;
-    context.font = `${CARD_WORDMARK_FONT_SIZE * scale}px ${palette.font}`;
-    context.fillText(
-      'CHRONO',
-      x + size / 2,
-      y + 20 * scale + CARD_WORDMARK_FONT_SIZE * scale / 2
-    );
+    context.font = `${WORDMARK_FONT_SIZE}px ${palette.font}`;
+    context.fillText('CHRONO', x + size / 2, y + BACK_WORDMARK_TOP + WORDMARK_FONT_SIZE / 2);
 
-    const frameSize = size * 0.43 * 1.4;
+    const frameSize = size * 0.43 * 1.4; // QR code is 43% of the card
     context.strokeStyle = foreground;
-    context.lineWidth = scale;
+    context.lineWidth = SCALE;
     context.strokeRect(x + (size - frameSize) / 2, y + (size - frameSize) / 2, frameSize, frameSize);
   }
 

@@ -14,7 +14,7 @@
 <body>
   <main class="app-shell scanner-shell" data-view="scan">
     <header class="app-header" data-role="play-header">
-      <a class="back" id="home" href="../" aria-label="Back to home"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
+      <a class="back" id="home" href="../" aria-label="Back to home" title="Back to home"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
       <a class="back play-settings-link" href="#settings" data-role="play-settings-open" aria-label="Play settings" title="Play settings">
         <span class="material-symbols-sharp" aria-hidden="true">settings</span>
       </a>
@@ -78,8 +78,11 @@
     <canvas id="canvas" hidden></canvas>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="../js/supabase.js"></script>
-  <script src="../js/card-renderer.js"></script>
-  <script src="app.js"></script>
+  <script src="../js/supabase.js" defer></script>
+  <script src="../js/card-renderer.js" defer></script>
+  <script src="motion.js" defer></script>
+  <script src="scanner.js" defer></script>
+  <script src="card-preview.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>

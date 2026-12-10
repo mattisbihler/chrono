@@ -1,3 +1,13 @@
+-- Chrono database schema. Run it in the Supabase SQL Editor; it can be run again safely.
+--
+-- Access model (the site only uses the publishable/anon key):
+--   - anyone can read a card by its ID, except session_id (column grants below)
+--   - anyone can insert cards
+--   - nobody can update or delete cards directly; edits go through
+--     update_card_if_owner, which requires the card's session_id
+--   - session_id is a random UUID kept in the creator's browser and acts as the
+--     edit secret, so it must never be readable through the API
+
 create table if not exists public.cards (
   id text primary key,                        -- short UID used in ?id=<id>
   spotify_id text not null,
@@ -24,14 +34,28 @@ create table if not exists public.cards (
 
 create index if not exists idx_cards_spotify_id on public.cards (spotify_id);
 
+-- Row-level security ---------------------------------------------------------
+
 alter table public.cards enable row level security;
 
+drop policy if exists "Public read access" on public.cards;
 create policy "Public read access"
 on public.cards for select
 to anon
 using (true);
 
-revoke select on public.cards from anon;
+drop policy if exists "Public insert access" on public.cards;
+create policy "Public insert access"
+on public.cards for insert
+to anon
+with check (true);
+
+-- Privileges -----------------------------------------------------------------
+-- Supabase grants every privilege on new tables to anon and authenticated.
+-- Keep only what the site needs: insert, and select without session_id.
+
+revoke all on public.cards from anon, authenticated;
+grant insert on public.cards to anon;
 grant select (
   id, spotify_id, title, artists, playlist, show_single_artist,
   is_black_and_white, card_color, release_date, song_length,
@@ -39,10 +63,9 @@ grant select (
   song_word_count, estimated_earnings, created_at
 ) on public.cards to anon;
 
-create policy "Public insert access"
-on public.cards for insert
-to anon
-with check (true);
+-- Owner functions --------------------------------------------------------------
+-- security definer: they run with the owner's rights and bypass RLS, so each one
+-- filters on the caller-supplied session_id.
 
 create or replace function public.get_cards_for_session(p_session_id text)
 returns table (
@@ -65,6 +88,7 @@ returns table (
   created_at timestamptz
 )
 language sql
+stable
 security definer
 set search_path = public, pg_temp
 as $$
@@ -77,10 +101,10 @@ as $$
   where c.session_id = p_session_id;
 $$;
 
-revoke all on function public.get_cards_for_session(text) from public;
+revoke all on function public.get_cards_for_session(text) from public, authenticated;
 grant execute on function public.get_cards_for_session(text) to anon;
 
--- Direct UPDATE/DELETE are blocked by RLS; edits go through this owner-checked RPC
+-- Updates one card if p_session_id matches. Returns false when no card matched.
 create or replace function public.update_card_if_owner(
   p_id text,
   p_session_id text,
@@ -102,4 +126,33 @@ returns boolean
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $$ begin update public.cards set title = p_title, artists = p_artists, card_color = p_card_color, show_single_artist = p_show_single_artist, is_black_and_white = p_is_black_and_white, release_date = p_release_date, song_length = p_song_length, shazam_searches = p_shazam_searches, spotify_streams = p_spotify_streams, units_sold = p_units_sold, peak_chart_position = p_peak_chart_position, song_word_count = p_song_word_count, estimated_earnings = p_estimated_earnings where id = p_id and session_id = p_session_id;    return found; end; $$;
+as $$
+begin
+  update public.cards
+  set title = p_title,
+      artists = p_artists,
+      card_color = p_card_color,
+      show_single_artist = p_show_single_artist,
+      is_black_and_white = p_is_black_and_white,
+      release_date = p_release_date,
+      song_length = p_song_length,
+      shazam_searches = p_shazam_searches,
+      spotify_streams = p_spotify_streams,
+      units_sold = p_units_sold,
+      peak_chart_position = p_peak_chart_position,
+      song_word_count = p_song_word_count,
+      estimated_earnings = p_estimated_earnings
+  where id = p_id
+    and session_id = p_session_id;
+  return found;
+end;
+$$;
+
+revoke all on function public.update_card_if_owner(
+  text, text, text, text[], text, boolean, boolean, text, text,
+  bigint, bigint, bigint, integer, integer, numeric
+) from public, authenticated;
+grant execute on function public.update_card_if_owner(
+  text, text, text, text[], text, boolean, boolean, text, text,
+  bigint, bigint, bigint, integer, integer, numeric
+) to anon;

@@ -1,72 +1,100 @@
 "use strict";
 
-const PLAYLIST_LIBRARY_KEY = 'chrono.playlistLibrary';
-const playlistList = document.querySelector('[data-role="playlist-library-list"]');
-const playlistEmpty = document.querySelector('[data-role="playlist-library-empty"]');
-const playlistStatus = document.querySelector('[data-role="playlist-library-status"]');
-const playlistTemplate = document.getElementById('playlist-library-row');
+(() => {
+  const PLAYLIST_LIBRARY_KEY = 'chrono.playlistLibrary';
+  const PLAYLIST_SESSION_KEY_PREFIX = 'chrono_session_';
+  const LIBRARY_VERSION = 1;
+  const CREATE_URL = new URL('create/', document.baseURI);
 
-function readPlaylistLibrary() {
-  const saved = localStorage.getItem(PLAYLIST_LIBRARY_KEY);
-  if (!saved) return { version: 1, playlists: [] };
+  const elements = {};
 
-  const library = JSON.parse(saved);
-  if (library?.version !== 1 || !Array.isArray(library.playlists) ||
-      !library.playlists.every(playlist =>
-        playlist && typeof playlist.id === 'string' &&
-        typeof playlist.name === 'string' && playlist.state &&
-        typeof playlist.state === 'object')) {
-    throw new Error('The saved playlist library has an invalid format.');
+  // ---------- Data ----------
+
+  function isValidPlaylist(playlist) {
+    return Boolean(playlist) &&
+      typeof playlist.id === 'string' &&
+      typeof playlist.name === 'string' &&
+      Boolean(playlist.state) &&
+      typeof playlist.state === 'object';
   }
-  return library;
-}
 
-function showPlaylistLibraryError(error) {
-  playlistStatus.hidden = false;
-  playlistStatus.textContent = 'Error: Could not read the saved playlists from this browser.';
-  console.error('Unable to read the playlist library.', error);
-}
+  function readPlaylistLibrary() {
+    const saved = localStorage.getItem(PLAYLIST_LIBRARY_KEY);
+    if (!saved) return { version: LIBRARY_VERSION, playlists: [] };
 
-function renderPlaylistLibrary() {
-  try {
-    const library = readPlaylistLibrary();
-    const createUrl = new URL('create/', document.baseURI);
-    const rows = library.playlists.map(playlist => {
-      const row = playlistTemplate.content.firstElementChild.cloneNode(true);
-      const openLink = row.querySelector('[data-role="playlist-open"]');
-      const removeButton = row.querySelector('[data-role="playlist-remove"]');
-      openLink.href = `${createUrl.href}?playlist=${encodeURIComponent(playlist.id)}`;
-      openLink.textContent = playlist.name;
-      removeButton.dataset.playlistId = playlist.id;
-      removeButton.setAttribute('aria-label', `Remove ${playlist.name}`);
-      return row;
-    });
-    playlistList.replaceChildren(...rows);
-    playlistEmpty.hidden = rows.length > 0;
-    playlistStatus.hidden = true;
-    playlistStatus.textContent = '';
-  } catch (error) {
-    showPlaylistLibraryError(error);
+    const library = JSON.parse(saved);
+    if (library?.version !== LIBRARY_VERSION || !Array.isArray(library.playlists) ||
+        !library.playlists.every(isValidPlaylist)) {
+      throw new Error('The saved playlist library has an invalid format.');
+    }
+    return library;
   }
-}
 
-playlistList.addEventListener('click', event => {
-  const removeButton = event.target.closest('[data-role="playlist-remove"]');
-  if (!removeButton) return;
-
-  try {
+  function removePlaylist(playlistId) {
     const library = readPlaylistLibrary();
-    const playlists = library.playlists.filter(playlist => playlist.id !== removeButton.dataset.playlistId);
+    const playlists = library.playlists.filter(playlist => playlist.id !== playlistId);
     localStorage.setItem(PLAYLIST_LIBRARY_KEY, JSON.stringify({ ...library, playlists }));
     try {
-      localStorage.removeItem(`chrono_session_${removeButton.dataset.playlistId}`);
+      localStorage.removeItem(`${PLAYLIST_SESSION_KEY_PREFIX}${playlistId}`);
     } catch (error) {
       console.error('Unable to remove the saved playlist session.', error);
     }
-    renderPlaylistLibrary();
-  } catch (error) {
-    showPlaylistLibraryError(error);
   }
-});
 
-renderPlaylistLibrary();
+  // ---------- Rendering ----------
+
+  function showLibraryError(error) {
+    elements.status.textContent = 'Error: Could not read the saved playlists from this browser.';
+    elements.status.hidden = false;
+    console.error('Unable to read the playlist library.', error);
+  }
+
+  function renderPlaylistRow(playlist) {
+    const row = elements.template.content.firstElementChild.cloneNode(true);
+    const openLink = row.querySelector('[data-role="playlist-open"]');
+    const removeButton = row.querySelector('[data-role="playlist-remove"]');
+    openLink.href = `${CREATE_URL.href}?playlist=${encodeURIComponent(playlist.id)}`;
+    openLink.textContent = playlist.name;
+    removeButton.dataset.playlistId = playlist.id;
+    removeButton.setAttribute('aria-label', `Remove ${playlist.name}`);
+    return row;
+  }
+
+  function renderPlaylistLibrary() {
+    try {
+      const rows = readPlaylistLibrary().playlists.map(renderPlaylistRow);
+      elements.list.replaceChildren(...rows);
+      elements.empty.hidden = rows.length > 0;
+      elements.status.hidden = true;
+      elements.status.textContent = '';
+    } catch (error) {
+      showLibraryError(error);
+    }
+  }
+
+  // ---------- Events ----------
+
+  function handleListClick(event) {
+    const removeButton = event.target.closest('[data-role="playlist-remove"]');
+    if (!removeButton) return;
+
+    try {
+      removePlaylist(removeButton.dataset.playlistId);
+      renderPlaylistLibrary();
+    } catch (error) {
+      showLibraryError(error);
+    }
+  }
+
+  function init() {
+    elements.list = document.querySelector('[data-role="playlist-library-list"]');
+    elements.empty = document.querySelector('[data-role="playlist-library-empty"]');
+    elements.status = document.querySelector('[data-role="playlist-library-status"]');
+    elements.template = document.querySelector('[data-role="playlist-library-row-template"]');
+
+    elements.list.addEventListener('click', handleListClick);
+    renderPlaylistLibrary();
+  }
+
+  init();
+})();

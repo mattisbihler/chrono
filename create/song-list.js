@@ -1,0 +1,384 @@
+// The song list: rows with editable card data, search, filters and the distribution chart.
+
+import {
+  CARD_DATA_TYPES, RELEASE_DATE_TYPE, dataPointValue, findCardDataType, selectedCardDataTypes
+} from './card-data.js';
+import { scheduleCardPreview } from './card-preview.js';
+import { saveCard } from './cards-db.js';
+import { formatDuration, parseDuration, splitArtists } from './format.js';
+import { refreshPreviewButtons, togglePreview, warmPreviewPlayer } from './preview-player.js';
+import { $, say, state } from './state.js';
+import { scheduleSave } from './storage.js';
+
+const UNKNOWN = 'Unknown';
+
+// ---- Filters -------------------------------------------------------------
+
+function matchesFilters(song) {
+  return Object.entries(state.filters).every(([typeId, value]) => {
+    const type = findCardDataType(typeId);
+    return type && dataPointValue(song, type) === value;
+  });
+}
+
+// Songs shown in the list (search and filters applied), with their playlist index.
+function visibleSongs() {
+  const search = $('song-search').value.trim().toLocaleLowerCase();
+  return state.songs
+    .map((song, index) => ({ song, index }))
+    .filter(({ song }) => matchesFilters(song) &&
+      (!search || `${song.title} ${song.artist}`.toLocaleLowerCase().includes(search)));
+}
+
+function sortedValues(values, type) {
+  return [...values].sort((a, b) => {
+    if (a === UNKNOWN) return 1;
+    if (b === UNKNOWN) return -1;
+    if (type.id === 'release-date') return Number(b) - Number(a);
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
+function selectedCounts(type) {
+  const counts = new Map();
+  state.songs.filter(song => song.selected).forEach(song => {
+    const value = dataPointValue(song, type);
+    counts.set(value, (counts.get(value) || 0) + 1);
+  });
+  return counts;
+}
+
+function setFiltersOpen(open) {
+  const toggle = $('toggle-year-filters');
+  $('year-distribution').hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+  const label = `${open ? 'Hide' : 'Show'} filters`;
+  toggle.setAttribute('aria-label', label);
+  toggle.title = label;
+}
+
+// Toggles a filter value; null clears the filter of that type.
+function applyFilter(typeId, value) {
+  if (value === null || state.filters[typeId] === value) delete state.filters[typeId];
+  else state.filters[typeId] = value;
+  setFiltersOpen(true);
+  renderDataViews();
+  renderSongRows();
+  scheduleSave();
+}
+
+function makeFilterButton(typeId, value, label, count, active) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'year-filter';
+  const valueLabel = document.createElement('span');
+  valueLabel.textContent = label;
+  const valueCount = document.createElement('span');
+  valueCount.className = 'year-filter-count';
+  valueCount.textContent = String(count);
+  button.append(valueLabel, valueCount);
+  button.setAttribute('aria-pressed', String(active));
+  button.addEventListener('click', () => applyFilter(typeId, value));
+  return button;
+}
+
+function renderFilterGroups(types) {
+  const selectedCount = state.songs.filter(song => song.selected).length;
+  const groups = types.map(type => {
+    const group = document.createElement('section');
+    group.className = 'data-filter-group';
+    const heading = document.createElement('h2');
+    heading.textContent = type.label(state.settings.yearOnly);
+    const choices = document.createElement('div');
+    choices.className = 'year-distribution';
+    const counts = selectedCounts(type);
+    const values = sortedValues(new Set(state.songs.map(song => dataPointValue(song, type))), type);
+    const active = state.filters[type.id];
+    choices.append(makeFilterButton(
+      type.id, null, type.id === 'release-date' ? 'All years' : 'All', selectedCount, active === undefined
+    ));
+    values.forEach(value => choices.append(
+      makeFilterButton(type.id, value, value, counts.get(value) || 0, active === value)
+    ));
+    group.append(heading, choices);
+    return group;
+  });
+  $('year-distribution').replaceChildren(...groups);
+}
+
+function renderDistributionChart(type) {
+  const title = type.label(state.settings.yearOnly).toLocaleLowerCase();
+  const counts = selectedCounts(type);
+  const values = sortedValues(counts.keys(), type);
+  const maxCount = Math.max(1, ...counts.values());
+  const rows = values.map(value => {
+    const count = counts.get(value);
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'year-chart-row';
+    row.setAttribute('aria-label', `Filter by ${title}: ${value}, ${count} selected`);
+    const label = document.createElement('span');
+    label.textContent = value;
+    const track = document.createElement('span');
+    track.className = 'year-chart-track';
+    const bar = document.createElement('span');
+    bar.className = 'year-chart-bar';
+    bar.style.setProperty('--pct', `${count / maxCount * 100}%`);
+    track.append(bar);
+    const countLabel = document.createElement('span');
+    countLabel.className = 'year-chart-count';
+    countLabel.textContent = String(count);
+    row.append(label, track, countLabel);
+    row.addEventListener('click', () => applyFilter(type.id, value));
+    return row;
+  });
+  const chart = $('data-chart');
+  chart.replaceChildren(...rows);
+  chart.setAttribute('aria-label', values.length
+    ? `Distribution of selected songs by ${title}: ${values.map(value => `${value}: ${counts.get(value)}`).join(', ')}`
+    : `No selected songs to show in the ${title} distribution.`);
+}
+
+// Distribution selector, chart and filter groups. The release year is always filterable.
+export function renderDataViews() {
+  const selectedTypes = selectedCardDataTypes();
+  const filterTypes = [RELEASE_DATE_TYPE, ...selectedTypes.filter(type => type !== RELEASE_DATE_TYPE)];
+  Object.keys(state.filters).forEach(typeId => {
+    if (!filterTypes.some(type => type.id === typeId)) delete state.filters[typeId];
+  });
+
+  if (!selectedTypes.some(type => type.id === state.distributionTypeId)) {
+    state.distributionTypeId = selectedTypes[0].id;
+  }
+  const selector = $('distribution-type');
+  selector.replaceChildren(...selectedTypes.map(type => {
+    const option = document.createElement('option');
+    option.value = type.id;
+    option.textContent = type.label(state.settings.yearOnly);
+    return option;
+  }));
+  selector.value = state.distributionTypeId;
+  renderDistributionChart(findCardDataType(state.distributionTypeId));
+  renderFilterGroups(filterTypes);
+}
+
+// ---- Rows ----------------------------------------------------------------
+
+function updateSelectAllButton(visible) {
+  const button = $('toggle-visible-selection');
+  const allSelected = visible.length > 0 && visible.every(({ song }) => song.selected);
+  button.textContent = allSelected ? 'Deselect all' : 'Select all';
+  button.setAttribute('aria-label', `${allSelected ? 'Deselect' : 'Select'} all visible songs`);
+  button.disabled = visible.length === 0;
+}
+
+function makeInput({ field, value, label, placeholder = '', inputMode = 'text' }) {
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.inputMode = inputMode;
+  input.defaultValue = value; // last committed value, restored after invalid input
+  input.placeholder = placeholder;
+  input.dataset.field = field;
+  input.setAttribute('aria-label', label);
+  return input;
+}
+
+function makeDataEditor(type, song, index) {
+  const label = type.label(state.settings.yearOnly);
+  const field = document.createElement('div');
+  field.className = 'song-data-field';
+  const icon = document.createElement('span');
+  icon.className = 'song-data-field-icon material-symbols-sharp';
+  icon.setAttribute('role', 'img');
+  icon.setAttribute('aria-label', label);
+  icon.textContent = type.symbol;
+
+  let input;
+  if (type.id === 'release-date') {
+    input = makeInput({
+      field: type.id, value: song.releaseDate, label: `Song ${index + 1} release date`, placeholder: 'YYYY or MM/YYYY'
+    });
+    input.classList.add('song-date');
+    input.dataset.role = 'song-date';
+  } else if (type.id === 'duration') {
+    input = makeInput({
+      field: type.id, value: formatDuration(song.durationMs), label: `Song ${index + 1} song length`, placeholder: 'm:ss'
+    });
+  } else {
+    const value = song[type.property];
+    input = makeInput({
+      field: type.id,
+      value: value == null ? '' : String(value),
+      label: `Song ${index + 1} ${label}`,
+      placeholder: type.editor.placeholder,
+      inputMode: type.editor.decimal ? 'decimal' : 'numeric'
+    });
+  }
+  field.append(icon, input);
+  return field;
+}
+
+function makeRow(song, index, types) {
+  const row = $('song-row-template').content.firstElementChild.cloneNode(true);
+  row.dataset.songIndex = String(index);
+  const include = row.querySelector('[data-role="song-include"]');
+  include.checked = song.selected;
+  include.setAttribute('aria-label', `Include ${song.title}`);
+  row.querySelector('[data-role="song-fields"]').append(
+    makeInput({ field: 'title', value: song.title, label: `Song ${index + 1} name` }),
+    makeInput({ field: 'artist', value: song.artist, label: `Song ${index + 1} artist` }),
+    ...types.map(type => makeDataEditor(type, song, index))
+  );
+  row.querySelector('[data-role="song-preview"]').dataset.songIndex = String(index);
+  return row;
+}
+
+export function renderSongRows() {
+  $('clear-song-search').hidden = !$('song-search').value;
+  const visible = visibleSongs();
+  const types = selectedCardDataTypes();
+  $('song-rows').replaceChildren(...visible.map(({ song, index }) => makeRow(song, index, types)));
+  warmPreviewPlayer();
+  refreshPreviewButtons();
+  updateSelectAllButton(visible);
+  scheduleCardPreview();
+}
+
+export function renderSongList() {
+  renderDataViews();
+  renderSongRows();
+}
+
+function setArtist(song, text) {
+  song.artist = text;
+  song.artists = splitArtists(text);
+  song.primaryArtist = song.artists[0] || '';
+}
+
+// Parses an edited field into the song. Returns an error expectation for invalid input.
+function commitField(song, type, text) {
+  if (type.id === 'release-date') {
+    song.dateEdited = true;
+    song.releaseDate = text;
+    return null;
+  }
+  if (type.id === 'duration') {
+    if (!text) song.durationMs = null;
+    else if (parseDuration(text) === null) return 'a duration in m:ss format';
+    else song.durationMs = parseDuration(text);
+    return null;
+  }
+  const decimal = type.editor.decimal === true;
+  if (!text) song[type.property] = null;
+  else if ((decimal ? /^\d+(?:\.\d+)?$/ : /^\d+$/).test(text)) song[type.property] = Number(text);
+  else return decimal ? 'a non-negative number' : 'a non-negative whole number';
+  return null;
+}
+
+function rowSong(element) {
+  const row = element.closest('[data-role="song-row"]');
+  const index = Number(row?.dataset.songIndex);
+  return { index, song: state.songs[index] };
+}
+
+// Live updates while typing, so the card preview follows the text.
+function onRowInput(event) {
+  const input = event.target;
+  const { song } = rowSong(input);
+  if (!song) return;
+  if (input.dataset.field === 'title') song.title = input.value;
+  else if (input.dataset.field === 'artist') setArtist(song, input.value);
+  else if (input.dataset.field === 'release-date') {
+    song.dateEdited = true;
+    song.releaseDate = input.value.trim();
+  }
+  scheduleCardPreview();
+}
+
+function onRowChange(event) {
+  const input = event.target;
+  const { index, song } = rowSong(input);
+  if (!song) return;
+
+  if (input.dataset.role === 'song-include') {
+    song.selected = input.checked;
+    renderDataViews();
+    updateSelectAllButton(visibleSongs());
+    scheduleCardPreview();
+    return;
+  }
+
+  const text = input.value.trim();
+  const field = input.dataset.field;
+  if (field === 'title') {
+    if (!text) {
+      // Card titles cannot be empty: keep the last saved title.
+      song.title = input.value = input.defaultValue;
+      say('Error: Song titles cannot be empty.');
+      scheduleCardPreview();
+      return;
+    }
+    song.title = text;
+  } else if (field === 'artist') {
+    setArtist(song, text);
+  } else {
+    const type = findCardDataType(field);
+    const problem = commitField(song, type, text);
+    if (problem) {
+      input.value = input.defaultValue;
+      say(`Song ${index + 1} ${type.label(state.settings.yearOnly)} must be ${problem}.`);
+      return;
+    }
+  }
+  input.defaultValue = input.value;
+
+  renderDataViews();
+  const stillVisible = visibleSongs().some(item => item.index === index);
+  if (stillVisible) scheduleCardPreview();
+  else renderSongRows();
+  saveCard(song);
+}
+
+function onRowClick(event) {
+  const button = event.target.closest('[data-role="song-preview"]');
+  if (button) togglePreview(Number(button.dataset.songIndex));
+}
+
+export function initSongList() {
+  const rows = $('song-rows');
+  rows.addEventListener('input', onRowInput);
+  rows.addEventListener('change', onRowChange);
+  rows.addEventListener('click', onRowClick);
+
+  $('song-search').addEventListener('input', renderSongRows);
+  $('clear-song-search').addEventListener('click', () => {
+    $('song-search').value = '';
+    renderSongRows();
+    $('song-search').focus();
+  });
+  $('toggle-visible-selection').addEventListener('click', () => {
+    const visible = visibleSongs();
+    const select = visible.some(({ song }) => !song.selected);
+    visible.forEach(({ song }) => { song.selected = select; });
+    renderSongList();
+  });
+  $('toggle-year-filters').addEventListener('click', () => {
+    setFiltersOpen($('year-distribution').hidden);
+  });
+  $('distribution-type').addEventListener('change', event => {
+    state.distributionTypeId = event.currentTarget.value;
+    renderDataViews();
+  });
+}
+
+// Filters of types that no longer exist are dropped when a saved state is restored.
+export function sanitizeFilters(yearFilter, dataFilters) {
+  const filters = {};
+  if (typeof yearFilter === 'string') filters['release-date'] = yearFilter;
+  if (dataFilters && typeof dataFilters === 'object' && !Array.isArray(dataFilters)) {
+    Object.entries(dataFilters).forEach(([typeId, value]) => {
+      if (CARD_DATA_TYPES.some(type => type.id === typeId) && typeof value === 'string') filters[typeId] = value;
+    });
+  }
+  return filters;
+}

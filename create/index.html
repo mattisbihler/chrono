@@ -15,7 +15,7 @@
   <main class="app-shell" data-view="create" data-color="color">
     <header class="create-toolbar" aria-label="Create controls">
       <div class="create-toolbar-primary">
-        <a class="back" id="back" href="../" aria-label="Back to home"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
+        <a class="back" id="back" href="../" aria-label="Back to home" title="Back to home"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
         <h1 class="create-playlist-title" data-role="playlist-title" hidden></h1>
         <button class="toolbar-download" id="download" type="button" aria-label="Download" title="Download" disabled>
           <span class="toolbar-download-icon material-symbols-sharp" aria-hidden="true">download</span>
@@ -33,7 +33,7 @@
         <details class="export-settings">
           <summary>Export settings<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
           <div class="export-settings-content">
-            <div class="create-toolbar-options" aria-label="Card options">
+            <div class="create-toolbar-options" role="group" aria-label="Card options">
               <button class="toolbar-toggle" id="color-mode" type="button" aria-label="Black and white printing" title="Black and white printing" aria-pressed="false">B/W</button>
               <button class="toolbar-toggle" id="duplex-mode" type="button" aria-label="Double-sided cards" title="Double-sided cards" aria-pressed="false">2-sided</button>
               <button class="toolbar-toggle" id="artist-mode" type="button" aria-label="Show primary artist only" title="Show primary artist only" aria-pressed="false">1 artist</button>
@@ -120,15 +120,21 @@
         <div class="song-rows" id="song-rows"></div>
         <div class="spotify-preview-players" id="spotify-preview-players" aria-hidden="true"></div>
       </section>
-      <section class="output" id="output" hidden aria-label="Printable QR cards">
-        <div class="card-pages" id="cards"></div>
-      </section>
+      <template id="song-row-template">
+        <article class="song-row" data-role="song-row">
+          <input type="checkbox" data-role="song-include">
+          <div class="song-fields" data-role="song-fields"></div>
+          <button class="song-preview-button" type="button" data-role="song-preview" aria-pressed="false">
+            <span class="material-symbols-sharp" data-role="song-preview-icon" aria-hidden="true">play_arrow</span>
+          </button>
+        </article>
+      </template>
     </section>
   </main>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase.js"></script>
   <script src="../js/card-renderer.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js" type="module"></script>
 </body>
 </html>

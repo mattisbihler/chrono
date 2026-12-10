@@ -1,25 +1,55 @@
+// Play page: scan a Chrono card, load it from Supabase and play the song through the Spotify Web API.
+// Helpers: motion.js (face-down gate), scanner.js (camera QR scanner), card-preview.js (card canvas).
+"use strict";
+
+// ---------- Constants ----------
+
 const DEFAULT_CLIENT_ID = 'YOUR_SPOTIFY_CLIENT_ID';
-const FLIP_TO_PLAY_KEY = 'chrono.flipToPlay';
-function getClientId() {
-  try {
-    return localStorage.getItem('chrono.spotifyClientId')?.trim() || DEFAULT_CLIENT_ID;
-  } catch {
-    return DEFAULT_CLIENT_ID;
-  }
-}
-const CLIENT_ID = getClientId();
+const SPOTIFY_AUTHORIZE_URL = 'https://accounts.spotify.com/authorize?';
+const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
+const SPOTIFY_API_URL = 'https://api.spotify.com/v1';
 const REDIRECT = new URL('.', location.href).href;
 const SCOPE = 'user-modify-playback-state user-read-playback-state';
+
+const FLIP_TO_PLAY_KEY = 'chrono.flipToPlay';
+const CLIENT_ID_OVERRIDE_KEY = 'chrono.spotifyClientId';
+const CLIENT_ID_USED_KEY = 'chrono.spotifyClientIdUsed';
+const AUTH_KEYS = ['access', 'refresh', 'exp', 'verifier', 'state'];
+const PENDING_KEYS = ['pendingCardId', 'pendingTrack', 'pendingView'];
+
+const CARD_ID_PATTERN = /^[A-Za-z0-9]{10}$/;
+const CARD_COLUMNS = 'id, spotify_id, title, artists, playlist, show_single_artist, is_black_and_white, card_color, ' +
+  'release_date, song_length, shazam_searches, spotify_streams, units_sold, peak_chart_position, ' +
+  'song_word_count, estimated_earnings, created_at';
+
+const SCAN_COOLDOWN_MS = 10_000;
+const SYNC_INTERVAL_MS = 2500;
+// After a local play/pause/transfer, Spotify can still report the old state for a moment.
+const SYNC_GRACE_MS = 1500;
+const MOTION_CHECK_MS = 1500;
+const FACE_DOWN_SENSOR_TIMEOUT_MS = 2500;
+const DEVICE_WAKE_ATTEMPTS = 10;
+const DEVICE_WAKE_INTERVAL_MS = 750;
+
+const MOTION_UNAVAILABLE = 'Motion sensor unavailable. Check the device settings and try again.';
+const INVALID_CARD_CODE = 'This QR code does not contain a valid Chrono card ID.';
+
+// ---------- Helpers ----------
+
 const $ = id => document.getElementById(id);
 const role = name => document.querySelector(`[data-role="${name}"]`);
-const sessionTokens = new Map();
+const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+const isCardId = value => CARD_ID_PATTERN.test(value || '');
+
+// localStorage with an in-memory copy, so a session keeps working when storage is unavailable.
+const memoryStore = new Map();
 const store = {
   get: key => {
-    if (sessionTokens.has(key)) return sessionTokens.get(key);
+    if (memoryStore.has(key)) return memoryStore.get(key);
     try { return localStorage.getItem(key); } catch { return null; }
   },
   set: (key, value) => {
-    sessionTokens.set(key, value);
+    memoryStore.set(key, value);
     try {
       localStorage.setItem(key, value);
       return true;
@@ -28,175 +58,127 @@ const store = {
     }
   },
   del: key => {
-    sessionTokens.set(key, null);
+    memoryStore.set(key, null);
     try { localStorage.removeItem(key); } catch {}
   }
 };
-const previousClientId = store.get('chrono.spotifyClientIdUsed');
-if ((previousClientId && previousClientId !== CLIENT_ID) ||
-    (!previousClientId && CLIENT_ID !== DEFAULT_CLIENT_ID)) {
-  ['access', 'refresh', 'exp', 'verifier', 'state'].forEach(store.del);
-}
-store.set('chrono.spotifyClientIdUsed', CLIENT_ID);
 
-let stream = null;
-let lastDevice = null;
-let paused = true;
-let playbackTimer = null;
-let frontRenderParams = null;
-let trackProgressMs = 0;
-let trackDurationMs = 0;
-let trackProgressUpdatedAt = 0;
-let progressFrameId = null;
+const CLIENT_ID = store.get(CLIENT_ID_OVERRIDE_KEY)?.trim() || DEFAULT_CLIENT_ID;
 
-function updateMarkerPosition() {
-  if (!frontRenderParams) return;
-  const elapsed = paused
-    ? trackProgressMs
-    : trackProgressMs + (performance.now() - trackProgressUpdatedAt);
-  const markerPosition = trackDurationMs > 0
-    ? Math.max(0, Math.min(1, elapsed / trackDurationMs))
-    : 0;
-  window.chronoCardRenderer.drawFront(frontRenderParams.context, {
-    ...frontRenderParams.options,
-    markerPosition
-  });
-}
+const ui = {
+  main: document.querySelector('main'),
+  header: role('play-header'),
+  views: { scan: $('scan'), play: $('play'), settings: $('play-settings') },
+  message: $('message'),
+  settingsMessage: $('play-settings-status'),
+  video: $('video'),
+  canvas: $('canvas'),
+  equalizer: $('equalizer'),
+  flipButton: $('btn-flip'),
+  pauseButton: $('btn-pause'),
+  pauseIcon: $('pause-icon'),
+  nextButton: $('btn-next'),
+  deviceSelect: $('device-select'),
+  refreshDevicesButton: $('btn-refresh-devices'),
+  settingsOpen: role('play-settings-open'),
+  settingsBack: role('play-settings-back'),
+  flipToPlay: role('flip-to-play'),
+  motionSetting: role('motion-setting'),
+  motionSupport: role('motion-support')
+};
 
-function startProgressLoop() {
-  if (progressFrameId !== null || paused) return;
-  const step = () => {
-    progressFrameId = null;
-    if (paused) return;
-    updateMarkerPosition();
-    progressFrameId = requestAnimationFrame(step);
-  };
-  progressFrameId = requestAnimationFrame(step);
-}
+const cardPreview = window.chronoCardPreview;
+const motion = window.chronoMotion;
+const scanner = window.chronoScanner.create({
+  video: ui.video,
+  canvas: ui.canvas,
+  onCode: handleScannedCode,
+  onError: message
+});
 
-function stopProgressLoop() {
-  if (progressFrameId !== null) {
-    cancelAnimationFrame(progressFrameId);
-    progressFrameId = null;
-  }
-}
+// ---------- State ----------
 
-
-let pauseQueue = Promise.resolve();
-let playbackRevision = 0;
-let playbackSyncRevision = 0;
-let pendingPlaybackCommands = 0;
-let playbackSyncNotBefore = 0;
-let tokenRefreshPromise = null;
-let selectedDevice = 'auto';
-let spotifyDevices = [];
-let currentTrackUri = null;
 let currentCard = null;
-let pendingFlipResolve = null;
-let jsQrPromise = null;
-const scanSize = 480;
-const scanInterval = 100;
-const scanCooldown = 10_000;
-let lastScan = 0;
-let scanRequestId = 0;
-const scannedCardCodes = new Map();
+let currentTrackUri = null;
+// Bumped whenever a track starts or is abandoned, so older async work can tell it is stale.
+let trackSession = 0;
+let previewTrackUri = null;
+let paused = true;
+const progress = { ms: 0, durationMs: 0, updatedAt: 0 };
+let progressFrame = null;
+
+let selectedDevice = 'auto';
+let lastDevice = null;
+let spotifyDevices = [];
+
+// Player commands run one at a time, in order. Syncing waits until they are done.
+let playerQueue = Promise.resolve();
+let pendingCommands = 0;
+let localChange = 0;
+let syncBlockedUntil = 0;
+let syncInFlight = false;
+let syncTimer = null;
+
+let tokenRefreshPromise = null;
+let loginRedirecting = false;
+let scanStarted = false;
 let cardLookupInProgress = false;
-
-function show(view) {
-  ['scan', 'play', 'play-settings'].forEach(id => {
-    $(id).hidden = id !== (view === 'settings' ? 'play-settings' : view);
-  });
-  document.querySelector('[data-role="play-header"]').hidden = view === 'settings';
-  document.querySelector('main').dataset.view = view;
-  if (view !== 'play' && view !== 'settings') {
-    stopProgressLoop();
-    if (playbackTimer) {
-      clearInterval(playbackTimer);
-      playbackTimer = null;
-    }
-  }
-}
-
+const recentScans = new Map();
+let cancelFaceDownWait = null;
 let viewBeforeSettings = 'scan';
 
+// ---------- Views and messages ----------
+
+const currentView = () => ui.main.dataset.view;
+
+function show(view) {
+  for (const [name, element] of Object.entries(ui.views)) element.hidden = name !== view;
+  ui.header.hidden = view === 'settings';
+  ui.main.dataset.view = view;
+  if (view === 'scan') stopPlaybackSync();
+  updateProgressLoop();
+}
+
+function message(text = '') {
+  ui.message.textContent = text;
+}
+
+function setSettingsMessage(text = '') {
+  ui.settingsMessage.textContent = text;
+}
+
 function openPlaySettings() {
-  if (document.querySelector('main').dataset.view !== 'settings') {
-    viewBeforeSettings = document.querySelector('main').dataset.view === 'play' ? 'play' : 'scan';
-    if (viewBeforeSettings === 'scan') stopScan();
-    show('settings');
-    void refreshDevices(true);
-  }
+  if (currentView() === 'settings') return;
+  viewBeforeSettings = currentView() === 'play' ? 'play' : 'scan';
+  if (viewBeforeSettings === 'scan') scanner.stop();
+  show('settings');
+  void refreshDevices(true);
 }
 
 function closePlaySettings() {
-  if (document.querySelector('main').dataset.view !== 'settings') return;
+  if (currentView() !== 'settings') return;
   show(viewBeforeSettings);
   if (viewBeforeSettings === 'scan') void startScan();
 }
 
-function message(text = '') {
-  $('message').textContent = text;
-}
-
-function setSettingsMessage(text = '') {
-  $('play-settings-status').textContent = text;
-}
-
-function hasOrientationReading(timeout) {
-  return new Promise(resolve => {
-    let timer;
-    const finish = available => {
-      clearTimeout(timer);
-      window.removeEventListener('deviceorientation', onOrientation);
-      resolve(available);
-    };
-    const onOrientation = event => {
-      if (Number.isFinite(event.beta) && Number.isFinite(event.gamma)) finish(true);
-    };
-    window.addEventListener('deviceorientation', onOrientation);
-    timer = setTimeout(() => finish(false), timeout);
-  });
-}
-
-function setMotionAvailable(available) {
-  const input = document.querySelector('[data-role="flip-to-play"]');
-  const setting = document.querySelector('[data-role="motion-setting"]');
-  input.disabled = !available;
-  setting.classList.toggle('is-disabled', !available);
-  if (!available) {
-    input.checked = false;
-    try {
-      localStorage.setItem(FLIP_TO_PLAY_KEY, 'false');
-    } catch (error) {
-      setSettingsMessage('Error: Browser storage is unavailable.');
-      console.error('Unable to save the playback setting.', error);
-    }
-    document.querySelector('[data-role="motion-support"]').textContent =
-      'Unavailable: this device has no accessible motion sensor.';
-    return;
-  }
-  document.querySelector('[data-role="motion-support"]').textContent =
-    'When enabled, turn the screen face down to start playback.';
-}
-
-function saveFlipToPlay() {
-  try {
-    localStorage.setItem(FLIP_TO_PLAY_KEY, String($('play-settings').querySelector('[data-role="flip-to-play"]').checked));
-    setSettingsMessage('Saved: Playback settings are updated.');
-  } catch (error) {
-    setSettingsMessage('Error: Browser storage is unavailable.');
-    console.error('Unable to save the playback setting.', error);
-  }
-}
+// ---------- Spotify sign-in (PKCE) ----------
 
 const random = size => Array.from(crypto.getRandomValues(new Uint8Array(size)),
   byte => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[byte % 62]).join('');
 const base64Url = buffer => btoa(String.fromCharCode(...new Uint8Array(buffer)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-let loginRedirecting = false;
+// Tokens from another client ID are useless; drop them when the client ID changes.
+function forgetTokensOfOtherClient() {
+  const previous = store.get(CLIENT_ID_USED_KEY);
+  if ((previous && previous !== CLIENT_ID) || (!previous && CLIENT_ID !== DEFAULT_CLIENT_ID)) {
+    AUTH_KEYS.forEach(store.del);
+  }
+  store.set(CLIENT_ID_USED_KEY, CLIENT_ID);
+}
 
-async function login(pending = {}) {
+// Redirects to Spotify. pending says what to reopen after signing in.
+async function login({ cardId, trackId, view } = {}) {
   if (loginRedirecting) return;
   loginRedirecting = true;
   setTimeout(() => { loginRedirecting = false; }, 5000);
@@ -206,9 +188,9 @@ async function login(pending = {}) {
     const saved = [
       ['verifier', verifier],
       ['state', state],
-      ['pendingCardId', pending.cardId],
-      ['pendingTrack', pending.trackId],
-      ['pendingView', pending.view]
+      ['pendingCardId', cardId],
+      ['pendingTrack', trackId],
+      ['pendingView', view]
     ].every(([key, value]) => {
       if (value) return store.set(key, value);
       store.del(key);
@@ -217,7 +199,7 @@ async function login(pending = {}) {
     if (!saved) throw new Error('storage');
     const challenge = base64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     message('Connecting to Spotify…');
-    location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+    location.href = SPOTIFY_AUTHORIZE_URL + new URLSearchParams({
       client_id: CLIENT_ID,
       response_type: 'code',
       redirect_uri: REDIRECT,
@@ -235,7 +217,7 @@ async function login(pending = {}) {
 async function tokenRequest(params) {
   let response;
   try {
-    response = await fetch('https://accounts.spotify.com/api/token', {
+    response = await fetch(SPOTIFY_TOKEN_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: CLIENT_ID, ...params })
@@ -245,18 +227,19 @@ async function tokenRequest(params) {
   }
   if (response.status === 400 || response.status === 401) throw new Error('auth');
   if (!response.ok) throw new Error(response.status === 429 || response.status >= 500 ? 'network' : 'fail');
-  const data = await response.json();
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error('fail');
+  }
+  if (!data.access_token) throw new Error('fail');
   store.set('access', data.access_token);
   if (data.refresh_token && !store.set('refresh', data.refresh_token)) throw new Error('storage');
-  store.set('exp', String(Date.now() + data.expires_in * 1000 - 60000));
+  store.set('exp', String(Date.now() + (Number(data.expires_in) || 3600) * 1000 - 60000));
 }
 
-async function getToken() {
-  if (Number(store.get('exp')) > Date.now() && store.get('access')) return store.get('access');
-  await refreshAccessToken();
-  return store.get('access');
-}
-
+// Concurrent callers share one refresh request.
 async function refreshAccessToken() {
   const refresh = store.get('refresh');
   if (!refresh) throw new Error('auth');
@@ -267,30 +250,35 @@ async function refreshAccessToken() {
   await tokenRefreshPromise;
 }
 
-function logout() {
-  ['access', 'refresh', 'exp', 'verifier', 'state'].forEach(store.del);
-  currentTrackUri = null;
-  currentCard = null;
-  lastDevice = null;
-  frontRenderParams = null;
-  stopProgressLoop();
-  if (stream && document.querySelector('main').dataset.view === 'scan') return Promise.resolve();
-  stopScan();
-  return startScan();
+async function getToken() {
+  if (Number(store.get('exp')) > Date.now() && store.get('access')) return store.get('access');
+  await refreshAccessToken();
+  return store.get('access');
 }
 
+// ---------- Spotify Web API ----------
+
+function retryAfterMs(response) {
+  const header = response.headers.get('Retry-After');
+  if (!header || !header.trim()) return 1000;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) return seconds * 1000;
+  const date = Date.parse(header);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 1000;
+}
+
+// Sends a request, retrying once after a network error, an expired token, 429 or 5xx.
 async function api(method, path, body) {
-  const request = token => fetch('https://api.spotify.com/v1' + path, {
-    method,
-    headers: {
-      Authorization: 'Bearer ' + token,
-      ...(body ? { 'Content-Type': 'application/json' } : {})
-    },
-    body: body ? JSON.stringify(body) : undefined
-  });
-  const retryRequest = async token => {
+  const send = async token => {
     try {
-      return await request(token);
+      return await fetch(SPOTIFY_API_URL + path, {
+        method,
+        headers: {
+          Authorization: 'Bearer ' + token,
+          ...(body ? { 'Content-Type': 'application/json' } : {})
+        },
+        body: body ? JSON.stringify(body) : undefined
+      });
     } catch {
       throw new Error('network');
     }
@@ -298,39 +286,60 @@ async function api(method, path, body) {
   let token = await getToken();
   let response;
   try {
-    response = await request(token);
+    response = await send(token);
   } catch {
     await delay(500);
-    response = await retryRequest(token);
+    response = await send(token);
   }
   if (response.status === 401) {
+    // Another request may already have refreshed the token.
     if (store.get('access') === token) await refreshAccessToken();
     token = await getToken();
-    response = await retryRequest(token);
+    response = await send(token);
   }
   if (response.status === 429) {
-    const retryAfter = response.headers.get('Retry-After');
-    const seconds = retryAfter === null || retryAfter.trim() === '' ? NaN : Number(retryAfter);
-    const retryAt = retryAfter ? Date.parse(retryAfter) : NaN;
-    const wait = Number.isFinite(seconds)
-      ? seconds * 1000
-      : Number.isFinite(retryAt) ? Math.max(0, retryAt - Date.now()) : 1000;
-    await delay(wait);
-    response = await retryRequest(token);
+    await delay(retryAfterMs(response));
+    response = await send(token);
   } else if (response.status >= 500) {
     await delay(500);
-    response = await retryRequest(token);
+    response = await send(token);
   }
   return response;
 }
 
-function canOpenSpotifyApp() {
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function throwForPlayerResponse(response) {
+  if (response.status === 401) throw new Error('auth');
+  if (response.status === 403) throw new Error('premium');
+  if (response.status === 429) throw new Error('rate');
+  if (response.status === 404) throw new Error(selectedDevice === 'auto' ? 'nodevice' : 'deviceunavailable');
+  if (!response.ok) throw new Error('fail');
 }
 
+// ---------- Devices ----------
+
+async function listDevices() {
+  const response = await api('GET', '/me/player/devices');
+  if (response.status === 401) throw new Error('auth');
+  if (response.status === 403) throw new Error('premium');
+  if (!response.ok) throw new Error('fail');
+  spotifyDevices = (await response.json()).devices || [];
+  return spotifyDevices;
+}
+
+function preferredDevice(devices) {
+  const usable = devices.filter(device => !device.is_restricted);
+  return usable.find(device => device.type === 'Smartphone' && device.is_active) ||
+    usable.find(device => device.type === 'Smartphone') ||
+    usable.find(device => device.is_active) ||
+    usable.find(device => device.id === lastDevice) ||
+    usable[0] || null;
+}
+
+// Best effort: on phones and tablets, try to open the Spotify app so it registers as a device.
 function openSpotifyApp() {
-  if (!canOpenSpotifyApp()) return false;
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!mobile) return false;
   const frame = document.createElement('iframe');
   frame.hidden = true;
   frame.src = 'spotify://';
@@ -339,457 +348,316 @@ function openSpotifyApp() {
   return true;
 }
 
-const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-
-async function listSpotifyDevices() {
-  const devicesResponse = await api('GET', '/me/player/devices');
-  if (devicesResponse.status === 401) throw new Error('auth');
-  if (devicesResponse.status === 403) throw new Error('premium');
-  if (!devicesResponse.ok) throw new Error('fail');
-  spotifyDevices = (await devicesResponse.json()).devices || [];
-  return spotifyDevices;
-}
-
-function findPreferredDevice(devices) {
-  return devices.find(item => item.type === 'Smartphone' && item.is_active && !item.is_restricted) ||
-    devices.find(item => item.type === 'Smartphone' && !item.is_restricted) ||
-    devices.find(item => item.is_active && !item.is_restricted) ||
-    devices.find(item => item.id === lastDevice && !item.is_restricted) ||
-    devices.find(item => !item.is_restricted) || null;
-}
-
-async function findDevice() {
-  const devices = await listSpotifyDevices();
-  return findPreferredDevice(devices);
-}
-
-async function wakeAndFindDevice(phoneOnly = false) {
+async function wakeSpotifyAndFindDevice() {
   if (!openSpotifyApp()) return null;
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    await delay(750);
-    const devices = await listSpotifyDevices();
-    const device = phoneOnly
-      ? devices.find(item => item.type === 'Smartphone' && !item.is_restricted)
-      : findPreferredDevice(devices);
+  for (let attempt = 0; attempt < DEVICE_WAKE_ATTEMPTS; attempt += 1) {
+    await delay(DEVICE_WAKE_INTERVAL_MS);
+    const device = preferredDevice(await listDevices());
     if (device) return device;
   }
   return null;
 }
 
-async function selectedDeviceId() {
-  if (selectedDevice === 'auto') {
-    const device = await findDevice();
-    if (device) lastDevice = device.id;
-    return device?.id || lastDevice;
-  }
-  if (selectedDevice !== 'phone') return selectedDevice;
-
-  const devices = await listSpotifyDevices();
-  let device = devices.find(item => item.type === 'Smartphone' && !item.is_restricted);
-  if (!device) {
-    device = await wakeAndFindDevice(true);
-  }
-  if (!device) throw new Error('phoneunavailable');
-  return device.id;
+async function targetDeviceId() {
+  if (selectedDevice !== 'auto') return selectedDevice;
+  const device = preferredDevice(await listDevices());
+  if (device) lastDevice = device.id;
+  return lastDevice;
 }
 
 function renderDevices() {
-  const select = $('device-select');
-  const previous = selectedDevice;
-  select.replaceChildren(
-    new Option('Automatic', 'auto'),
-  );
+  const select = ui.deviceSelect;
+  select.replaceChildren(new Option('Automatic', 'auto'));
   spotifyDevices.filter(device => !device.is_restricted).forEach(device => {
     const phone = device.type === 'Smartphone' ? ' · phone' : '';
     const active = device.is_active ? ' · active' : '';
     select.add(new Option(`${device.name}${phone}${active}`, device.id));
   });
-  selectedDevice = [...select.options].some(option => option.value === previous) ? previous : 'auto';
+  if (![...select.options].some(option => option.value === selectedDevice)) selectedDevice = 'auto';
   select.value = selectedDevice;
 }
 
-async function refreshDevices(silentNonAuth = false) {
+// silent: only report sign-in problems, not other failures.
+async function refreshDevices(silent = false) {
   try {
-    await listSpotifyDevices();
+    await listDevices();
     renderDevices();
     message();
   } catch (error) {
-    if (!silentNonAuth || error.message === 'auth') showError(error);
+    if (!silent || error.message === 'auth') showError(error);
   }
 }
 
-async function sendPlayerCommand(path, body, device = lastDevice) {
-  const send = device => api('PUT', path + (device ? '?device_id=' + encodeURIComponent(device) : ''), body);
-  let response = await send(device);
-  if (response.status === 404) {
-    if (selectedDevice !== 'auto') throw new Error('deviceunavailable');
-    let device = await findDevice();
-    if (!device) device = await wakeAndFindDevice();
+async function changeDevice() {
+  const previous = selectedDevice;
+  const previousDeviceId = lastDevice;
+  selectedDevice = ui.deviceSelect.value;
+  if (selectedDevice === 'auto') {
+    lastDevice = null;
+    return;
+  }
+  if (!currentTrackUri) return;
+  const device = selectedDevice;
+  try {
+    await queuePlayerCommand(async () => {
+      throwForPlayerResponse(await api('PUT', '/me/player', { device_ids: [device], play: !paused }));
+    });
+    lastDevice = device;
+  } catch (error) {
+    selectedDevice = previous;
+    lastDevice = previousDeviceId;
+    ui.deviceSelect.value = previous;
+    showError(error);
+  }
+}
+
+// ---------- Playback ----------
+
+function queuePlayerCommand(run) {
+  pendingCommands += 1;
+  localChange += 1;
+  const command = playerQueue.then(run).finally(() => {
+    pendingCommands -= 1;
+    syncBlockedUntil = Date.now() + SYNC_GRACE_MS;
+  });
+  playerQueue = command.catch(() => {});
+  return command;
+}
+
+// Sends a play or pause command. When the device is gone in automatic mode, picks another one.
+async function sendPlayerCommand(path, body, deviceId = lastDevice) {
+  const send = id => api('PUT', path + (id ? '?device_id=' + encodeURIComponent(id) : ''), body);
+  let response = await send(deviceId);
+  if (response.status === 404 && selectedDevice === 'auto') {
+    let device = preferredDevice(await listDevices()) || await wakeSpotifyAndFindDevice();
     if (!device) throw new Error('nodevice');
     lastDevice = device.id;
-    response = await send(lastDevice);
+    response = await send(device.id);
     if (response.status === 404) {
-      device = await wakeAndFindDevice();
+      device = await wakeSpotifyAndFindDevice();
       if (device) {
         lastDevice = device.id;
-        response = await send(lastDevice);
+        response = await send(device.id);
       }
     }
   }
-  if (response.status === 403) throw new Error('premium');
-  if (response.status === 429) throw new Error('rate');
-  if (response.status === 401) throw new Error('auth');
-  if (response.status === 404) throw new Error(selectedDevice === 'auto' ? 'nodevice' : 'deviceunavailable');
-  if (!response.ok) throw new Error('fail');
+  throwForPlayerResponse(response);
 }
 
-async function playUri(uri) {
-  await sendPlayerCommand('/me/player/play', { uris: [uri] }, await selectedDeviceId());
+function playTrack(uri) {
+  return queuePlayerCommand(async () => {
+    await sendPlayerCommand('/me/player/play', { uris: [uri] }, await targetDeviceId());
+  });
 }
 
-function parseTrack(text) {
-  const match = String(text).match(/(?:open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/);
-  return match ? match[1] : null;
-}
-
-function parseCardId(value) {
-  const text = String(value || '').trim();
-  if (/^[A-Za-z0-9]{10}$/.test(text)) return text;
+// Updates the UI right away, then asks Spotify. Rolls back if it fails and nothing newer was asked.
+async function requestPaused(requested) {
+  if (requested && !paused) progress.ms += performance.now() - progress.updatedAt;
+  else if (!requested && paused) progress.updatedAt = performance.now();
+  paused = requested;
+  setPauseUi();
+  message();
+  const command = queuePlayerCommand(() =>
+    sendPlayerCommand(requested ? '/me/player/pause' : '/me/player/play'));
+  const change = localChange;
   try {
-    return new URL(text, location.href).searchParams.get('id');
-  } catch {
-    return null;
-  }
-}
-
-function cardStatEntries(card) {
-  const fields = [
-    ['release_date', 'release-date', 'Release date', 'calendar_today', formatReleaseYear],
-    ['song_length', 'duration', 'Song length', 'schedule', value => value],
-    ['shazam_searches', 'shazam-tags', 'Shazam searches', 'search', formatCardNumber],
-    ['spotify_streams', 'spotify-streams', 'Spotify streams', 'play_arrow', formatCardNumber],
-    ['units_sold', 'units-sold', 'Units sold', 'album', formatCardNumber],
-    ['peak_chart_position', 'peak-chart', 'Peak chart position', 'leaderboard', formatCardNumber],
-    ['song_word_count', 'word-count', 'Song word count', 'lyrics', formatCardNumber],
-    ['estimated_earnings', 'earnings', 'Estimated earnings', 'attach_money', value =>
-      new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(value)]
-  ];
-  return fields.flatMap(([key, id, label, icon, format]) => {
-    const value = card[key];
-    if (value === null || value === undefined || value === '') return [];
-    return [{ id, label, icon, value: format(value) }];
-  });
-}
-
-function formatCardNumber(value) {
-  const number = Number(value);
-  return Number.isFinite(number)
-    ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(number)
-    : String(value);
-}
-
-function formatReleaseYear(value) {
-  const date = String(value || '').trim();
-  const match = date.match(/^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/) ||
-    date.match(/^\d{1,2}\/(\d{4})$/);
-  return match ? match[1] || match[2] : '';
-}
-
-function playCardPalette() {
-  const style = getComputedStyle(document.documentElement);
-  const value = name => style.getPropertyValue(name).trim();
-  return {
-    font: value('--font-sans'),
-    qrBackground: value('--qr-background'),
-    printBackground: value('--print-bg'),
-    printForeground: value('--print-fg'),
-    cards: [0, 1, 2, 3, 4].map(index => ({
-      background: value(`--card-${index}-background`),
-      foreground: value(`--card-${index}-text`)
-    }))
-  };
-}
-
-async function applyCardToPreview(card, markerPosition = 0) {
-  const palette = playCardPalette();
-  const cardColor = /^#[\da-f]{6}$/i.test(card.card_color || '')
-    ? card.card_color.toLowerCase()
-    : palette.cards[0].background;
-  const knownColor = palette.cards.find(item => item.background.toLowerCase() === cardColor);
-  const monochrome = card.is_black_and_white;
-  const colors = monochrome
-    ? { background: palette.printBackground, foreground: palette.printForeground }
-    : {
-      background: cardColor,
-      foreground: knownColor?.foreground || palette.printForeground
-    };
-  const entries = cardStatEntries(card);
-  if (entries.length) {
-    const font = await document.fonts.load(
-      '300 16px "Material Symbols Sharp"',
-      entries.map(({ icon }) => icon).join(' ')
-    );
-    if (!font.length) throw new Error('Material Symbols could not be loaded for card rendering.');
-  }
-
-  const pixelSize = window.chronoCardRenderer.pixelsForMillimeters(52.5);
-  const front = role('play-card-front-render');
-  front.width = pixelSize;
-  front.height = pixelSize;
-  const artists = card.artists.join(', ');
-  const statsLabel = entries.map(({ label, value }) => `${label}: ${value}`).join(', ');
-  front.setAttribute(
-    'aria-label',
-    `${card.playlist ? `${card.playlist}: ` : ''}Front of ${card.title} by ${artists}` +
-      (statsLabel ? `. ${statsLabel}` : '')
-  );
-  const frontContext = front.getContext('2d', { alpha: false });
-    const frontOptions = {
-      song: { title: card.title },
-      x: 0,
-      y: 0,
-      size: pixelSize,
-      palette,
-      iconColor: getComputedStyle(document.documentElement)
-        .getPropertyValue('--card-stat-icon-color').trim(),
-      colors,
-      playlistName: card.playlist || '',
-      entries,
-      artist: card.show_single_artist ? card.artists[0] || '' : card.artists.join(', '),
-      monochrome
-    };
-    frontRenderParams = { context: frontContext, options: frontOptions };
-  window.chronoCardRenderer.drawFront(frontContext, {
-    ...frontOptions,
-    markerPosition
-  });
-
-  const back = role('play-card-back-render');
-  back.width = pixelSize;
-  back.height = pixelSize;
-  window.chronoCardRenderer.drawBackBase(back.getContext('2d', { alpha: false }), {
-    x: 0,
-    y: 0,
-    size: pixelSize,
-    palette
-  });
-}
-
-async function loadCardById(cardId, fromScan = false) {
-  show('scan');
-  if (!window.chronoSupabase) {
-    message('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in js/supabase.js to load Chrono cards.');
-    return false;
-  }
-  try {
-    const { data: card, error } = await window.chronoSupabase
-      .from('cards')
-      .select('id, spotify_id, title, artists, playlist, show_single_artist, is_black_and_white, card_color, release_date, song_length, shazam_searches, spotify_streams, units_sold, peak_chart_position, song_word_count, estimated_earnings, created_at')
-      .eq('id', cardId)
-      .single();
-    if (error) {
-      if (error.code === 'PGRST116') {
-        message('No Chrono card was found for this ID. Check the QR code and try again.');
-      } else if (error.code === '42501') {
-        console.error('Could not load the Chrono card from Supabase.', error);
-        message('Card access is misconfigured.');
-      } else {
-        console.error('Could not load the Chrono card from Supabase.', error);
-        message('Could not load this card. Check your connection and try again.');
-      }
-      return false;
-    }
-    if (!card || typeof card.spotify_id !== 'string' || !Array.isArray(card.artists) ||
-        !card.artists.every(artist => typeof artist === 'string')) {
-      message('This Chrono card has incomplete or invalid data.');
-      return false;
-    }
-    await applyCardToPreview(card);
-    currentCard = card;
-    if (fromScan) stopScan();
-    const started = await startTrack(card.spotify_id, card);
-    if (started) history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
-    return started;
+    await command;
   } catch (error) {
-    console.error('Could not load the Chrono card.', error);
-    message('Could not load this card. Check your connection and try again.');
-    return false;
+    if (change !== localChange) return;
+    paused = !requested;
+    setPauseUi();
+    throw error;
   }
 }
 
-async function loadCardFromCode(value, fromScan = false) {
-  const cardId = parseCardId(value);
-  if (!cardId || !/^[A-Za-z0-9]{10}$/.test(cardId)) {
-    message('This QR code does not contain a valid Chrono card ID.');
-    return false;
-  }
-  return loadCardById(cardId, fromScan);
-}
-
-function isScanCoolingDown(code) {
-  const now = Date.now();
-  for (const [scannedCode, scannedAt] of scannedCardCodes) {
-    if (now - scannedAt >= scanCooldown) scannedCardCodes.delete(scannedCode);
-  }
-  const scannedAt = scannedCardCodes.get(code);
-  if (scannedAt !== undefined && now - scannedAt < scanCooldown) return true;
-  scannedCardCodes.set(code, now);
-  return false;
-}
-
-function waitForPhoneFaceDown() {
-  return new Promise(resolve => {
-    let hasSensorReading = false;
-    const finish = result => {
-      clearTimeout(sensorTimeout);
-      window.removeEventListener('deviceorientation', onOrientation);
-      pendingFlipResolve = null;
-      resolve(result);
-    };
-    const onOrientation = event => {
-      if (!Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
-      hasSensorReading = true;
-      const beta = event.beta * Math.PI / 180;
-      const gamma = event.gamma * Math.PI / 180;
-      if (Math.cos(beta) * Math.cos(gamma) < -0.75) finish(true);
-    };
-    const sensorTimeout = setTimeout(() => {
-      if (!hasSensorReading) finish(false);
-    }, 2500);
-    pendingFlipResolve = () => finish(null);
-    window.addEventListener('deviceorientation', onOrientation);
-  });
-}
-
+// Waits for the face-down gesture. Resolves true, false (no sensor) or null (cancelled).
 async function waitForTurnOver() {
-  $('btn-pause').disabled = true;
+  ui.pauseButton.disabled = true;
   message('Turn your phone face down to start playback.');
-  const turnedOver = await waitForPhoneFaceDown();
-  $('btn-pause').disabled = false;
+  const wait = motion.waitForFaceDown(FACE_DOWN_SENSOR_TIMEOUT_MS);
+  cancelFaceDownWait = wait.cancel;
+  const turnedOver = await wait.promise;
+  if (cancelFaceDownWait === wait.cancel) cancelFaceDownWait = null;
+  ui.pauseButton.disabled = false;
   if (turnedOver === true) message();
-  else if (turnedOver === false) message('Motion sensor unavailable. Check the device settings and try again.');
+  else if (turnedOver === false) message(MOTION_UNAVAILABLE);
   return turnedOver;
 }
 
-async function startTrack(id, card = null) {
+const flipToPlayEnabled = () => store.get(FLIP_TO_PLAY_KEY) === 'true';
+
+// Starts a song. Returns true when playback (or the Spotify sign-in) started.
+async function startTrack(trackId, card = null) {
+  const session = ++trackSession;
+  currentCard = card;
   try {
-    currentCard = card;
     if (!store.get('refresh')) {
-      stopScan();
-      await login({ cardId: card?.id, trackId: card?.id ? null : id });
+      scanner.stop();
+      await login({ cardId: card?.id, trackId: card?.id ? null : trackId });
       return true;
     }
-    currentTrackUri = 'spotify:track:' + id;
-    if (!card) frontRenderParams = null;
-    trackProgressMs = 0;
-    trackDurationMs = 0;
-    trackProgressUpdatedAt = performance.now();
-    if (!card) {
-      ['play-card-front-render', 'play-card-back-render'].forEach(name => {
-        const canvas = role(name);
-        canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-      });
-    }
+    currentTrackUri = 'spotify:track:' + trackId;
+    previewTrackUri = null;
+    progress.ms = 0;
+    progress.durationMs = 0;
+    progress.updatedAt = performance.now();
+    if (!card) cardPreview.clear();
     setCardFlipped(false);
-    if (store.get(FLIP_TO_PLAY_KEY) === 'true') {
+    if (flipToPlayEnabled()) {
       show('play');
       const turnedOver = await waitForTurnOver();
-      if (turnedOver === null) return;
+      if (session !== trackSession || turnedOver === null) return false;
       if (!turnedOver) {
-        if (await startScan()) {
-          message('Motion sensor unavailable. Check the device settings and try again.');
-        }
-        return;
+        await startScanWithMessage(MOTION_UNAVAILABLE);
+        return false;
       }
     }
-    playbackRevision += 1;
     paused = false;
-    trackProgressUpdatedAt = performance.now();
+    progress.updatedAt = performance.now();
     setPauseUi();
     show('play');
     message();
-    await playUri(currentTrackUri);
+    await playTrack(currentTrackUri);
+    if (session !== trackSession) return false;
     void refreshDevices(true);
-    if (document.querySelector('main').dataset.view === 'play') {
-      playbackSyncNotBefore = Date.now() + 1500;
-      void syncPlayback();
-      playbackTimer = setInterval(syncPlayback, 2500);
-    }
+    startPlaybackSync();
     return true;
   } catch (error) {
+    if (session !== trackSession) return false;
     if (error.message === 'auth') {
       showError(error);
       return false;
     }
-    const text = errorText(error);
-    if (await startScan()) message(text);
+    await startScanWithMessage(errorText(error));
     return false;
   }
 }
 
-function errorText(error) {
-  const reason = error?.message;
-  if (reason === 'nodevice') return 'No active Spotify device found.';
-  if (reason === 'deviceunavailable') return 'That Spotify device is unavailable. Refresh the device list and try again.';
-  if (reason === 'phoneunavailable') return 'Spotify on this phone is unavailable. Open Spotify and refresh the device list.';
-  if (reason === 'premium') return 'Spotify Premium is required for playback.';
-  if (reason === 'rate') return 'Spotify is busy. Try again shortly.';
-  if (reason === 'auth') return 'Please connect Spotify again.';
-  if (reason === 'storage') return 'Browser storage is required to connect Spotify.';
-  if (reason === 'network') return 'Could not reach Spotify. Check your connection and try again.';
-  if (reason === 'fail') return 'Spotify could not start playback. Refresh devices and try again.';
-  return 'Playback failed. Check that Spotify is open.';
+async function togglePause() {
+  if (paused && flipToPlayEnabled() && await waitForTurnOver() !== true) return;
+  try {
+    await requestPaused(!paused);
+  } catch (error) {
+    showError(error);
+  }
 }
 
-function showError(error) {
-  console.error('Spotify playback request failed.', error);
-  if (error?.message === 'auth') {
-    const view = document.querySelector('main').dataset.view;
-    const trackId = currentTrackUri ? currentTrackUri.split(':').pop() : null;
-    ['access', 'refresh', 'exp'].forEach(store.del);
-    stopScan();
-    login({
-      cardId: currentCard?.id,
-      trackId: currentCard?.id ? null : trackId,
-      view: view === 'settings' ? 'settings' : null
-    }).catch(loginError => {
-      logout().then(() => message(errorText(loginError)));
-    });
+async function nextCard() {
+  history.replaceState({}, '', REDIRECT);
+  trackSession += 1;
+  if (cancelFaceDownWait) {
+    cancelFaceDownWait();
+    await startScan();
     return;
   }
-  message(errorText(error));
+  let failure = null;
+  try {
+    // Spotify rejects pausing a player that is already paused.
+    if (!paused) await requestPaused(true);
+  } catch (error) {
+    failure = error;
+  }
+  await startScan();
+  if (failure) showError(failure);
 }
 
+// Spotify may relink a track to another URI for the user's market.
+const isCurrentTrack = item => Boolean(item) &&
+  (item.uri === currentTrackUri || item.linked_from?.uri === currentTrackUri);
+
+// Reads the player state, so changes made in the Spotify app show up here.
+async function syncPlayback() {
+  if (syncInFlight || pendingCommands || Date.now() < syncBlockedUntil) return;
+  const change = localChange;
+  const isStale = () => change !== localChange || pendingCommands > 0;
+  syncInFlight = true;
+  try {
+    const response = await api('GET', '/me/player');
+    if (response.status === 401) throw new Error('auth');
+    if (response.status !== 204 && !response.ok) return;
+    const state = response.status === 204 ? null : await response.json();
+    if (isStale()) return;
+    paused = !state?.is_playing;
+    if (isCurrentTrack(state?.item)) {
+      progress.ms = state.progress_ms ?? 0;
+      progress.durationMs = state.item.duration_ms ?? 0;
+      progress.updatedAt = performance.now();
+      if (!currentCard && previewTrackUri !== currentTrackUri) await renderTrackPreview(state.item);
+    }
+    drawProgress();
+    setPauseUi();
+  } catch (error) {
+    if (error.message === 'auth' && change === localChange) showError(error);
+  } finally {
+    syncInFlight = false;
+  }
+}
+
+function startPlaybackSync() {
+  stopPlaybackSync();
+  syncBlockedUntil = Date.now() + SYNC_GRACE_MS;
+  void syncPlayback();
+  syncTimer = setInterval(syncPlayback, SYNC_INTERVAL_MS);
+}
+
+function stopPlaybackSync() {
+  if (syncTimer !== null) clearInterval(syncTimer);
+  syncTimer = null;
+}
+
+// ---------- Card preview ----------
+
 function setPauseUi() {
-  $('pause-icon').textContent = paused ? 'play_arrow' : 'pause';
-  $('btn-pause').setAttribute('aria-label', paused ? 'Play' : 'Pause');
-  $('equalizer').classList.toggle('playing', !paused);
-  if (paused) stopProgressLoop();
-  else startProgressLoop();
+  ui.pauseIcon.textContent = paused ? 'play_arrow' : 'pause';
+  ui.pauseButton.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+  ui.equalizer.classList.toggle('playing', !paused);
+  updateProgressLoop();
 }
 
 function setCardFlipped(flipped) {
-  const card = role('play-card');
-  const back = role('play-card-back');
-  const front = role('play-card-front');
-  const button = $('btn-flip');
-  card.classList.toggle('is-flipped', flipped);
-  back.setAttribute('aria-hidden', String(flipped));
-  front.setAttribute('aria-hidden', String(!flipped));
-  button.setAttribute('aria-pressed', String(flipped));
-  button.setAttribute('aria-label', flipped ? 'Turn card back' : 'Turn over card');
-  button.title = flipped ? 'Turn card back' : 'Turn over card';
+  cardPreview.setFlipped(flipped);
+  const label = flipped ? 'Turn card back' : 'Turn over card';
+  ui.flipButton.setAttribute('aria-pressed', String(flipped));
+  ui.flipButton.setAttribute('aria-label', label);
+  ui.flipButton.title = label;
+  if (flipped) drawProgress();
+  updateProgressLoop();
 }
 
-async function showTrackDetails(track) {
-  if (currentCard || !track || track.uri !== currentTrackUri) return;
-  const artists = (track.artists || [])
-    .map(artist => artist.name)
-    .filter(Boolean);
+function drawProgress() {
+  if (!cardPreview.hasMarker()) return;
+  const elapsed = paused ? progress.ms : progress.ms + (performance.now() - progress.updatedAt);
+  const position = progress.durationMs > 0 ? Math.max(0, Math.min(1, elapsed / progress.durationMs)) : 0;
+  cardPreview.drawFront(position);
+}
+
+const isMarkerMoving = () => !paused && currentView() === 'play' &&
+  cardPreview.isFlipped() && cardPreview.hasMarker();
+
+// Animates the progress marker only while it moves and can be seen.
+function updateProgressLoop() {
+  if (!isMarkerMoving()) {
+    if (progressFrame !== null) cancelAnimationFrame(progressFrame);
+    progressFrame = null;
+    return;
+  }
+  if (progressFrame !== null) return;
+  const step = () => {
+    progressFrame = null;
+    if (!isMarkerMoving()) return;
+    drawProgress();
+    progressFrame = requestAnimationFrame(step);
+  };
+  progressFrame = requestAnimationFrame(step);
+}
+
+// Plain Spotify track QR codes have no card data; show the title and artist from Spotify.
+async function renderTrackPreview(track) {
+  previewTrackUri = currentTrackUri;
   try {
-    await applyCardToPreview({
+    await cardPreview.render({
       title: track.name || '',
-      artists,
+      artists: (track.artists || []).map(artist => artist.name).filter(Boolean),
       show_single_artist: false,
       playlist: '',
       card_color: null,
@@ -801,427 +669,345 @@ async function showTrackDetails(track) {
   }
 }
 
-async function togglePause() {
-  if (paused && store.get(FLIP_TO_PLAY_KEY) === 'true') {
-    const turnedOver = await waitForTurnOver();
-    if (turnedOver !== true) return;
-  }
+// ---------- Cards ----------
+
+function parseTrack(text) {
+  const match = String(text).match(/(?:open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/);
+  return match ? match[1] : null;
+}
+
+// Accepts a bare card ID or any URL with an ?id= parameter.
+function parseCardId(value) {
+  const text = String(value || '').trim();
+  if (isCardId(text)) return text;
   try {
-    await requestPauseState(!paused);
-  } catch {}
-}
-
-function requestPauseState(requestedPaused) {
-  if (requestedPaused && !paused) {
-    trackProgressMs += performance.now() - trackProgressUpdatedAt;
-  } else if (!requestedPaused && paused) {
-    trackProgressUpdatedAt = performance.now();
-  }
-  paused = requestedPaused;
-  const revision = ++playbackRevision;
-  setPauseUi();
-  message();
-  pendingPlaybackCommands += 1;
-  const command = pauseQueue.then(async () => {
-    try {
-      await sendPlayerCommand(requestedPaused ? '/me/player/pause' : '/me/player/play');
-      playbackSyncNotBefore = Date.now() + 1500;
-    } catch (error) {
-      if (revision === playbackRevision) {
-        paused = !requestedPaused;
-        setPauseUi();
-        showError(error);
-      }
-      throw error;
-    }
-  }).finally(() => {
-    pendingPlaybackCommands -= 1;
-  });
-  pauseQueue = command.catch(() => {});
-  return command;
-}
-
-async function syncPlayback() {
-  if (pendingPlaybackCommands || Date.now() < playbackSyncNotBefore) return;
-  const revision = playbackRevision;
-  const syncRevision = ++playbackSyncRevision;
-  try {
-    const response = await api('GET', '/me/player');
-    if (revision !== playbackRevision || syncRevision !== playbackSyncRevision) return;
-    if (response.status === 204) paused = true;
-    else if (response.ok) {
-      const state = await response.json();
-      if (revision !== playbackRevision || syncRevision !== playbackSyncRevision) return;
-      paused = !state.is_playing;
-      if (state.item?.uri === currentTrackUri) {
-        trackProgressMs = state.progress_ms ?? 0;
-        trackDurationMs = state.item.duration_ms ?? 0;
-        trackProgressUpdatedAt = performance.now();
-      }
-      await showTrackDetails(state.item);
-      updateMarkerPosition();
-    }
-    else {
-      if (response.status === 401) showError(new Error('auth'));
-      return;
-    }
-    setPauseUi();
-  } catch (error) {
-    if (error.message === 'auth' && revision === playbackRevision) showError(error);
+    const id = new URL(text, location.href).searchParams.get('id');
+    return isCardId(id) ? id : null;
+  } catch {
+    return null;
   }
 }
 
-function loadJsQr() {
-  if (window.jsQR) return Promise.resolve(window.jsQR);
-  if (jsQrPromise) return jsQrPromise;
-  jsQrPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
-    script.onload = () => resolve(window.jsQR);
-    script.onerror = () => {
-      jsQrPromise = null;
-      reject(new Error('QR scanner failed to load.'));
-    };
-    document.head.append(script);
-  });
-  return jsQrPromise;
-}
+const isValidCard = card => Boolean(card) && typeof card.spotify_id === 'string' &&
+  Array.isArray(card.artists) && card.artists.every(artist => typeof artist === 'string');
 
-async function startScan() {
-  if (playbackTimer) {
-    clearInterval(playbackTimer);
-    playbackTimer = null;
-  }
-  stopProgressLoop();
-  stopScan();
-  const id = ++scanRequestId;
-  message();
+async function loadCardById(cardId, fromScan = false) {
   show('scan');
+  if (!window.chronoSupabase) {
+    message('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in js/supabase.js to load Chrono cards.');
+    return false;
+  }
   try {
-    let detector = null;
-    try {
-      if (typeof window.BarcodeDetector === 'function') {
-        detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-      }
-    } catch {}
-    const camera = navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { ideal: 'environment' },
-        width: { ideal: 640 },
-        height: { ideal: 480 },
-        frameRate: { ideal: 30, max: 30 }
-      },
-      audio: false
-    });
-    const cameraWithCleanup = camera.then(cameraStream => {
-      if (id !== scanRequestId) cameraStream.getTracks().forEach(track => track.stop());
-      return cameraStream;
-    });
-    const decoder = detector
-      ? { native: true, decode: detector }
-      : { native: false, decode: loadJsQr() };
-    const [cameraResult, decoderResult] = await Promise.allSettled([cameraWithCleanup, decoder.decode]);
-    if (id !== scanRequestId) {
-      if (cameraResult.status === 'fulfilled') {
-        cameraResult.value.getTracks().forEach(track => track.stop());
+    const { data: card, error } = await window.chronoSupabase
+      .from('cards')
+      .select(CARD_COLUMNS)
+      .eq('id', cardId)
+      .single();
+    // The scanner was stopped meanwhile, for example by opening the settings.
+    if (fromScan && !scanner.isRunning()) return false;
+    if (error) {
+      if (error.code === 'PGRST116') {
+        message('No Chrono card was found for this ID. Check the QR code and try again.');
+      } else {
+        console.error('Could not load the Chrono card from Supabase.', error);
+        message(error.code === '42501'
+          ? 'Card access is misconfigured.'
+          : 'Could not load this card. Check your connection and try again.');
       }
       return false;
     }
-    if (cameraResult.status === 'fulfilled') stream = cameraResult.value;
-    if (cameraResult.status === 'rejected') throw cameraResult.reason;
-    if (decoderResult.status === 'rejected') throw decoderResult.reason;
-    decoder.decode = decoderResult.value;
-    const video = $('video');
-    const viewfinder = video.parentElement;
-    const activeStream = stream;
-    viewfinder.classList.remove('is-ready');
-    video.srcObject = activeStream;
-    await video.play();
-    if (video.readyState >= video.HAVE_CURRENT_DATA) {
-      viewfinder.classList.add('is-ready');
-    } else {
-      video.addEventListener('loadeddata', () => {
-        if (video.srcObject === activeStream) viewfinder.classList.add('is-ready');
-      }, { once: true });
+    if (!isValidCard(card)) {
+      message('This Chrono card has incomplete or invalid data.');
+      return false;
     }
-    lastScan = 0;
-    requestAnimationFrame(() => tick(decoder));
-    return true;
+    await cardPreview.render(card);
+    if (fromScan) scanner.stop();
+    const started = await startTrack(card.spotify_id, card);
+    if (started) history.replaceState({}, '', '?id=' + encodeURIComponent(cardId));
+    return started;
   } catch (error) {
-    if (error.name === 'AbortError' && id !== scanRequestId) return false;
-    stopScan();
-    message(error.message === 'QR scanner failed to load.'
-      ? error.message
-      : 'Camera access is unavailable.');
+    console.error('Could not load the Chrono card.', error);
+    message('Could not load this card. Check your connection and try again.');
     return false;
   }
 }
 
-function stopScan() {
-  scanRequestId += 1;
-  $('video').parentElement.classList.remove('is-ready');
-  if (stream) {
-    stream.getTracks().forEach(track => track.stop());
-    stream = null;
+// ---------- Scanner ----------
+
+// True when the same code was handled within the cooldown. Otherwise records it.
+function isRecentScan(code) {
+  const now = Date.now();
+  for (const [scannedCode, scannedAt] of recentScans) {
+    if (now - scannedAt >= SCAN_COOLDOWN_MS) recentScans.delete(scannedCode);
   }
-  $('video').srcObject = null;
+  if (recentScans.has(code)) return true;
+  recentScans.set(code, now);
+  return false;
 }
 
-async function tick(decoder) {
-  if (!stream) return;
-  const video = $('video');
-  if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth &&
-      performance.now() - lastScan >= scanInterval) {
-    lastScan = performance.now();
-    let data;
-    if (decoder.native) {
-      try {
-        const codes = await decoder.decode.detect(video);
-        data = codes[0]?.rawValue;
-      } catch {
-        decoder.native = false;
-        try {
-          decoder.decode = await loadJsQr();
-        } catch (error) {
-          stopScan();
-          message(error.message);
-          return;
-        }
-      }
-    }
-    if (!decoder.native) {
-      const canvas = $('canvas');
-      if (canvas.width !== scanSize || canvas.height !== scanSize) {
-        canvas.width = scanSize;
-        canvas.height = scanSize;
-      }
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-      const cropSize = Math.min(video.videoWidth, video.videoHeight);
-      const left = (video.videoWidth - cropSize) / 2;
-      const top = (video.videoHeight - cropSize) / 2;
-      context.drawImage(video, left, top, cropSize, cropSize, 0, 0, scanSize, scanSize);
-      const image = context.getImageData(0, 0, scanSize, scanSize);
-      const code = decoder.decode(image.data, scanSize, scanSize, { inversionAttempts: 'dontInvert' });
-      data = code?.data;
-    }
-    const trackId = data && parseTrack(data);
-    if (trackId && stream && !cardLookupInProgress) {
-      stopScan();
-      startTrack(trackId);
-      return;
-    }
-    if (data && stream && !cardLookupInProgress) {
-      const cardId = parseCardId(data);
-      if (!cardId || !/^[A-Za-z0-9]{10}$/.test(cardId)) {
-        if (!isScanCoolingDown(data)) {
-          message('This QR code does not contain a valid Chrono card ID.');
-        }
-      } else if (!isScanCoolingDown(cardId)) {
-        cardLookupInProgress = true;
-        void loadCardFromCode(data, true).finally(() => {
-          cardLookupInProgress = false;
-        });
-      }
-    }
+function handleScannedCode(data) {
+  if (cardLookupInProgress) return;
+  const trackId = parseTrack(data);
+  if (trackId) {
+    scanner.stop();
+    void startTrack(trackId);
+    return;
   }
-  if (stream) requestAnimationFrame(() => tick(decoder));
+  const cardId = parseCardId(data);
+  if (!cardId) {
+    if (!isRecentScan(data)) message(INVALID_CARD_CODE);
+    return;
+  }
+  if (isRecentScan(cardId)) return;
+  cardLookupInProgress = true;
+  void loadCardById(cardId, true).finally(() => {
+    cardLookupInProgress = false;
+  });
 }
 
-async function nextCard() {
-  history.replaceState({}, '', REDIRECT);
-  if (pendingFlipResolve) {
-    pendingFlipResolve();
+async function startScan() {
+  scanStarted = true;
+  message();
+  show('scan');
+  return scanner.start();
+}
+
+// Starts the camera and then shows text, unless the camera failed with its own message.
+async function startScanWithMessage(text) {
+  if (await startScan() && text) message(text);
+}
+
+// ---------- Errors ----------
+
+function errorText(error) {
+  switch (error?.message) {
+    case 'nodevice': return 'No active Spotify device found.';
+    case 'deviceunavailable': return 'That Spotify device is unavailable. Refresh the device list and try again.';
+    case 'premium': return 'Spotify Premium is required for playback.';
+    case 'rate': return 'Spotify is busy. Try again shortly.';
+    case 'auth': return 'Please connect Spotify again.';
+    case 'storage': return 'Browser storage is required to connect Spotify.';
+    case 'network': return 'Could not reach Spotify. Check your connection and try again.';
+    case 'fail': return 'Spotify could not start playback. Refresh devices and try again.';
+    default: return 'Playback failed. Check that Spotify is open.';
+  }
+}
+
+// Shows a playback error. A sign-in problem starts a new Spotify sign-in that returns here.
+function showError(error) {
+  console.error('Spotify playback request failed.', error);
+  if (error?.message !== 'auth') {
+    message(errorText(error));
+    return;
+  }
+  const trackId = currentTrackUri ? currentTrackUri.split(':').pop() : null;
+  ['access', 'refresh', 'exp'].forEach(store.del);
+  scanner.stop();
+  login({
+    cardId: currentCard?.id,
+    trackId: currentCard?.id ? null : trackId,
+    view: currentView() === 'settings' ? 'settings' : null
+  }).catch(async loginError => {
+    signOut();
     await startScan();
-    return;
-  }
-  let failure = null;
-  try {
-    await requestPauseState(true);
-  } catch (error) {
-    failure = error;
-  }
-  await startScan();
-  if (failure) showError(failure);
+    message(errorText(loginError));
+  });
 }
 
-async function changeDevice() {
-  const previous = selectedDevice;
-  const previousDeviceId = lastDevice;
-  selectedDevice = $('device-select').value;
-  if (selectedDevice === 'auto') {
-    lastDevice = null;
-    return;
-  }
-  if (!currentTrackUri) return;
-  try {
-    let device = await selectedDeviceId();
-    let response = await api('PUT', '/me/player', { device_ids: [device], play: !paused });
-    if (response.status === 404 && selectedDevice === 'phone') {
-      const availablePhone = await wakeAndFindDevice(true);
-      if (availablePhone) {
-        device = availablePhone.id;
-        response = await api('PUT', '/me/player', { device_ids: [device], play: !paused });
-      }
-    }
-    if (response.status === 401) throw new Error('auth');
-    if (response.status === 403) throw new Error('premium');
-    if (response.status === 429) throw new Error('rate');
-    if (response.status === 404) throw new Error('deviceunavailable');
-    if (!response.ok) throw new Error('fail');
-    lastDevice = device;
-    playbackSyncNotBefore = Date.now() + 1500;
-    void syncPlayback();
-  } catch (error) {
-    selectedDevice = previous;
-    lastDevice = previousDeviceId;
-    $('device-select').value = previous;
-    showError(error);
+function signOut() {
+  AUTH_KEYS.forEach(store.del);
+  trackSession += 1;
+  currentTrackUri = null;
+  currentCard = null;
+  lastDevice = null;
+  cardPreview.clear();
+}
+
+// ---------- Settings ----------
+
+function saveFlipToPlay() {
+  if (store.set(FLIP_TO_PLAY_KEY, String(ui.flipToPlay.checked))) {
+    setSettingsMessage('Saved: Playback settings are updated.');
+  } else {
+    setSettingsMessage('Error: Browser storage is unavailable.');
+    console.error('Unable to save the playback setting.');
   }
 }
 
-$('btn-pause').addEventListener('click', togglePause);
-$('btn-next').addEventListener('click', nextCard);
-$('btn-flip').addEventListener('click', () => {
-  setCardFlipped($('btn-flip').getAttribute('aria-pressed') !== 'true');
-});
-$('device-select').addEventListener('change', changeDevice);
-$('btn-refresh-devices').addEventListener('click', refreshDevices);
-document.querySelector('[data-role="play-settings-open"]').addEventListener('click', event => {
-  event.preventDefault();
-  if (location.hash !== '#settings') location.hash = 'settings';
-  openPlaySettings();
-});
-document.querySelector('[data-role="play-settings-back"]').addEventListener('click', event => {
-  event.preventDefault();
-  if (location.hash) location.hash = 'play';
-  else closePlaySettings();
-});
-window.addEventListener('hashchange', () => {
-  if (location.hash === '#settings') openPlaySettings();
-  else closePlaySettings();
-});
-const flipToPlayInput = document.querySelector('[data-role="flip-to-play"]');
-try {
-  flipToPlayInput.checked = localStorage.getItem(FLIP_TO_PLAY_KEY) === 'true';
-} catch (error) {
-  setSettingsMessage('Error: Browser storage is unavailable.');
-  console.error('Unable to read the playback setting.', error);
+function setMotionAvailable(available) {
+  ui.flipToPlay.disabled = !available;
+  ui.motionSetting.classList.toggle('is-disabled', !available);
+  if (available) {
+    ui.motionSupport.textContent = 'When enabled, turn the screen face down to start playback.';
+    return;
+  }
+  ui.flipToPlay.checked = false;
+  if (!store.set(FLIP_TO_PLAY_KEY, 'false')) {
+    setSettingsMessage('Error: Browser storage is unavailable.');
+    console.error('Unable to save the playback setting.');
+  }
+  ui.motionSupport.textContent = 'Unavailable: this device has no accessible motion sensor.';
 }
-if (typeof window.DeviceOrientationEvent === 'undefined') {
-  setMotionAvailable(false);
-} else if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
-  setMotionAvailable(true);
-} else {
-  hasOrientationReading(1500).then(setMotionAvailable);
-}
-flipToPlayInput.addEventListener('change', async () => {
-  if (flipToPlayInput.checked && window.DeviceOrientationEvent
-    && typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+
+async function changeFlipToPlay() {
+  const input = ui.flipToPlay;
+  if (input.checked && motion.needsPermission()) {
     try {
-      const permission = await window.DeviceOrientationEvent.requestPermission();
-      if (permission !== 'granted') {
-        flipToPlayInput.checked = false;
-        document.querySelector('[data-role="motion-support"]').textContent =
-          'Motion sensor permission was not granted.';
+      if (await motion.requestPermission() !== 'granted') {
+        input.checked = false;
+        ui.motionSupport.textContent = 'Motion sensor permission was not granted.';
         saveFlipToPlay();
         return;
       }
-      if (!await hasOrientationReading(1500)) {
+      if (!await motion.hasReading(MOTION_CHECK_MS)) {
         setMotionAvailable(false);
         saveFlipToPlay();
         return;
       }
     } catch (error) {
-      flipToPlayInput.checked = false;
-      document.querySelector('[data-role="motion-support"]').textContent =
-        'Motion sensor permission could not be requested.';
+      input.checked = false;
+      ui.motionSupport.textContent = 'Motion sensor permission could not be requested.';
       console.error('Unable to access the device motion sensor.', error);
       return;
     }
   }
   saveFlipToPlay();
-});
-window.addEventListener('pagehide', stopScan);
-
-async function recoverScanWithMessage() {
-  if (scanRequestId) return;
-  const status = $('message').textContent;
-  if (await startScan() && status) message(status);
 }
 
-(async function initialize() {
-  const params = new URLSearchParams(location.search);
-  const clearPending = () => ['pendingCardId', 'pendingTrack', 'pendingView'].forEach(store.del);
+function initMotionSetting() {
+  ui.flipToPlay.checked = flipToPlayEnabled();
+  if (!motion.isSupported()) setMotionAvailable(false);
+  else if (motion.needsPermission()) setMotionAvailable(true);
+  else motion.hasReading(MOTION_CHECK_MS).then(setMotionAvailable);
+}
 
-  if (params.has('code')) {
-    const validState = params.get('state') && params.get('state') === store.get('state');
-    history.replaceState({}, '', REDIRECT);
-    if (!validState) {
-      clearPending();
-      await startScan();
-      return message('Spotify sign-in could not be verified.');
-    }
-    try {
-      await tokenRequest({
-        grant_type: 'authorization_code',
-        code: params.get('code'),
-        redirect_uri: REDIRECT,
-        code_verifier: store.get('verifier') || ''
-      });
-    } catch (error) {
-      clearPending();
-      await startScan();
-      return message(error.message === 'storage'
-        ? errorText(error)
-        : 'Spotify sign-in failed.');
-    }
-    store.del('verifier');
-    store.del('state');
-    const pendingCardId = store.get('pendingCardId');
-    const pendingTrack = store.get('pendingTrack');
-    const pendingView = store.get('pendingView');
-    clearPending();
-    if (pendingCardId) {
-      const loaded = await loadCardById(pendingCardId);
-      if (!loaded) await recoverScanWithMessage();
-      return;
-    }
-    if (pendingTrack) return startTrack(pendingTrack);
-    if (pendingView === 'settings') {
-      history.replaceState({}, '', REDIRECT + '#settings');
-      return openPlaySettings();
-    }
-  } else if (params.has('error')) {
-    const validState = params.get('state') && params.get('state') === store.get('state');
-    history.replaceState({}, '', REDIRECT);
+// ---------- Startup ----------
+
+function bindEvents() {
+  ui.pauseButton.addEventListener('click', togglePause);
+  ui.nextButton.addEventListener('click', nextCard);
+  ui.flipButton.addEventListener('click', () => setCardFlipped(!cardPreview.isFlipped()));
+  ui.deviceSelect.addEventListener('change', changeDevice);
+  ui.refreshDevicesButton.addEventListener('click', () => refreshDevices());
+  ui.flipToPlay.addEventListener('change', changeFlipToPlay);
+  ui.settingsOpen.addEventListener('click', event => {
+    event.preventDefault();
+    if (location.hash !== '#settings') location.hash = 'settings';
+    openPlaySettings();
+  });
+  ui.settingsBack.addEventListener('click', event => {
+    event.preventDefault();
+    if (location.hash) location.hash = 'play';
+    else closePlaySettings();
+  });
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#settings') openPlaySettings();
+    else closePlaySettings();
+  });
+  window.addEventListener('pagehide', () => scanner.stop());
+  // Restart the camera when the page comes back from the back/forward cache.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && currentView() === 'scan') void startScan();
+  });
+}
+
+const clearPending = () => PENDING_KEYS.forEach(store.del);
+const isValidState = state => Boolean(state) && state === store.get('state');
+
+// Back from the Spotify sign-in page with ?code= or ?error=.
+async function finishLogin(params) {
+  const validState = isValidState(params.get('state'));
+  history.replaceState({}, '', REDIRECT);
+  if (!params.has('code')) {
     store.del('state');
     clearPending();
     await startScan();
-    return message(validState ? 'Spotify sign-in was cancelled.' : 'Spotify sign-in could not be verified.');
-  } else if (!store.get('refresh')) {
-    const cardId = params.has('id') ? parseCardId(params.get('id')) : null;
+    message(validState ? 'Spotify sign-in was cancelled.' : 'Spotify sign-in could not be verified.');
+    return;
+  }
+  if (!validState) {
+    clearPending();
+    await startScan();
+    message('Spotify sign-in could not be verified.');
+    return;
+  }
+  try {
+    await tokenRequest({
+      grant_type: 'authorization_code',
+      code: params.get('code'),
+      redirect_uri: REDIRECT,
+      code_verifier: store.get('verifier') || ''
+    });
+  } catch (error) {
+    clearPending();
+    await startScan();
+    message(error.message === 'storage' ? errorText(error) : 'Spotify sign-in failed.');
+    return;
+  }
+  store.del('verifier');
+  store.del('state');
+  const pendingCardId = store.get('pendingCardId');
+  const pendingTrack = store.get('pendingTrack');
+  const pendingView = store.get('pendingView');
+  clearPending();
+  if (pendingCardId) {
+    await openCard(pendingCardId);
+  } else if (pendingTrack) {
+    await startTrack(pendingTrack);
+  } else if (pendingView === 'settings') {
+    history.replaceState({}, '', REDIRECT + '#settings');
+    openPlaySettings();
+  } else {
+    await startScan();
+  }
+}
+
+// Opens a card from the page URL or after sign-in. Falls back to the scanner, keeping any message.
+async function openCard(cardId) {
+  const loaded = await loadCardById(cardId);
+  if (loaded) return;
+  history.replaceState({}, '', REDIRECT);
+  // startTrack may already have started the scanner or a new Spotify sign-in.
+  if (!scanStarted && !loginRedirecting) await startScanWithMessage(ui.message.textContent);
+}
+
+async function init() {
+  forgetTokensOfOtherClient();
+  bindEvents();
+  initMotionSetting();
+  setPauseUi();
+
+  const params = new URLSearchParams(location.search);
+  if (params.has('code') || params.has('error')) {
+    await finishLogin(params);
+    return;
+  }
+  if (!store.get('refresh')) {
+    // Sign in right away, then come back to the scanned card or the settings.
     try {
       await login({
-        cardId: /^[A-Za-z0-9]{10}$/.test(cardId || '') ? cardId : null,
+        cardId: parseCardId(params.get('id')),
         view: location.hash === '#settings' ? 'settings' : null
       });
-      return;
     } catch (error) {
       history.replaceState({}, '', REDIRECT);
       await startScan();
-      return message(error.message === 'storage'
-        ? errorText(error)
-        : 'Spotify sign-in could not be started.');
-    }
-  } else if (params.has('id')) {
-    const loaded = await loadCardFromCode(params.get('id'));
-    if (!loaded) {
-      history.replaceState({}, '', REDIRECT);
-      await recoverScanWithMessage();
+      message(error.message === 'storage' ? errorText(error) : 'Spotify sign-in could not be started.');
     }
     return;
   }
-
+  if (params.has('id')) {
+    const cardId = parseCardId(params.get('id'));
+    if (cardId) {
+      await openCard(cardId);
+    } else {
+      history.replaceState({}, '', REDIRECT);
+      await startScanWithMessage(INVALID_CARD_CODE);
+    }
+    return;
+  }
   if (location.hash === '#settings') openPlaySettings();
   else await startScan();
-})();
+}
+
+void init();
