@@ -11,7 +11,7 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 
 ## Features
 
-- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, resolves earliest release dates via MusicBrainz and Spotify, and formats cards with optional metadata (track length, custom trivia) for browser printing.
+- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, resolves earliest release dates via MusicBrainz and Spotify, and lays out cards with optional card data (song length, plus stats you research with the built-in AI prompt) as a printable A4 PDF.
 - **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and triggers playback on your active Spotify device without revealing song details on screen.
 - **Zero Backend Server**: Runs entirely as a static site backed by Supabase and Spotify's PKCE OAuth flow.
 
@@ -19,14 +19,16 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 
 ```text
 .
-├── index.html          # Landing page
-├── assets/site.css     # UI styling and print layout
-├── js/supabase.js      # Supabase client configuration
-├── supabase/schema.sql # Database schema and Row-Level Security policies
-├── create/             # Playlist import, metadata editor, and print view
-├── play/               # QR camera scanner and blind playback controller
-├── settings/           # Device and sensor preferences
-└── dev/                # Local server with mocks (not deployed)
+├── index.html            # Landing page (landing.js)
+├── assets/site.css       # UI styling and print layout
+├── js/supabase.js        # Supabase client configuration
+├── js/card-renderer.js   # Canvas card renderer shared by create and play
+├── js/card-preview.html  # Dev-only page that live-previews card-renderer.js test cards
+├── supabase/schema.sql   # Database schema and Row-Level Security policies
+├── create/               # Playlist import, card-data editor, and PDF export
+├── play/                 # QR camera scanner, blind playback, and play settings (#settings)
+├── dev/                  # Local server with mocks (not deployed)
+└── docs/mock.md          # How the local mocks work
 ```
 
 ## Running Locally with Mocks
@@ -65,9 +67,9 @@ Error cases are switched with `?mock=` on any page and stay on for the browser t
 
 | `?mock=` | Effect |
 | :--- | :--- |
-| `401` | Spotify rejects the current access token; the app has to refresh it or sign in again |
+| `401` | Spotify rejects access tokens issued before the switch; the app has to refresh them or sign in again |
 | `authfail` | Spotify rejects every token and every sign-in |
-| `403` | Spotify answers 403 (no access to the playlist, no Premium) |
+| `403` | Every Spotify API call answers 403 (no access to the playlist, no Premium) |
 | `429` | The first call to each Spotify endpoint answers 429 with `Retry-After: 2` |
 | `500` | Every Spotify API call answers 503 |
 | `nodevices` | No Spotify playback devices |
@@ -76,7 +78,7 @@ Error cases are switched with `?mock=` on any page and stay on for the browser t
 | `dberror` | Every Supabase call fails |
 | `unknowncard` | Supabase finds no card for any ID |
 | `nocamera` | Camera permission is denied |
-| `slow` | Every mocked call takes 1.5 seconds |
+| `slow` | Every mocked call takes 1.5 seconds instead of 120 ms |
 | `ok` | Back to normal |
 | `reset` | Delete all local Chrono data (playlists, cards, tokens) and start fresh |
 
@@ -85,17 +87,21 @@ Error cases are switched with `?mock=` on any page and stay on for the browser t
 Because Spotify apps in **Development Mode** are limited to 5 explicitly allowlisted accounts, any public GitHub Pages preview is view-only for external visitors. To play with your own account, deploy your own instance:
 
 1. **Database (Supabase)**
-   - Create a free Supabase project and run `supabase/schema.sql` in the SQL Editor.
-   - Add your project URL and **publishable (anon) key** to `js/supabase.js` *(never commit a `service_role` or secret key)*.
+   - Create a free Supabase project and run `supabase/schema.sql` in the SQL Editor. The script can be run again after it changes.
+   - Note your project URL and **publishable (anon) key** *(never use a `service_role` or secret key)*.
 2. **Spotify Developer App**
    - Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) *(requires Spotify Premium)* with the **Web API** enabled.
    - Add your exact Redirect URIs (including trailing slashes):
-     - `https://<YOUR-HOSTNAME>.github.io/chrono/play/`
-     - `https://<YOUR-HOSTNAME>.github.io/chrono/create/`
+     - `https://<YOUR-HOSTNAME>/chrono/play/`
+     - `https://<YOUR-HOSTNAME>/chrono/create/`
    - Add up to 5 player emails under **User Management**.
-3. **Configure & Deploy**
-   - Replace `YOUR_SPOTIFY_CLIENT_ID` in `play/app.js` and `create/app.js` with your Client ID *(never embed a Client Secret)*.
-   - Replace `<YOUR-HOSTNAME>` in `create/app.js` with your Domain (if you use GitHub pages its `<your-username>.github.io`
+   - The card links assume the site lives under `/chrono/`, so keep the repository name `chrono`.
+3. **Configure & Deploy (GitHub Pages)**
+   - In the repository settings, add these Actions secrets:
+     - `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`: from step 1.
+     - `SPOTIFY_CLIENT_ID`: your Spotify Client ID *(never a Client Secret)*.
+     - `HOSTNAME`: the host the site is served from, e.g. `<your-username>.github.io`. It is used for the card QR code links.
+   - Set **Pages → Source** to **GitHub Actions**. Every push to `main` runs `.github/workflows/deploy.yml`, which fills these values into the placeholders (`YOUR_SUPABASE_URL`, `YOUR_SUPABASE_PUBLISHABLE_KEY`, `YOUR_SPOTIFY_CLIENT_ID`, `<YOUR-HOSTNAME>`) in `js/supabase.js`, `play/app.js` and `create/app.js`, removes `dev/` and publishes the site. Keep the placeholders in the committed files.
 
 ## Legal & Disclaimer
 

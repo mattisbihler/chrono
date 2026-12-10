@@ -12,7 +12,7 @@ Open <http://localhost:8080/>. Set `PORT` to use another port. Requires Node.js 
 
 | File | Purpose |
 | :--- | :--- |
-| `dev/server.mjs` | Static server (Node built-ins only) that serves the repo and rewrites a few files on the fly |
+| `dev/server.mjs` | Static server (Node built-ins only) that serves the repo and rewrites a few files on the fly. Only `GET` and `HEAD`; hidden files and folders (such as `.git`) and anything outside the repository answer 403 |
 | `dev/mocks.js` | Fakes for Spotify (sign-in and Web API), Supabase, MusicBrainz and the camera, plus the test data |
 | `dev/spotify-iframe-api.js` | Silent fake of the Spotify iFrame API used by the song preview buttons on the create page |
 
@@ -35,7 +35,7 @@ The files on disk stay unchanged. `dev/server.mjs` rewrites them while serving:
 
 It does nothing unless the host is `localhost`, `127.0.0.1` or `[::1]`. A yellow **MOCK** badge in the corner shows that mocks are active.
 
-If a placeholder or URL the server rewrites is renamed in the app code, the server prints `[dev] <file>: "<text>" not found` when that file is served. Update the matching rewrite in `transform()` in `dev/server.mjs`.
+If a placeholder or URL the server rewrites is renamed in the app code, the server prints `[dev] <file>: "<text>" not found` when that file is served. Update the matching entry in `rewrites()` in `dev/server.mjs`.
 
 ## What is mocked
 
@@ -51,7 +51,7 @@ If a placeholder or URL the server rewrites is renamed in the app code, the serv
 
 - `from('cards').insert(rows).select(columns)`, with and without `.single()`. A duplicate `id` returns `23505`.
 - `from('cards').select(columns).eq(column, value).single()`. No row returns `PGRST116`.
-- Selecting `session_id` returns `42501`, like the real column grants.
+- Selecting `session_id` or `*` (also a plain `from('cards')` without `.select()`) returns `42501`, like the real column grants.
 - `rpc('get_cards_for_session', { p_session_id })` and `rpc('update_card_if_owner', { p_id, p_session_id, ... })`.
 
 **MusicBrainz:** `GET /ws/2/recording/` finds a song by ISRC or title. For each match it returns the original recording, a later reissue, and an earlier *live* recording that the app must ignore.
@@ -129,9 +129,13 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | Play settings | <http://localhost:8080/play/#settings> |
 | Unknown card | <http://localhost:8080/play/?id=Unknown123> |
 
+## Card renderer preview
+
+<http://localhost:8080/js/card-preview.html> draws a set of test cards (long titles, 0 to 8 card-data values, long values) with `js/card-renderer.js` and redraws them whenever that file is saved. Use it to check card layout changes. Its colours and print values are copies, so compare with the create page before relying on exact colours.
+
 ## Rules
 
-- Mocks must never reach the live site. The deploy workflow deletes `dev/` before uploading. Never reference `dev/` from the HTML, JavaScript or CSS files that get deployed.
+- Mocks must never reach the live site. The deploy workflow (`.github/workflows/deploy.yml`) deletes `dev/` before uploading. Never reference `dev/` from the HTML, JavaScript or CSS files that get deployed.
 - Keep the app code free of mock switches. Fake behaviour belongs in `dev/`, and the server's rewrites connect it to the app.
 - Never put real credentials or tokens in the mocks. Keep test data fictional.
 - Use plain JavaScript and Node built-ins only: no build step and no dependencies.
