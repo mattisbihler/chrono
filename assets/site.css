@@ -606,7 +606,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .playlist-form input:hover, .song-search:hover, .song-fields input:hover { border-color: var(--border-hover); }
 .playlist-form input::placeholder { color: var(--text-muted); }
 .playlist-form button { width: var(--full-size); }
-.app-shell[data-view="list"] .page-content { justify-content: flex-start; }
+.app-shell[data-view="list"] .page-content { justify-content: flex-start; gap: var(--space-3); }
+.app-shell[data-view="list"] .page-content > .status { margin-top: var(--space-3); }
 .app-shell[data-view="list"] .status:empty { display: block; }
 .app-shell[data-view="list"] .ai-prompt-status:empty { display: none; }
 .song-list {
