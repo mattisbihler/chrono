@@ -242,6 +242,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   gap: var(--space-10);
 }
 
+.landing-header { width: var(--full-size); }
+
 .landing-wordmark {
   margin: var(--space-0);
   color: var(--text);

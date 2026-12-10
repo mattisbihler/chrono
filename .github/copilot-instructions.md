@@ -293,6 +293,7 @@ Define these in `:root` in `assets/site.css`:
 - Use a black background from the existing dark theme.
 - Show a modest CHRONO wordmark at the top.
 - Show a Settings button at the top-left, followed by Play and Create New beneath the wordmark and the imported-playlist list.
+- The landing Settings button opens play settings (`play/#settings`). It uses the play page's `settings` icon and sits where the Back buttons sit on other pages. Back from play settings opened this way leads to the landing page; opened from the play page, it returns to play.
 - Landing action buttons use the same height as other app buttons.
 - Keep the layout simple and consistent with the rest of the app.
 
@@ -409,3 +410,4 @@ Run this before reporting a change as done:
 - 2026-12-09: Keep card color mode, black-and-white, and primary-artist settings playlist-wide in Export settings.
 - 2026-12-09: Align the camera viewfinder with the post-scan card preview and match their inner squares.
 - 2026-12-10: Make every top-bar button look like Back and move page titles into the top bar (none on the landing page).
+- 2026-12-10: Open play settings from a landing Settings button at the Back button position; Back from there returns to the landing page.
