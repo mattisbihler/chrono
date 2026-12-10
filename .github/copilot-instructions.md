@@ -295,6 +295,7 @@ Define these in `:root` in `assets/site.css`:
 - Show a Settings button at the top-left, followed by Play and Create New beneath the wordmark and the imported-playlist list.
 - The landing Settings button opens play settings (`play/#settings`). It uses the play page's `settings` icon and sits where the Back buttons sit on other pages. Back from play settings opened this way leads to the landing page; opened from the play page, it returns to play.
 - Landing action buttons use the same height as other app buttons.
+- The landing page uses the create page's column and look: Play, Create New and the imported-playlist rows are full-width `--surface` blocks with a 1px `--border`, all the same width. Every landing button and playlist link shows the hover border.
 - Keep the layout simple and consistent with the rest of the app.
 
 ## 8. Data, APIs, and security
@@ -411,3 +412,4 @@ Run this before reporting a change as done:
 - 2026-12-09: Align the camera viewfinder with the post-scan card preview and match their inner squares.
 - 2026-12-10: Make every top-bar button look like Back and move page titles into the top bar (none on the landing page).
 - 2026-12-10: Open play settings from a landing Settings button at the Back button position; Back from there returns to the landing page.
+- 2026-12-10: Redesign the landing page to match the create page, with full-width actions and playlist rows and hover borders on every button.
