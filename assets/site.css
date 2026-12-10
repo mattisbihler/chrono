@@ -83,6 +83,7 @@
   --checkmark-stroke: 2px;
   --textarea-min-height: 100px;
   --year-chart-label-width: 52px;
+  --chart-active-color: var(--card-stat-icon-color); /* filtered distribution line, same blue as the card-data icons */
   --status-height: 1.5em;
   --disabled-opacity: 0.55;
   --landing-logo-size: 1.75rem;
@@ -605,7 +606,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .playlist-form input:hover, .song-search:hover, .song-fields input:hover { border-color: var(--border-hover); }
 .playlist-form input::placeholder { color: var(--text-muted); }
 .playlist-form button { width: var(--full-size); }
-.app-shell[data-view="list"] .page-content { justify-content: flex-start; }
+.app-shell[data-view="list"] .page-content { justify-content: flex-start; gap: var(--space-3); }
+.app-shell[data-view="list"] .page-content > .status { margin-top: var(--space-3); }
 .app-shell[data-view="list"] .status:empty { display: block; }
 .app-shell[data-view="list"] .ai-prompt-status:empty { display: none; }
 .song-list {
@@ -819,6 +821,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--text);
 }
 .year-chart-count { text-align: right; }
+.year-chart-row[aria-pressed="true"] { color: var(--text); }
+.year-chart-row[aria-pressed="true"] .year-chart-bar { background: var(--chart-active-color); }
 .ai-tools { display: grid; gap: var(--space-3); }
 .ai-batch-help {
   margin: var(--space-0);
@@ -1012,6 +1016,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--line-height-compact);
 }
 .song-fields input:focus { border-color: var(--border-hover); }
+.song-fields .song-title-input { font-weight: var(--font-weight-bold); }
 .spotify-preview-players {
   position: absolute;
   width: var(--line-width);
