@@ -449,8 +449,14 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-align: center;
 }
 .play-settings .settings-toggle { text-align: left; }
-.device-picker label { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--font-size-small); }
-.device-picker select {
+.clip-picker {
+  width: var(--full-size);
+  display: grid;
+  gap: var(--space-2);
+  text-align: left;
+}
+.device-picker label, .clip-picker label { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--font-size-small); }
+.device-picker select, .clip-picker select {
   min-width: 0;
   min-height: var(--control-height);
   padding: var(--space-3);
@@ -459,7 +465,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
   color: var(--text);
 }
-.device-picker select:hover { border-color: var(--border-hover); }
+.device-picker select:hover, .clip-picker select:hover { border-color: var(--border-hover); }
 .device-refresh {
   padding: var(--space-2) var(--space-3);
   border-color: var(--border);
@@ -484,6 +490,15 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .equalizer.playing span:nth-child(3n) { animation-delay: var(--animation-delay-long); }
 @keyframes equalize { to { height: var(--space-8); } }
 
+.open-spotify {
+  position: relative;
+  z-index: var(--overlay-layer);
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--space-2);
+  padding: var(--space-0) var(--space-4);
+}
 .play-settings-link { margin-left: auto; }
 .settings-toggle {
   display: flex;
