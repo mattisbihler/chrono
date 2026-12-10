@@ -60,7 +60,7 @@ If a placeholder or URL the server rewrites is renamed in the app code, the serv
 
 **Camera:** a canvas stream showing the QR code of a card URL. It cycles through every card in the fake database every 5 seconds. `?mockcam=MockCard02` shows one card only; `?mockcam=` goes back to cycling.
 
-**Song previews:** a fake player that sends the same `ready`, `playback_started` and `playback_update` events as the real embed, for a 30-second preview. It plays no audio.
+**Song previews:** a fake player that sends the same `ready`, `playback_started` and `playback_update` events as the real embed, for a 30-second preview. It plays no audio. Like the real iFrame API, its iframe has `loading="lazy"` and does not load while it is far outside the viewport, every `loadUri()` fires `ready` again after a short load, and `play()` or `pause()` sent during a load are queued until then. `data-mock-state` on each fake iframe shows the loaded track and whether it plays.
 
 ## Test data
 
@@ -118,7 +118,8 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `dberror` | Every Supabase call fails |
 | `unknowncard` | Supabase finds no card for any ID |
 | `nocamera` | Camera permission is denied |
-| `slow` | Every mocked call takes 1.5 seconds instead of 120 ms |
+| `slow` | Every mocked call takes 1.5 seconds instead of 120 ms; song previews take 2.5 seconds to load a track |
+| `noautoplay` | Song previews ignore `play()`, like Safari refusing playback without a tap inside the embed |
 | `ok` | Back to normal |
 | `reset` | Delete all local Chrono data (playlists, cards, tokens) and start fresh |
 
