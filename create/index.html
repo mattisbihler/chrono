@@ -28,6 +28,7 @@
           placeholder="Paste Spotify playlist link..." aria-label="Spotify playlist link"
           data-i18n-placeholder="create.playlistPlaceholder" data-i18n-aria-label="create.playlistLink" required>
         <button id="generate" type="submit" data-i18n="create.loadPlaylist">Load playlist</button>
+        <p class="playlist-hint" data-i18n="create.playlistHint">Only private playlists can be loaded. For a public playlist, open its ⋯ menu, choose Add to other playlist → New playlist, and paste the new playlist's link.</p>
       </form>
       <p class="status" id="status" role="status" aria-live="polite"></p>
       <section class="song-list" id="song-list" hidden aria-label="Playlist songs" data-i18n-aria-label="create.songs">
