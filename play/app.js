@@ -182,6 +182,14 @@ function openPlaySettings() {
   void refreshDevices(true);
 }
 
+// Settings opened straight from a link (the landing page Settings button): Back leads home.
+function settingsBackToHome() {
+  ui.settingsBack.href = '../';
+  ui.settingsBack.setAttribute('aria-label', 'Back to home');
+  ui.settingsBack.title = 'Back to home';
+  ui.settingsBack.dataset.home = 'true';
+}
+
 function closePlaySettings() {
   if (currentView() !== 'settings') return;
   show(viewBeforeSettings);
@@ -1090,6 +1098,7 @@ function bindEvents() {
     openPlaySettings();
   });
   ui.settingsBack.addEventListener('click', event => {
+    if (ui.settingsBack.dataset.home) return;
     event.preventDefault();
     if (location.hash) location.hash = 'play';
     else closePlaySettings();
@@ -1153,8 +1162,9 @@ async function finishLogin(params) {
     await openCard(pendingCardId);
   } else if (pendingTrack) {
     await startTrack(pendingTrack);
-  } else if (pendingView === 'settings') {
+  } else if (pendingView === 'settings' || pendingView === 'settings-home') {
     history.replaceState({}, '', REDIRECT + '#settings');
+    if (pendingView === 'settings-home') settingsBackToHome();
     openPlaySettings();
   } else {
     await startScan();
@@ -1188,7 +1198,7 @@ async function init() {
     try {
       await login({
         cardId: parseCardId(params.get('id')),
-        view: location.hash === '#settings' ? 'settings' : null
+        view: location.hash === '#settings' ? 'settings-home' : null
       });
     } catch (error) {
       history.replaceState({}, '', REDIRECT);
@@ -1207,8 +1217,12 @@ async function init() {
     }
     return;
   }
-  if (location.hash === '#settings') openPlaySettings();
-  else await startScan();
+  if (location.hash === '#settings') {
+    settingsBackToHome();
+    openPlaySettings();
+  } else {
+    await startScan();
+  }
 }
 
 void init();
