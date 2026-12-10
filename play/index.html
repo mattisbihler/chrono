@@ -71,6 +71,19 @@
           <span>Turn your phone over before music starts playing</span>
         </label>
         <p class="settings-help" data-role="motion-support">Checking for a motion sensor…</p>
+        <div class="clip-picker">
+          <label for="clip-length">Play length</label>
+          <select id="clip-length" data-role="clip-length">
+            <option value="0">Whole song</option>
+            <option value="10">First 10 seconds</option>
+            <option value="15">First 15 seconds</option>
+            <option value="20">First 20 seconds</option>
+            <option value="30">First 30 seconds</option>
+            <option value="45">First 45 seconds</option>
+            <option value="60">First 60 seconds</option>
+          </select>
+          <p class="settings-help">Stops the song after this time. Press play to hear the start again.</p>
+        </div>
         <p class="status" id="play-settings-status" role="status" aria-live="polite"></p>
       </div>
     </section>

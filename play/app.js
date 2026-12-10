@@ -12,6 +12,7 @@ const REDIRECT = new URL('.', location.href).href;
 const SCOPE = 'user-modify-playback-state user-read-playback-state';
 
 const FLIP_TO_PLAY_KEY = 'chrono.flipToPlay';
+const CLIP_SECONDS_KEY = 'chrono.clipSeconds';
 const CLIENT_ID_OVERRIDE_KEY = 'chrono.spotifyClientId';
 const CLIENT_ID_USED_KEY = 'chrono.spotifyClientIdUsed';
 const AUTH_KEYS = ['access', 'refresh', 'exp', 'verifier', 'state'];
@@ -33,6 +34,7 @@ const DEVICE_WAKE_INTERVAL_MS = 750;
 
 const MOTION_UNAVAILABLE = 'Motion sensor unavailable. Check the device settings and try again.';
 const INVALID_CARD_CODE = 'This QR code does not contain a valid Chrono card ID.';
+const CLIP_FINISHED = 'Time is up. Press play to hear the start again.';
 
 // ---------- Helpers ----------
 
@@ -83,6 +85,7 @@ const ui = {
   settingsOpen: role('play-settings-open'),
   settingsBack: role('play-settings-back'),
   flipToPlay: role('flip-to-play'),
+  clipLength: role('clip-length'),
   motionSetting: role('motion-setting'),
   motionSupport: role('motion-support')
 };
@@ -106,6 +109,12 @@ let previewTrackUri = null;
 let paused = true;
 const progress = { ms: 0, durationMs: 0, updatedAt: 0 };
 let progressFrame = null;
+// Play only the first seconds of each song: the timer pauses at the limit, then play starts over.
+let clipTimer = null;
+let clipEnded = false;
+let clipStopFailed = false;
+// True while Spotify plays a track other than the scanned one, for example one started in the Spotify app.
+let playingOtherTrack = false;
 
 let selectedDevice = 'auto';
 let lastDevice = null;
@@ -451,14 +460,15 @@ function playTrack(uri) {
 }
 
 // Updates the UI right away, then asks Spotify. Rolls back if it fails and nothing newer was asked.
-async function requestPaused(requested) {
+// body replaces the plain resume, for example to start the track again from the beginning.
+async function requestPaused(requested, body) {
   if (requested && !paused) progress.ms += performance.now() - progress.updatedAt;
   else if (!requested && paused) progress.updatedAt = performance.now();
   paused = requested;
   setPauseUi();
   message();
   const command = queuePlayerCommand(() =>
-    sendPlayerCommand(requested ? '/me/player/pause' : '/me/player/play'));
+    sendPlayerCommand(requested ? '/me/player/pause' : '/me/player/play', requested ? undefined : body));
   const change = localChange;
   try {
     await command;
@@ -486,10 +496,49 @@ async function waitForTurnOver() {
 
 const flipToPlayEnabled = () => store.get(FLIP_TO_PLAY_KEY) === 'true';
 
+// ---------- Clip length ----------
+
+// Seconds of each song to play, or 0 for the whole song.
+function clipSeconds() {
+  const seconds = Number(store.get(CLIP_SECONDS_KEY));
+  return Number.isInteger(seconds) && seconds > 0 ? seconds : 0;
+}
+
+const elapsedMs = () => (paused ? progress.ms : progress.ms + (performance.now() - progress.updatedAt));
+const clipReached = () => clipSeconds() > 0 && elapsedMs() >= clipSeconds() * 1000;
+
+// Called whenever the play state changes. Pauses the song when it reaches the clip length.
+function updateClipTimer() {
+  if (clipTimer !== null) clearTimeout(clipTimer);
+  clipTimer = null;
+  const limitMs = clipSeconds() * 1000;
+  if (!limitMs || paused || !currentTrackUri || playingOtherTrack || clipStopFailed) return;
+  const session = trackSession;
+  clipTimer = setTimeout(() => {
+    clipTimer = null;
+    if (session === trackSession && !paused) void stopClip();
+  }, Math.max(0, limitMs - elapsedMs()));
+}
+
+async function stopClip() {
+  try {
+    await requestPaused(true);
+    clipEnded = true;
+    message(CLIP_FINISHED);
+  } catch (error) {
+    // Do not keep retrying a pause that Spotify rejects.
+    clipStopFailed = true;
+    showError(error);
+  }
+}
+
 // Starts a song. Returns true when playback (or the Spotify sign-in) started.
 async function startTrack(trackId, card = null) {
   const session = ++trackSession;
   currentCard = card;
+  clipEnded = false;
+  clipStopFailed = false;
+  playingOtherTrack = false;
   try {
     if (!store.get('refresh')) {
       scanner.stop();
@@ -536,6 +585,14 @@ async function startTrack(trackId, card = null) {
 async function togglePause() {
   if (paused && flipToPlayEnabled() && await waitForTurnOver() !== true) return;
   try {
+    if (paused) clipStopFailed = false;
+    if (paused && clipSeconds() > 0 && (clipEnded || clipReached())) {
+      // The clip is over: play it again from the start.
+      progress.ms = 0;
+      await requestPaused(false, { uris: [currentTrackUri] });
+      clipEnded = false;
+      return;
+    }
     await requestPaused(!paused);
   } catch (error) {
     showError(error);
@@ -578,6 +635,7 @@ async function syncPlayback() {
     const state = response.status === 204 ? null : await response.json();
     if (isStale()) return;
     paused = !state?.is_playing;
+    playingOtherTrack = Boolean(state?.item) && !isCurrentTrack(state.item);
     if (isCurrentTrack(state?.item)) {
       progress.ms = state.progress_ms ?? 0;
       progress.durationMs = state.item.duration_ms ?? 0;
@@ -612,6 +670,7 @@ function setPauseUi() {
   ui.pauseButton.setAttribute('aria-label', paused ? 'Play' : 'Pause');
   ui.equalizer.classList.toggle('playing', !paused);
   updateProgressLoop();
+  updateClipTimer();
 }
 
 function setCardFlipped(flipped) {
@@ -834,6 +893,26 @@ function saveFlipToPlay() {
   }
 }
 
+function saveClipLength() {
+  if (store.set(CLIP_SECONDS_KEY, ui.clipLength.value)) {
+    setSettingsMessage('Saved: Playback settings are updated.');
+  } else {
+    setSettingsMessage('Error: Browser storage is unavailable.');
+    console.error('Unable to save the clip length setting.');
+  }
+  updateClipTimer();
+}
+
+function initClipSetting() {
+  const value = String(clipSeconds());
+  if ([...ui.clipLength.options].some(option => option.value === value)) {
+    ui.clipLength.value = value;
+  } else {
+    ui.clipLength.value = '0';
+    store.del(CLIP_SECONDS_KEY);
+  }
+}
+
 function setMotionAvailable(available) {
   ui.flipToPlay.disabled = !available;
   ui.motionSetting.classList.toggle('is-disabled', !available);
@@ -890,6 +969,7 @@ function bindEvents() {
   ui.deviceSelect.addEventListener('change', changeDevice);
   ui.refreshDevicesButton.addEventListener('click', () => refreshDevices());
   ui.flipToPlay.addEventListener('change', changeFlipToPlay);
+  ui.clipLength.addEventListener('change', saveClipLength);
   ui.settingsOpen.addEventListener('click', event => {
     event.preventDefault();
     if (location.hash !== '#settings') location.hash = 'settings';
@@ -975,6 +1055,7 @@ async function init() {
   forgetTokensOfOtherClient();
   bindEvents();
   initMotionSetting();
+  initClipSetting();
   setPauseUi();
 
   const params = new URLSearchParams(location.search);
