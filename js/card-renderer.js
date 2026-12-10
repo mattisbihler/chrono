@@ -21,6 +21,25 @@
   const ARTIST_ALPHA = 0.72;
   const PLAYLIST_ALPHA = 0.45;
 
+  // PDF sheet spacing in millimetres, used when Spacing is on. Edit these values to
+  // change the export; js/card-preview.html shows the sheet and reloads on save.
+  // Row of a sheet: padding | frame | frameGap | card | frameGap | frame | bridge | frame | ...
+  const PRINT_SPACING = {
+    printerPadding: 5,     // white page edge that holds the cutting marks
+    frameGap: 1,           // white between a card front and its frame
+    frameWidth: 0,         // frame around card fronts in the card colour; 0 draws none
+    bridge: 2,             // white between two frames, cut (or folded) in its centre
+    cutMarkLength: 4,      // length of each cutting mark
+    cutMarkClearance: 0.5, // white between a cutting mark and the frame area
+    cutMarkWidth: 0.2      // line width of the cutting marks
+  };
+
+  // Page margin and gap (mm) for the print grid: each card keeps room for its frame.
+  function printSpacing(spacing = PRINT_SPACING) {
+    const around = spacing.frameGap + spacing.frameWidth;
+    return { margin: spacing.printerPadding + around, gap: 2 * around + spacing.bridge };
+  }
+
   const MARKER_HEIGHT = 6 * SCALE;
   const MARKER_SIZE = 5 * SCALE;
   const STATS_OFFSET = 16 * SCALE;  // divider top to first stat row
@@ -233,9 +252,62 @@
     context.strokeRect(x + (size - frameSize) / 2, y + (size - frameSize) / 2, frameSize, frameSize);
   }
 
+  const mmToPixels = millimeters => millimeters * PDF_DPI / 25.4;
+
+  // Square frame frameGap outside a card, in the card colour. Draws nothing at width 0.
+  function drawFrame(context, { x, y, size, color, spacing = PRINT_SPACING }) {
+    const width = mmToPixels(spacing.frameWidth);
+    if (width <= 0) return;
+    const offset = mmToPixels(spacing.frameGap) + width / 2;
+    context.strokeStyle = color;
+    context.lineWidth = width;
+    context.strokeRect(x - offset, y - offset, size + 2 * offset, size + 2 * offset);
+  }
+
+  // Cutting marks in the printer padding, in line with the centre of every bridge and
+  // half a gap outside the outer cards, so all cut cards end up the same size.
+  // Lines listed in foldColumns (0 = left edge) are dashed: fold there instead of cutting.
+  function drawCutMarks(context, {
+    pageWidth, pageHeight, margin, gap, cardSize, columns, rows, color, foldColumns = [], spacing = PRINT_SPACING
+  }) {
+    const around = spacing.frameGap + spacing.frameWidth;
+    const length = mmToPixels(spacing.cutMarkLength);
+    const clearance = mmToPixels(spacing.cutMarkClearance);
+    const lineAt = index => mmToPixels(margin + index * (cardSize + gap) - gap / 2);
+    const startBefore = mmToPixels(margin - around) - clearance;
+    const rightStart = pageWidth - startBefore;
+    const bottomStart = mmToPixels(margin + rows * (cardSize + gap) - gap + around) + clearance;
+    const segment = (fromX, fromY, toX, toY) => {
+      context.beginPath();
+      context.moveTo(fromX, fromY);
+      context.lineTo(toX, toY);
+      context.stroke();
+    };
+    context.save();
+    context.strokeStyle = color;
+    context.lineWidth = mmToPixels(spacing.cutMarkWidth);
+    for (let column = 0; column <= columns; column += 1) {
+      const lineX = lineAt(column);
+      context.setLineDash(foldColumns.includes(column) ? [length / 6, length / 6] : []);
+      segment(lineX, Math.max(0, startBefore - length), lineX, startBefore);
+      segment(lineX, bottomStart, lineX, Math.min(pageHeight, bottomStart + length));
+    }
+    context.setLineDash([]);
+    for (let row = 0; row <= rows; row += 1) {
+      const lineY = lineAt(row);
+      segment(Math.max(0, startBefore - length), lineY, startBefore, lineY);
+      segment(rightStart, lineY, Math.min(pageWidth, rightStart + length), lineY);
+    }
+    context.restore();
+  }
+
   window.chronoCardRenderer = {
     drawFront,
     drawBackBase,
+    drawFrame,
+    drawCutMarks,
+    printSpacing,
+    PRINT_SPACING,
     pixelsForMillimeters: millimeters => Math.round(millimeters * PDF_DPI / 25.4)
   };
 })();
