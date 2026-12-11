@@ -26,8 +26,16 @@
       paddingBottom: 8,            // last stat to card edge
       textOffsetY: 0,              // moves title and artist; positive is down
       playlist: { fontSize: 8, alpha: 0.40 },
-      title: { fontSize: pt(16), fontWeight: 700, maxLines: 2, lineHeight : pt(10) * 1.5 },
-      artist: { fontSize: pt(8), maxLines: 2, alpha: 0.72, monochromeColor: '#444444', lineHeight : pt(10) * 0.9},
+      // Title and artist font size by number of data rows (0 to 3).
+      textSizes: {
+        0: { title: pt(20), artist: pt(10) },
+        1: { title: pt(16), artist: pt(8) },  // one or two values
+        2: { title: pt(16), artist: pt(8) },  // three or four values
+        3: { title: pt(12), artist: pt(6) }   // five or more values
+      },
+      // The title shrinks from its textSizes value down to minFontSize until it fits.
+      title: { fontWeight: 700, maxLines: 2, lineHeightFactor: 0.9, minFontSize: pt(8) }, // line height relative to font size
+      artist: { maxLines: 2, alpha: 0.72, monochromeColor: '#444444', lineHeightFactor: 1.1 },
       titleArtistGap: pt(2), // title and artist lines
       divider: {
         height: 6,                 // space reserved for line and marker
@@ -77,7 +85,7 @@
     frameBleed: 0,         // extra black past the cut line, so an off cut shows no white; layout unchanged
     bridge: 4.5,             // white between two frames, cut (or folded) in its centre
     foldClearance: 1,      // white between the frame and a fold line (single-sided); no bleed there
-    cutMarkLength: 1.5,      // length of each cutting mark
+    cutMarkLength: 1,      // length of each cutting mark
     cutMarkClearance: 3, // white between a cutting mark and the frame area
     cutMarkWidth: 0.2      // line width of the cutting marks
   };
@@ -166,9 +174,37 @@
     context.restore();
   }
 
+  // Title and artist styles with font size and line height for this many values.
+  function textStyles(entryCount) {
+    const { textSizes, title, artist } = CARD_STYLE.front;
+    const sizes = textSizes[Math.min(3, Math.ceil(entryCount / 2))];
+    const sized = (style, fontSize) => ({ ...style, fontSize, lineHeight: fontSize * style.lineHeightFactor });
+    return { title: sized(title, sizes.title), artist: sized(artist, sizes.artist) };
+  }
+
+  // Largest title size at which the text fits into maxLines without splitting a word.
+  // At minFontSize, wrapText splits long words and adds an ellipsis as a last resort.
+  function fitTitle(context, text, maxWidth, title, fontFamily) {
+    const words = String(text ?? '').trim().split(/\s+/).filter(Boolean);
+    let fontSize = title.fontSize;
+    for (;;) {
+      context.font = `${title.fontWeight} ${fontSize}px ${fontFamily}`;
+      const fitsCompletely = words.every(word => fits(context, word, maxWidth))
+        && wrapText(context, text, maxWidth, Infinity).length <= title.maxLines;
+      if (fitsCompletely || fontSize <= title.minFontSize) break;
+      fontSize = Math.max(title.minFontSize, fontSize - 0.5);
+    }
+    return {
+      style: { ...title, fontSize, lineHeight: fontSize * title.lineHeightFactor },
+      font: context.font,
+      lines: wrapText(context, text, maxWidth, title.maxLines)
+    };
+  }
+
   // Vertical positions of the title block, divider and (single) stat value.
-  function frontLayout({ size, titleLineCount, artistLineCount, entryCount, statRowHeight }) {
-    const { paddingTop, paddingBottom, textOffsetY, titleArtistGap, playlist, title, artist, divider, stats, singleStat } = CARD_STYLE.front;
+  function frontLayout({ size, title, titleLineCount, artistLineCount, entryCount, statRowHeight }) {
+    const { paddingTop, paddingBottom, textOffsetY, titleArtistGap, playlist, divider, stats, singleStat } = CARD_STYLE.front;
+    const { artist } = textStyles(entryCount);
     const titleHeight = titleLineCount * title.lineHeight;
     const gap = artistLineCount ? titleArtistGap : 0;
     const artistHeight = artistLineCount * artist.lineHeight;
@@ -216,8 +252,8 @@
     const singleStat = entries.length === 1;
     const valueStyle = singleStat ? style.singleStat : stats;
     const statRowHeight = Math.max(stats.iconSize, stats.fontSize * stats.rowHeightFactor);
-    const titleFont = `${style.title.fontWeight} ${style.title.fontSize}px ${palette.font}`;
-    const artistFont = `${style.artist.fontSize}px ${palette.font}`;
+    const { title: baseTitle, artist: artistStyle } = textStyles(entries.length);
+    const artistFont = `${artistStyle.fontSize}px ${palette.font}`;
 
     context.fillStyle = colors.background;
     context.fillRect(0, 0, size, size);
@@ -232,12 +268,13 @@
     context.fillText(playlistTitle, centerX, style.paddingTop + style.playlist.fontSize / 2);
     context.globalAlpha = 1;
 
-    context.font = titleFont;
-    const titleLines = wrapText(context, song.title, contentWidth, style.title.maxLines);
+    const { style: title, font: titleFont, lines: titleLines } =
+      fitTitle(context, song.title, contentWidth, baseTitle, palette.font);
     context.font = artistFont;
-    const artistLines = wrapText(context, artist, contentWidth, style.artist.maxLines);
+    const artistLines = wrapText(context, artist, contentWidth, artistStyle.maxLines);
     const { titleTop, artistTop, footerTop, statCenterY } = frontLayout({
       size,
+      title,
       titleLineCount: titleLines.length,
       artistLineCount: artistLines.length,
       entryCount: entries.length,
@@ -246,11 +283,11 @@
 
     context.fillStyle = colors.foreground;
     context.font = titleFont;
-    titleLines.forEach((text, index) => context.fillText(text, centerX, titleTop + style.title.lineHeight * (index + 0.5)));
+    titleLines.forEach((text, index) => context.fillText(text, centerX, titleTop + title.lineHeight * (index + 0.5)));
     context.globalAlpha = monochrome ? 1 : style.artist.alpha;
     context.fillStyle = monochrome ? style.artist.monochromeColor : colors.foreground;
     context.font = artistFont;
-    artistLines.forEach((text, index) => context.fillText(text, centerX, artistTop + style.artist.lineHeight * (index + 0.5)));
+    artistLines.forEach((text, index) => context.fillText(text, centerX, artistTop + artistStyle.lineHeight * (index + 0.5)));
     context.globalAlpha = 1;
 
     if (!entries.length) return;
