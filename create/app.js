@@ -7,6 +7,7 @@ import { initCardPreviewInteraction, scheduleCardPreview } from './card-preview.
 import { persistSongs, playlistSessionId, rememberSessionId, saveCard } from './cards-db.js';
 import { formatReleaseDate, spotifyPlaylistId, spotifyTrackIdFromUrl, splitArtists } from './format.js';
 import { enrichOriginalReleaseDates } from './musicbrainz.js';
+import { enrichWordCounts } from './lyrics.js';
 import { createCardsPdf, shareOrDownloadPdf } from './pdf.js';
 import { loadPreviewApi } from './preview-player.js';
 import { initSongList, renderSongList, sanitizeFilters } from './song-list.js';
@@ -210,7 +211,8 @@ async function loadPlaylist() {
     showSongList();
     savePlaylistState();
     say(t('create.checkingDates'));
-    enrichOriginalReleaseDates();
+    await enrichOriginalReleaseDates();
+    await enrichWordCounts();
   } catch (error) {
     if (!(error instanceof SignInRequired)) throw error;
     sessionStorage.removeItem('token');

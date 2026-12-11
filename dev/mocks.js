@@ -389,6 +389,10 @@
       await latency();
       return musicBrainz(url);
     }
+    if (url.hostname === 'lrclib.net') {
+      await latency();
+      return { plainLyrics: 'Sample lyrics for testing word count' };
+    }
     return realFetch(input, init);
   };
 

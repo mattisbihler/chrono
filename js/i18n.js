@@ -142,7 +142,7 @@
       'create.option.streams': 'Spotify streams*',
       'create.option.unitsSold': 'Units sold*',
       'create.option.peakChart': 'Peak chart position*',
-      'create.option.wordCount': 'Song word count*',
+      'create.option.wordCount': 'Song word count',
       'create.option.earnings': 'Estimated earnings*',
       'create.cardDataNote': '* Not pulled automatically; use AI export to research these. Missing values show as —.',
       'create.cardPreview': 'Card preview',
@@ -261,7 +261,14 @@
       'preview.pause': 'Pause preview of {title}',
       'preview.playFailed': 'The Spotify preview could not be played.',
       'preview.initFailed': 'Spotify previews could not be initialized.',
-      'preview.loadFailed': 'Spotify previews could not be loaded.'
+      'preview.loadFailed': 'Spotify previews could not be loaded.',
+
+      'lyrics.checking': 'Checking song word counts…',
+      'lyrics.progress': 'Checking song word counts… {checked}/{total}',
+      'lyrics.updatedUnavailable': p => `Updated ${p.updated} song word ${plural(p.updated, 'count', 'counts')} from lyrics; ${p.unavailable} lookup${plural(p.unavailable, '', 's')} unavailable.`,
+      'lyrics.updated': p => `Updated ${p.updated} song word ${plural(p.updated, 'count', 'counts')} from lyrics.`,
+      'lyrics.unavailable': p => `Lyrics lookup was unavailable for ${p.unavailable} song${plural(p.unavailable, '', 's')}.`,
+      'lyrics.noMatches': 'No matching lyrics found for word counts.',
     },
 
     de: {
@@ -393,7 +400,7 @@
       'create.option.streams': 'Spotify-Streams*',
       'create.option.unitsSold': 'Verkaufte Einheiten*',
       'create.option.peakChart': 'Höchste Chart\u00adposition*',
-      'create.option.wordCount': 'Wortanzahl im Song*',
+      'create.option.wordCount': 'Wortanzahl im Song',
       'create.option.earnings': 'Geschätzte Einnahmen*',
       'create.cardDataNote': '* Wird nicht automatisch geladen; recherchiere diese Werte mit dem KI-Export. Fehlende Werte erscheinen als —.',
       'create.cardPreview': 'Kartenvorschau',
@@ -512,7 +519,14 @@
       'preview.pause': 'Vorschau von {title} pausieren',
       'preview.playFailed': 'Die Spotify-Vorschau konnte nicht abgespielt werden.',
       'preview.initFailed': 'Spotify-Vorschauen konnten nicht gestartet werden.',
-      'preview.loadFailed': 'Spotify-Vorschauen konnten nicht geladen werden.'
+      'preview.loadFailed': 'Spotify-Vorschauen konnten nicht geladen werden.',
+
+      'lyrics.checking': 'Wortanzahlen der Songs werden geprüft…',
+      'lyrics.progress': 'Wortanzahlen der Songs werden geprüft… {checked}/{total}',
+      'lyrics.updatedUnavailable': p => `${p.updated} ${plural(p.updated, 'Wortanzahl', 'Wortanzahlen')} aus Songtexten aktualisiert; ${p.unavailable} ${plural(p.unavailable, 'Abfrage', 'Abfragen')} nicht verfügbar.`,
+      'lyrics.updated': p => `${p.updated} ${plural(p.updated, 'Wortanzahl', 'Wortanzahlen')} aus Songtexten aktualisiert.`,
+      'lyrics.unavailable': p => `Die Songtext-Abfrage war für ${p.unavailable} ${plural(p.unavailable, 'Song', 'Songs')} nicht verfügbar.`,
+      'lyrics.noMatches': 'Keine passenden Songtexte für die Wortanzahl gefunden.',
     }
   };
 
