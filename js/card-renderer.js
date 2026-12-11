@@ -45,14 +45,14 @@
         markerY: 0.5               // marker top inside that space
       },
       stats: {                     // two or more values
-        fontSize: pt(12),
+        fontSize: pt(10),
         fontWeight: 600,
         top: 16,                   // divider top to first row
         rowGap: 4,
         rowHeightFactor: 1.1,      // row height relative to fontSize (at least iconSize)
-        iconSize: 16,
+        iconSize: 14,
         iconWeight: 300,
-        iconGap: 6,                // icon to value
+        iconGap: 5,                // icon to value
         cellPadding: 8             // free space at the right of each column
       },
       singleStat: {                // exactly one value
