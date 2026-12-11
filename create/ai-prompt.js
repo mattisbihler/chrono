@@ -67,13 +67,13 @@ export function buildAiPrompt({ songs, startIndex, size, types, yearOnly }) {
   const researchRules = noSearch
     ? [
       '- Do not search the web, use external sources, or perform any other research. Answer using only your existing knowledge.',
-      '- If you do not know a value or are not confident in it, return null.'
+      '- If you do not know a value or are not confident in it, make a guess as good as possible'
     ]
     : [
       hasDate && `- Release date: For well-known songs, answer from your own knowledge without searching${yearOnly ? '' : ' if you are sure of both month and year'}. Search only if you are unsure, the song is obscure, or it may be newer than your knowledge.`,
       types.some(type => type.id !== 'release-date') && '- Other data: Use your knowledge only for stable facts you are confident about. Search for anything that changes over time (counts, sales, chart positions, earnings), preferring official sources.',
       '- Answer what you know first, then search only to fill gaps.',
-      '- If you are really unshure, make a good guess and add a *'
+      '- If you do not know a value or are not confident in it, make a guess as good as possible'
     ];
 
   const fieldRules = [
