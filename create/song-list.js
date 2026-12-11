@@ -11,6 +11,7 @@ import {
 } from './preview-player.js';
 import { $, clearRowMessage, placeRowMessage, sayAtRow, state, t } from './state.js';
 import { scheduleSave } from './storage.js';
+import { invalidateAiPrompt, renderAiBatches } from './ai-prompt.js';
 
 // Stored filter value for missing data; shown in the page language.
 const UNKNOWN = 'Unknown';
@@ -320,6 +321,8 @@ function onRowChange(event) {
 
   if (input.dataset.role === 'song-include') {
     song.selected = input.checked;
+    invalidateAiPrompt(t('ai.batchChanged'));
+    renderAiBatches();
     renderDataViews();
     updateSelectAllButton(visibleSongs());
     scheduleCardPreview();
@@ -389,6 +392,8 @@ export function initSongList() {
     const visible = visibleSongs();
     const select = visible.some(({ song }) => !song.selected);
     visible.forEach(({ song }) => { song.selected = select; });
+    invalidateAiPrompt(t('ai.batchChanged'));
+    renderAiBatches();
     renderSongList();
   });
   $('toggle-year-filters').addEventListener('click', () => {

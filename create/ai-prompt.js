@@ -25,7 +25,8 @@ export function isBatchSize(value) {
 
 function batchSize() {
   const value = $('ai-batch-size').value;
-  return value === 'all' ? Math.max(state.songs.length, 1) : Number(value);
+  const selectedCount = state.songs.filter(song => song.selected).length;
+  return value === 'all' ? Math.max(selectedCount, 1) : Number(value);
 }
 
 function batchStart() {
@@ -36,9 +37,11 @@ function batchStart() {
 // Always English, whatever the page language: it uses the English `label` of each type.
 export function buildAiPrompt({ songs, startIndex, size, types, yearOnly }) {
   const hasType = id => types.some(type => type.id === id);
-  const tracks = songs.slice(startIndex, startIndex + size).map((song, offset) => (
-    { id: startIndex + offset + 1, name: song.title, artist: song.artist }
-  ));
+  const tracks = songs.slice(startIndex, startIndex + size).map((entry, offset) => {
+    const song = entry.song ?? entry;
+    const index = entry.index ?? (startIndex + offset);
+    return { id: index + 1, name: song.title, artist: song.artist };
+  });
 
   const fields = responseFields(types, yearOnly);
   const hasField = pattern => fields.some(field => pattern.test(field));
@@ -70,7 +73,7 @@ export function buildAiPrompt({ songs, startIndex, size, types, yearOnly }) {
       hasDate && `- Release date: For well-known songs, answer from your own knowledge without searching${yearOnly ? '' : ' if you are sure of both month and year'}. Search only if you are unsure, the song is obscure, or it may be newer than your knowledge.`,
       types.some(type => type.id !== 'release-date') && '- Other data: Use your knowledge only for stable facts you are confident about. Search for anything that changes over time (counts, sales, chart positions, earnings), preferring official sources.',
       '- Answer what you know first, then search only to fill gaps.',
-      '- If a value is still uncertain after research, return null.'
+      '- If you are really unshure, make a good guess and add a *'
     ];
 
   const fieldRules = [
@@ -110,19 +113,22 @@ ${JSON.stringify(tracks, null, 2)}`;
 
 export function renderAiBatches() {
   const select = $('ai-batch');
+  const previousValue = select.value;
+  const selectedCount = state.songs.filter(song => song.selected).length;
   const size = batchSize();
-  const count = Math.ceil(state.songs.length / size);
-  $('ai-batch-picker').hidden = $('ai-batch-size').value === 'all';
-  select.replaceChildren(...Array.from({ length: count }, (_, batch) => {
+  const count = Math.ceil(selectedCount / size);
+  $('ai-batch-picker').hidden = $('ai-batch-size').value === 'all' || count === 0;
+  const options = Array.from({ length: count }, (_, batch) => {
     const start = batch * size;
     const option = document.createElement('option');
     option.value = String(start);
     option.textContent = t('ai.batch', {
-      number: batch + 1, start: start + 1, end: Math.min(start + size, state.songs.length)
+      number: batch + 1, start: start + 1, end: Math.min(start + size, selectedCount)
     });
     return option;
-  }));
-  select.value = '0';
+  });
+  select.replaceChildren(...options);
+  select.value = options.some(option => option.value === previousValue) ? previousValue : '0';
 }
 
 // Hides the response field; a new prompt has to be copied first.
@@ -143,20 +149,27 @@ export function invalidateAiPrompt(message, statusId = 'ai-prompt-status') {
 }
 
 async function copyAiPrompt() {
-  $('ai-response').hidden = false;
   sayAt('export-settings-status', '');
   sayAt('ai-import-status', '');
   setPromptStatus('');
+  const selected = state.songs
+    .map((song, index) => ({ song, index }))
+    .filter(({ song }) => song.selected);
+  if (!selected.length) {
+    setPromptStatus(t('create.selectSong'));
+    return;
+  }
+  $('ai-response').hidden = false;
   const types = aiPromptTypes();
   const { yearOnly } = state.settings;
   const startIndex = batchStart();
   const size = batchSize();
-  const songIndices = state.songs.slice(startIndex, startIndex + size).map((_, offset) => startIndex + offset);
+  const songIndices = selected.slice(startIndex, startIndex + size).map(({ index }) => index);
   state.aiPrompt = { selectedTypes: types, yearOnly, songIndices };
   try {
-    await navigator.clipboard.writeText(buildAiPrompt({ songs: state.songs, startIndex, size, types, yearOnly }));
+    await navigator.clipboard.writeText(buildAiPrompt({ songs: selected, startIndex, size, types, yearOnly }));
     const batchNumber = Math.floor(startIndex / size) + 1;
-    const batchCount = Math.ceil(state.songs.length / size);
+    const batchCount = Math.ceil(selected.length / size);
     setPromptStatus(t('ai.copied', { number: batchNumber, count: batchCount }));
   } catch {
     setPromptStatus(t('ai.clipboardFailed'));
