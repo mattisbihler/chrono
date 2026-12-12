@@ -34,8 +34,8 @@
         3: { title: pt(12), artist: pt(6) }   // five or more values
       },
       // The title shrinks from its textSizes value down to minFontSize until it fits.
-      title: { fontWeight: 700, maxLines: 2, lineHeightFactor: 0.9, minFontSize: pt(8) }, // line height relative to font size
-      artist: { maxLines: 2, alpha: 0.72, monochromeColor: '#444444', lineHeightFactor: 1.1 },
+      title: { fontWeight: 700, maxLines: 2, lineHeightFactor: 1, minFontSize: pt(8) }, // line height relative to font size
+      artist: { maxLines: 2, alpha: 0.72, monochromeColor: '#444444', lineHeightFactor: 1 },
       titleArtistGap: pt(2), // title and artist lines
       divider: {
         height: 6,                 // space reserved for line and marker
@@ -52,11 +52,13 @@
         rowHeightFactor: 1.1,      // row height relative to fontSize (at least iconSize)
         iconSize: 14,
         iconWeight: 300,
-        iconGap: 5,                // icon to value
-        cellPadding: 8             // free space at the right of each column
+        iconGap: 3,                // icon to value
+        cellPadding: 3,            // free space between the left and right column
+        minFontSize: pt(8)         // long values shrink down to this before being cut
       },
       singleStat: {                // exactly one value
         fontSize: pt(22),
+        minFontSize: pt(14),       // long values shrink down to this before being cut
         fontWeight: 600,
         capHeight: 0.72            // approximate digit height relative to fontSize
       }
@@ -152,16 +154,42 @@
     return lines;
   }
 
-  function drawDataIcon(context, id, x, y, color) {
+  // Fits a stat value on one line: shrinks the font down to minFontSize, then cuts
+  // between characters (not at spaces, which would drop whole words) and adds an
+  // ellipsis. Leaves context.font set to the size to draw with.
+  function fitValue(context, value, maxWidth, { fontWeight, fontSize, minFontSize }, fontFamily) {
+    const text = String(value ?? '').trim().replace(/\s+/g, ' ');
+    let size = fontSize;
+    for (;;) {
+      context.font = `${fontWeight} ${size}px ${fontFamily}`;
+      if (fits(context, text, maxWidth)) return text || '—';
+      if (size <= minFontSize) break;
+      size = Math.max(minFontSize, size - 0.5);
+    }
+    const characters = Array.from(text);
+    const cut = () => `${characters.join('').trimEnd()}…`;
+    while (characters.length && !fits(context, cut(), maxWidth)) characters.pop();
+    return cut();
+  }
+
+  // Alphabetic baseline that puts the visible shape of `sample` (in the current font)
+  // in the middle of centerY. The 'middle' baseline can't be used for this: it centres
+  // the font's em box, which sits differently in every font.
+  function centredBaseline(context, sample, centerY) {
+    context.textBaseline = 'alphabetic';
+    const { actualBoundingBoxAscent, actualBoundingBoxDescent } = context.measureText(sample);
+    return centerY + (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2;
+  }
+
+  function drawDataIcon(context, id, x, centerY, color) {
     const symbol = CARD_DATA_SYMBOLS[id];
     if (!symbol) return;
     context.save();
     const { iconSize, iconWeight } = CARD_STYLE.front.stats;
     context.font = `${iconWeight} ${iconSize}px "Material Symbols Sharp"`;
     context.textAlign = 'center';
-    context.textBaseline = 'middle';
     context.fillStyle = color;
-    context.fillText(symbol, x + iconSize / 2, y + iconSize / 2);
+    context.fillText(symbol, x + iconSize / 2, centredBaseline(context, symbol, centerY));
     context.restore();
   }
 
@@ -250,7 +278,6 @@
     const centerX = size / 2;
     const contentWidth = size - 2 * insetX;
     const singleStat = entries.length === 1;
-    const valueStyle = singleStat ? style.singleStat : stats;
     const statRowHeight = Math.max(stats.iconSize, stats.fontSize * stats.rowHeightFactor);
     const { title: baseTitle, artist: artistStyle } = textStyles(entries.length);
     const artistFont = `${artistStyle.fontSize}px ${palette.font}`;
@@ -307,9 +334,8 @@
 
     // Card data: one large centered value, or a two-column grid of icon + value.
     context.fillStyle = colors.foreground;
-    context.font = `${valueStyle.fontWeight} ${valueStyle.fontSize}px ${palette.font}`;
     if (singleStat) {
-      const valueText = wrapText(context, entries[0].value, contentWidth, 1)[0] || '—';
+      const valueText = fitValue(context, entries[0].value, contentWidth, style.singleStat, palette.font);
       context.fillText(valueText, centerX, statCenterY);
       return;
     }
@@ -319,9 +345,12 @@
     entries.forEach(({ id, value }, index) => {
       const left = insetX + cellWidth * (index % 2);
       const cellTop = footerTop + stats.top + Math.floor(index / 2) * (statRowHeight + stats.rowGap);
-      const valueText = wrapText(context, value, valueWidth, 1)[0] || '—';
-      drawDataIcon(context, id, left, cellTop + (statRowHeight - stats.iconSize) / 2, iconColor);
-      context.fillText(valueText, left + stats.iconSize + stats.iconGap, cellTop + statRowHeight / 2);
+      const valueText = fitValue(context, value, valueWidth, stats, palette.font);
+      // Measured on a digit, so commas or descenders in a value don't move its baseline.
+      const valueBaselineOffset = centredBaseline(context, '0', 0);
+      const rowCenter = cellTop + statRowHeight / 2;
+      drawDataIcon(context, id, left, rowCenter, iconColor);
+      context.fillText(valueText, left + stats.iconSize + stats.iconGap, rowCenter + valueBaselineOffset);
     });
   }
 
