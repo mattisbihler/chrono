@@ -34,7 +34,9 @@ Each item below is a decision the user made. Do not reverse it.
 - The play icon has square corners and matches the pause icon in shape and visual weight. No icon has rounded corners.
 - The playing indicator uses the same pastel colors as the song cards. Card-data icons use the muted slate-blue color specified in section 7.6.
 - The back button on the create page uses the same component and styling as the back button on the play page. The play page is the reference.
-- If no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
+- Playback goes to this device by default. The app does not search or wait for other devices then; if Spotify is missing, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings.
+- Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
+- While a song loads, the button shows the play icon. The playing indicator is hidden while loading or without a Spotify connection, expands from nothing when the music starts, and shows small grey bars when paused.
 
 ### 2.2 Spotify authentication
 
@@ -418,3 +420,4 @@ Run this before reporting a change as done:
 - 2026-12-10: Open play settings from a landing Settings button at the Back button position; Back from there returns to the landing page.
 - 2026-12-10: Redesign the landing page to match the create page, with full-width actions and playlist rows and hover borders on every button.
 - 2026-12-10: Add English and German interface languages with a language setting in play settings (issue #7).
+- 2026-12-12: Play on this device by default and search for devices only with Automatic; hide the playing indicator and show the play icon until the music starts.

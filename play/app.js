@@ -15,6 +15,7 @@ const FLIP_TO_PLAY_KEY = 'chrono.flipToPlay';
 const CLIP_SECONDS_KEY = 'chrono.clipSeconds';
 const CLIENT_ID_OVERRIDE_KEY = 'chrono.spotifyClientId';
 const CLIENT_ID_USED_KEY = 'chrono.spotifyClientIdUsed';
+const PLAY_DEVICE_KEY = 'chrono.playDevice';
 const AUTH_KEYS = ['access', 'refresh', 'exp', 'verifier', 'state'];
 const PENDING_KEYS = ['pendingCardId', 'pendingTrack', 'pendingView'];
 
@@ -34,11 +35,11 @@ const DEVICE_WAKE_INTERVAL_MS = 750;
 // A device that just received playback needs a moment before it accepts commands.
 const DEVICE_TRANSFER_DELAY_MS = 500;
 // Spotify sometimes accepts a play command without starting playback; check this often.
-const PLAYBACK_CHECK_ATTEMPTS = 3;
-const PLAYBACK_CHECK_INTERVAL_MS = 1000;
+// The first checks come early, so the playing indicator appears soon after the music starts.
+const PLAYBACK_CHECK_DELAYS_MS = [250, 750, 1000, 1000];
 const SPOTIFY_APP_URL = 'spotify://';
 const SPOTIFY_WEB_PLAYER_URL = 'https://open.spotify.com/';
-const DEVICE_ERRORS = ['nodevice', 'deviceunavailable', 'notplaying'];
+const DEVICE_ERRORS = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying'];
 
 // ---------- Helpers ----------
 
@@ -51,6 +52,14 @@ const isCardId = value => CARD_ID_PATTERN.test(value || '');
 const isDeviceError = error => DEVICE_ERRORS.includes(error?.message);
 const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+// The Spotify device type of the device this page runs on.
+function ownDeviceType() {
+  if (!isMobileDevice()) return 'Computer';
+  const agent = navigator.userAgent;
+  const phone = /iPhone|iPod/i.test(agent) || (/Android/i.test(agent) && /Mobile/i.test(agent));
+  return phone ? 'Smartphone' : 'Tablet';
+}
 
 // localStorage with an in-memory copy, so a session keeps working when storage is unavailable.
 const memoryStore = new Map();
@@ -133,10 +142,13 @@ let clipStopFailed = false;
 let playingOtherTrack = false;
 // Set when the track could not start on any device. Play then starts the track again instead of resuming.
 let restartNeeded = false;
-// True while a play command is sent and checked. The clip timer waits until playback has started.
+// True while a play command is sent and checked. Until then the page does not show the song as playing.
 let playbackStarting = false;
+// True once Spotify has the song. The playing indicator is only shown then.
+let connected = false;
 
-let selectedDevice = 'auto';
+// 'own' (this device), 'auto' or a Spotify device ID.
+let selectedDevice = store.get(PLAY_DEVICE_KEY) || 'own';
 let lastDevice = null;
 let spotifyDevices = [];
 
@@ -372,7 +384,10 @@ function throwForPlayerResponse(response) {
   if (response.status === 401) throw new Error('auth');
   if (response.status === 403) throw new Error('premium');
   if (response.status === 429) throw new Error('rate');
-  if (response.status === 404) throw new Error(selectedDevice === 'auto' ? 'nodevice' : 'deviceunavailable');
+  if (response.status === 404) {
+    if (selectedDevice === 'own') throw new Error('noowndevice');
+    throw new Error(selectedDevice === 'auto' ? 'nodevice' : 'deviceunavailable');
+  }
   if (!response.ok) throw new Error('fail');
 }
 
@@ -394,6 +409,14 @@ function preferredDevice(devices) {
     usable.find(device => device.is_active) ||
     usable.find(device => device.id === lastDevice) ||
     usable[0] || null;
+}
+
+// The device this page runs on. Spotify does not say which one that is, so match by device type.
+function ownDevice(devices) {
+  const own = devices.filter(device => !device.is_restricted && device.type === ownDeviceType());
+  return own.find(device => device.id === lastDevice) ||
+    own.find(device => device.is_active) ||
+    own[0] || null;
 }
 
 // Best effort: on phones and tablets, try to open the Spotify app so it registers as a device.
@@ -424,6 +447,13 @@ async function wakeSpotifyAndFindDevice() {
 }
 
 async function targetDeviceId() {
+  if (selectedDevice === 'own') {
+    // Look once and fail right away: no waiting and no switching to other devices.
+    const own = ownDevice(await listDevices());
+    if (!own) throw new Error('noowndevice');
+    lastDevice = own.id;
+    return lastDevice;
+  }
   if (selectedDevice !== 'auto') return selectedDevice;
   const device = preferredDevice(await listDevices());
   if (device) lastDevice = device.id;
@@ -432,13 +462,13 @@ async function targetDeviceId() {
 
 function renderDevices() {
   const select = ui.deviceSelect;
-  select.replaceChildren(new Option(t('settings.automatic'), 'auto'));
+  select.replaceChildren(new Option(t('settings.thisDevice'), 'own'), new Option(t('settings.automatic'), 'auto'));
   spotifyDevices.filter(device => !device.is_restricted).forEach(device => {
     const phone = device.type === 'Smartphone' ? t('settings.phone') : '';
     const active = device.is_active ? t('settings.active') : '';
     select.add(new Option(`${device.name}${phone}${active}`, device.id));
   });
-  if (![...select.options].some(option => option.value === selectedDevice)) selectedDevice = 'auto';
+  if (![...select.options].some(option => option.value === selectedDevice)) selectedDevice = 'own';
   select.value = selectedDevice;
 }
 
@@ -462,10 +492,12 @@ async function changeDevice() {
   const previous = selectedDevice;
   const previousDeviceId = lastDevice;
   selectedDevice = ui.deviceSelect.value;
-  if (selectedDevice === 'auto') {
+  if (selectedDevice === 'own' || selectedDevice === 'auto') {
+    store.set(PLAY_DEVICE_KEY, selectedDevice);
     lastDevice = null;
     return;
   }
+  if (!currentTrackUri) store.set(PLAY_DEVICE_KEY, selectedDevice);
   if (!currentTrackUri) return;
   const device = selectedDevice;
   try {
@@ -473,6 +505,7 @@ async function changeDevice() {
       throwForPlayerResponse(await api('PUT', '/me/player', { device_ids: [device], play: !paused }));
     });
     lastDevice = device;
+    store.set(PLAY_DEVICE_KEY, device);
   } catch (error) {
     selectedDevice = previous;
     lastDevice = previousDeviceId;
@@ -519,6 +552,8 @@ async function sendToDevice(path, body, deviceId, transferFirst = false) {
 async function sendPlayerCommand(path, body, deviceId = lastDevice, transferFirst = false) {
   let response = await sendToDevice(path, body, deviceId, transferFirst);
   if (response.status === 404 && selectedDevice === 'auto') {
+    connected = false;
+    setPauseUi();
     let device = preferredDevice((await listDevices()).filter(item => item.id !== deviceId));
     if (device) response = await sendToDevice(path, body, device.id);
     if (!device || response.status === 404) {
@@ -535,8 +570,8 @@ async function sendPlayerCommand(path, body, deviceId = lastDevice, transferFirs
 // False when Spotify keeps reporting that nothing plays.
 async function playbackStarted(session) {
   const change = localChange;
-  for (let attempt = 0; attempt < PLAYBACK_CHECK_ATTEMPTS; attempt += 1) {
-    await delay(PLAYBACK_CHECK_INTERVAL_MS);
+  for (const wait of PLAYBACK_CHECK_DELAYS_MS) {
+    await delay(wait);
     // The user paused or moved on meanwhile.
     if (session !== trackSession || change !== localChange) return true;
     let state = null;
@@ -566,6 +601,7 @@ async function beginPlayback(session, positionMs = 0) {
   progress.ms = positionMs;
   progress.updatedAt = performance.now();
   playbackStarting = true;
+  connected = false;
   setPauseUi();
   message();
   try {
@@ -587,34 +623,52 @@ async function beginPlayback(session, positionMs = 0) {
   if (session !== trackSession) return false;
   restartNeeded = false;
   clipEnded = false;
+  connected = true;
   setPauseUi();
-  void refreshDevices(true);
+  if (selectedDevice === 'auto') void refreshDevices(true);
   startPlaybackSync();
   return true;
 }
 
-// Updates the UI right away, then asks Spotify. Rolls back if it fails and nothing newer was asked.
+// Pausing updates the UI right away; resuming only once Spotify accepted it.
+// Rolls back if it fails and nothing newer was asked.
 async function requestPaused(requested) {
   if (requested && !paused) progress.ms += performance.now() - progress.updatedAt;
   else if (!requested && paused) progress.updatedAt = performance.now();
+  const session = trackSession;
   paused = requested;
+  if (!requested) playbackStarting = true;
   setPauseUi();
   message();
-  const command = queuePlayerCommand(() =>
-    sendPlayerCommand(requested ? '/me/player/pause' : '/me/player/play'));
+  const command = queuePlayerCommand(async () => {
+    const deviceId = requested ? lastDevice : lastDevice || await targetDeviceId();
+    await sendPlayerCommand(requested ? '/me/player/pause' : '/me/player/play', undefined, deviceId);
+  });
   const change = localChange;
   try {
     await command;
+    if (session === trackSession) {
+      connected = true;
+      if (!requested) progress.updatedAt = performance.now();
+      setPauseUi();
+    }
   } catch (error) {
     if (change !== localChange) return;
-    // Nothing can be playing without a device, so the pause stands. Play then starts the track again.
-    if (requested && isDeviceError(error)) {
+    if (isDeviceError(error)) {
+      connected = false;
       restartNeeded = true;
-      return;
+      setPauseUi();
+      // Nothing can be playing without a device, so the pause stands. Play then starts the track again.
+      if (requested) return;
     }
     paused = !requested;
     setPauseUi();
     throw error;
+  } finally {
+    if (!requested && session === trackSession) {
+      playbackStarting = false;
+      setPauseUi();
+    }
   }
 }
 
@@ -678,6 +732,10 @@ async function startTrack(trackId, card = null) {
   clipStopFailed = false;
   playingOtherTrack = false;
   restartNeeded = false;
+  playbackStarting = false;
+  connected = false;
+  paused = true;
+  setPauseUi();
   try {
     if (!store.get('refresh')) {
       scanner.stop();
@@ -719,6 +777,8 @@ async function startTrack(trackId, card = null) {
 }
 
 async function togglePause() {
+  // The button shows Play while the song loads, so a tap must not pause it.
+  if (playbackStarting) return;
   if (paused && flipToPlayEnabled() && await waitForTurnOver() !== true) return;
   try {
     if (paused) clipStopFailed = false;
@@ -737,6 +797,7 @@ async function togglePause() {
 async function nextCard() {
   history.replaceState({}, '', REDIRECT);
   trackSession += 1;
+  playbackStarting = false;
   if (cancelFaceDownWait) {
     cancelFaceDownWait();
     await startScan();
@@ -770,6 +831,7 @@ async function syncPlayback() {
     const state = response.status === 204 ? null : await response.json();
     if (isStale()) return;
     paused = !state?.is_playing;
+    connected = Boolean(state);
     playingOtherTrack = Boolean(state?.item) && !isCurrentTrack(state.item);
     if (isCurrentTrack(state?.item)) {
       progress.ms = state.progress_ms ?? 0;
@@ -801,9 +863,12 @@ function stopPlaybackSync() {
 // ---------- Card preview ----------
 
 function setPauseUi() {
-  ui.pauseIcon.textContent = paused ? 'play_arrow' : 'pause';
-  ui.pauseButton.setAttribute('aria-label', t(paused ? 'play.play' : 'play.pause'));
-  ui.equalizer.classList.toggle('playing', !paused);
+  const playing = !paused && !playbackStarting;
+  ui.pauseIcon.textContent = playing ? 'pause' : 'play_arrow';
+  ui.pauseButton.setAttribute('aria-label', t(playing ? 'play.pause' : 'play.play'));
+  ui.equalizer.classList.toggle('playing', connected && playing);
+  ui.equalizer.classList.toggle('idle', !connected);
+  ui.equalizer.setAttribute('aria-hidden', String(!connected));
   updateProgressLoop();
   updateClipTimer();
 }
@@ -829,7 +894,7 @@ function labelFlipButton() {
   ui.flipButton.title = label;
 }
 
-const isMarkerMoving = () => !paused && currentView() === 'play' &&
+const isMarkerMoving = () => !paused && !playbackStarting && currentView() === 'play' &&
   cardPreview.isFlipped() && cardPreview.hasMarker();
 
 // Animates the progress marker only while it moves and can be seen.
@@ -975,7 +1040,7 @@ async function startScanWithMessage(text) {
 
 // ---------- Errors ----------
 
-const ERROR_CODES = ['nodevice', 'deviceunavailable', 'notplaying', 'premium', 'rate', 'auth', 'storage', 'network', 'fail'];
+const ERROR_CODES = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying', 'premium', 'rate', 'auth', 'storage', 'network', 'fail'];
 
 // Error messages are internal codes; this turns them into text for the user.
 function errorText(error) {
@@ -1010,6 +1075,8 @@ function signOut() {
   currentTrackUri = null;
   currentCard = null;
   lastDevice = null;
+  connected = false;
+  playbackStarting = false;
   cardPreview.clear();
 }
 

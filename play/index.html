@@ -30,7 +30,7 @@
         <div class="play-card-scene">
           <div class="play-card-face play-card-back" data-role="play-card-back" aria-hidden="false">
             <canvas class="play-card-render" data-role="play-card-back-render" role="img" aria-label="Chrono card back with playback indicator" data-i18n-aria-label="play.cardBack"></canvas>
-            <div class="equalizer" id="equalizer" role="img" aria-label="Playback indicator" data-i18n-aria-label="play.indicator" aria-live="off">
+            <div class="equalizer idle" id="equalizer" role="img" aria-label="Playback indicator" data-i18n-aria-label="play.indicator" aria-live="off" aria-hidden="true">
               <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
           </div>
@@ -62,6 +62,7 @@
         <div class="device-picker">
           <label for="device-select" data-i18n="settings.playOn">Play on</label>
           <select id="device-select" aria-label="Spotify playback device" data-i18n-aria-label="settings.device">
+            <option value="own" data-i18n="settings.thisDevice">This device</option>
             <option value="auto" data-i18n="settings.automatic">Automatic</option>
           </select>
           <button class="device-refresh" id="btn-refresh-devices" type="button" data-i18n="settings.refreshDevices">Refresh devices</button>
