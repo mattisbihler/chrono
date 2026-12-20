@@ -19,7 +19,7 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 
 ```text
 .
-├── index.html            # Landing page (landing.js)
+├── index.html            # Landing page (landing.js, and landing-fan.js for the song cards)
 ├── assets/site.css       # UI styling and print layout
 ├── js/supabase.js        # Supabase client configuration
 ├── js/card-renderer.js   # Canvas card renderer shared by create and play

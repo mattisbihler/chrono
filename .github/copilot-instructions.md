@@ -298,6 +298,9 @@ Define these in `:root` in `assets/site.css`:
 ### 7.10 Landing page
 - Use a black background from the existing dark theme.
 - Show a modest CHRONO wordmark at the top.
+- Between the wordmark and Play, show a clean fan of three popular-song cards, drawn with the shared card renderer so they look identical to generated cards. The lower corners tuck behind Play; the cards never cover a control or text.
+- Songs and pastel colors of the fan are random without duplicates. They change on every reload of the landing page and stay the same when moving between pages. The songs are a fixed list in `landing-fan.js`.
+- The fan is decoration: hidden from screen readers, not focusable or clickable, without animation.
 - Show a Settings button at the top-left, followed by Play and Create New beneath the wordmark and the imported-playlist list.
 - The landing Settings button opens play settings (`play/#settings`). It uses the play page's `settings` icon and sits where the Back buttons sit on other pages. Back from play settings opened this way leads to the landing page; opened from the play page, it returns to play.
 - Landing action buttons use the same height as other app buttons.
@@ -422,3 +425,4 @@ Run this before reporting a change as done:
 - 2026-12-10: Add English and German interface languages with a language setting in play settings (issue #7).
 - 2026-12-12: Play on this device by default and search for devices only with Automatic; hide the playing indicator and show the play icon until the music starts.
 - 2026-12-20: When a working Spotify connection drops with This device selected, retry the same device silently for a few seconds before showing the error; never switch to another device (issue #38).
+- 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).

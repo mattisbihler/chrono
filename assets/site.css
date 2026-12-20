@@ -87,6 +87,9 @@
   --status-height: 1.5em;
   --disabled-opacity: 0.55;
   --landing-logo-size: 1.75rem;
+  --fan-card-size: min(32vw, 220px); /* the whole fan is about 3 cards wide */
+  --fan-card-step: 14deg;
+  --fan-pivot: 420%;                 /* turning point, measured from the top of a card */
 
   /* Play page */
   --viewfinder-size: min(80vw, 360px);
@@ -249,7 +252,29 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-align: center;
 }
 
+/* Decorative fan of song cards. The lower corners of the outer cards tuck behind the Play button. */
+.landing-fan {
+  position: relative;
+  isolation: isolate;
+  height: calc(var(--fan-card-size) * 1.08 - var(--space-8));
+  pointer-events: none;
+}
+.landing-fan-card {
+  position: absolute;
+  top: var(--space-0);
+  left: calc(50% - var(--fan-card-size) / 2);
+  width: var(--fan-card-size);
+  height: var(--fan-card-size);
+  outline: var(--frame-width) solid var(--bg); /* gap between overlapping cards */
+  transform: rotate(calc(var(--fan-position) * var(--fan-card-step)));
+  transform-origin: 50% var(--fan-pivot);
+}
+/* The middle card lies on top, so the title and year of every card stay readable. */
+.landing-fan-card:nth-child(2) { z-index: var(--overlay-layer); }
+
 .landing-actions {
+  position: relative;
+  z-index: var(--overlay-layer);
   display: grid;
   gap: var(--space-2);
 }
