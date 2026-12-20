@@ -46,12 +46,20 @@
   // The rendered card, kept so its label can follow a language change.
   let labelledCard = null;
 
+  // Non-null stats and custom datapoints of the card. selected_data lists the shown ones in order;
+  // cards saved without it show everything they have.
   function statEntries(card) {
-    return STAT_FIELDS.flatMap(([key, id, label, icon, format]) => {
+    const entries = STAT_FIELDS.flatMap(([key, id, label, icon, format]) => {
       const value = card[key];
       if (value === null || value === undefined || value === '') return [];
       return [{ id, label: t(label), icon, value: format(value) }];
-    });
+    }).concat(renderer().readCustomData(card.custom_data)
+      .filter(({ value }) => value)
+      .map(({ key, name, icon, value }) => ({ id: key, label: name, icon, value })));
+    const shown = Array.isArray(card.selected_data)
+      ? [...new Set(card.selected_data)].flatMap(id => entries.find(entry => entry.id === id) || [])
+      : entries;
+    return shown.slice(0, renderer().MAX_CARD_DATA);
   }
 
   function readPalette() {

@@ -82,7 +82,8 @@
   --checkmark-height: 9px;
   --checkmark-stroke: 2px;
   --textarea-min-height: 100px;
-  --year-chart-label-width: 52px;
+  --year-chart-label-width: 72px;
+  --filter-value-max-width: 12rem;
   --filter-name-width: 7.5rem;
   --chart-active-color: var(--card-stat-icon-color); /* filtered distribution line, same blue as the card-data icons */
   --status-height: 1.5em;
@@ -758,6 +759,105 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   content: "";
   transform: rotate(45deg);
 }
+/* The user's own datapoints: a full row each, with a delete button, and a form to add one. */
+.custom-data-option {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+.custom-data-option-name { min-width: 0; overflow-wrap: anywhere; }
+.custom-data-remove {
+  flex: none;
+  width: var(--space-8);
+  min-height: var(--space-8);
+  padding: var(--space-0);
+  display: grid;
+  place-items: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+.custom-data-remove:hover { color: var(--text); }
+.custom-data-add, .custom-data-actions button, .custom-data-confirm button {
+  min-height: var(--space-10);
+  padding: var(--space-2);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+.custom-data-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+.custom-data-form { display: grid; gap: var(--space-3); }
+.custom-data-name {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+.custom-data-name input {
+  width: var(--full-size);
+  min-width: 0;
+  min-height: var(--space-10);
+  padding: var(--space-1) var(--space-3);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-body);
+}
+.custom-data-name input:hover { border-color: var(--border-hover); }
+.custom-data-name input::placeholder { color: var(--text-muted); }
+.custom-data-icon-picker { min-width: 0; margin: var(--space-0); padding: var(--space-0); border: 0; }
+.custom-data-icon-picker legend {
+  padding: var(--space-0) var(--space-0) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+.custom-data-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--space-8), 1fr));
+  gap: var(--space-1);
+}
+.custom-data-icon {
+  position: relative;
+  min-height: var(--space-8);
+  display: grid;
+  place-items: center;
+}
+/* The radio button covers the whole square; the icon lies on top of it. */
+.custom-data-icon input {
+  position: absolute;
+  inset: var(--space-0);
+  width: var(--full-size);
+  height: var(--full-size);
+  margin: var(--space-0);
+  appearance: none;
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.custom-data-icon input:hover { border-color: var(--border-hover); }
+.custom-data-icon input:checked { border-color: var(--text); background: var(--text); }
+.custom-data-icon .material-symbols-sharp { position: relative; pointer-events: none; }
+.custom-data-icon input:checked + .material-symbols-sharp { color: var(--bg); }
+.custom-data-actions, .custom-data-confirm {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.custom-data-confirm p {
+  grid-column: 1 / -1;
+  margin: var(--space-0);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
 .card-data-note {
   margin: var(--space-0);
   color: var(--text-muted);
@@ -859,6 +959,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   cursor: pointer;
 }
 .year-chart-row:hover { color: var(--text); }
+.year-chart-row > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .year-chart-track {
   height: var(--space-2);
   overflow: hidden;
@@ -1006,6 +1107,12 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-bold);
+}
+.year-filter > :first-child {
+  max-width: var(--filter-value-max-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .year-filter-count { color: var(--text-muted); }
 .year-filter[aria-pressed="true"] { border-color: var(--text); background: var(--surface); }

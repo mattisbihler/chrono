@@ -1,7 +1,7 @@
 // The song list: rows with editable card data, search, filters and the distribution chart.
 
 import {
-  CARD_DATA_TYPES, RELEASE_DATE_TYPE, dataPointValue, findCardDataType, selectedCardDataTypes
+  CUSTOM_DATA_LIMITS, RELEASE_DATE_TYPE, cardDataTypes, dataPointValue, findCardDataType, selectedCardDataTypes
 } from './card-data.js';
 import { scheduleCardPreview } from './card-preview.js';
 import { saveCard } from './cards-db.js';
@@ -272,6 +272,14 @@ function makeDataEditor(type, song, index) {
       label: t('list.songLength', { number: index + 1 }),
       placeholder: t('data.lengthPlaceholder')
     });
+  } else if (type.custom) {
+    input = makeInput({
+      field: type.id,
+      value: type.format(song),
+      label: t('list.songField', { number: index + 1, label }),
+      placeholder: label
+    });
+    input.maxLength = CUSTOM_DATA_LIMITS.value;
   } else {
     const value = song[type.property];
     input = makeInput({
@@ -354,6 +362,11 @@ function commitField(song, type, text) {
     if (!text) song.durationMs = null;
     else if (parseDuration(text) === null) return t('list.problemDuration');
     else song.durationMs = parseDuration(text);
+    return null;
+  }
+  if (type.custom) {
+    const { [type.id]: previous, ...rest } = song.customData || {};
+    song.customData = text ? { ...rest, [type.id]: text } : rest;
     return null;
   }
   const decimal = type.editor.decimal === true;
@@ -480,7 +493,7 @@ export function sanitizeFilters(yearFilter, dataFilters) {
   if (typeof yearFilter === 'string') filters['release-date'] = yearFilter;
   if (dataFilters && typeof dataFilters === 'object' && !Array.isArray(dataFilters)) {
     Object.entries(dataFilters).forEach(([typeId, value]) => {
-      if (CARD_DATA_TYPES.some(type => type.id === typeId) && typeof value === 'string') filters[typeId] = value;
+      if (cardDataTypes().some(type => type.id === typeId) && typeof value === 'string') filters[typeId] = value;
     });
   }
   return filters;

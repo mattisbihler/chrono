@@ -14,9 +14,9 @@ function setPromptStatus(text) {
   $('ai-prompt-status').textContent = text;
 }
 
-// Song length comes from Spotify and is never part of a prompt.
+// Song length comes from Spotify and is never part of a prompt. Custom datapoints are entered by hand.
 export function aiPromptTypes(types = selectedCardDataTypes()) {
-  return types.filter(type => type.id !== 'duration');
+  return types.filter(type => type.id !== 'duration' && !type.custom);
 }
 
 export function isBatchSize(value) {
@@ -159,8 +159,12 @@ async function copyAiPrompt() {
     setPromptStatus(t('create.selectSong'));
     return;
   }
-  $('ai-response').hidden = false;
   const types = aiPromptTypes();
+  if (!types.length) {
+    setPromptStatus(t('ai.noTypes'));
+    return;
+  }
+  $('ai-response').hidden = false;
   const { yearOnly } = state.settings;
   const startIndex = batchStart();
   const size = batchSize();

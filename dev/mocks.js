@@ -31,6 +31,7 @@
     nomatch: 'MusicBrainz finds no recordings',
     mberror: 'MusicBrainz answers 503',
     dberror: 'Every Supabase call fails',
+    oldschema: 'The Supabase database has no custom_data and selected_data (schema.sql was not run again)',
     unknowncard: 'Supabase finds no card for any ID',
     nocamera: 'Camera permission is denied',
     slow: 'Every mocked call takes 1.5 seconds',
@@ -123,7 +124,16 @@
     { id: 'MockCard01', track: TRACKS[0], release_date: '6/1984', card_color: '#e8f1f8', spotify_streams: 1250000 },
     { id: 'MockCard02', track: TRACKS[2], release_date: '3/2019', card_color: '#f8e9e9', peak_chart_position: 4 },
     { id: 'MockCard03', track: TRACKS[3], release_date: '1967', card_color: '#f1f0d9', song_word_count: 212 },
-    { id: 'MockCard04', track: TRACKS[1], release_date: '2/2001', card_color: '#e4f1e9', estimated_earnings: 98000.5 }
+    { id: 'MockCard04', track: TRACKS[1], release_date: '2/2001', card_color: '#e4f1e9', estimated_earnings: 98000.5 },
+    // Custom datapoints; the streams are stored but not selected, so the card must not show them.
+    {
+      id: 'MockCard05', track: TRACKS[4], release_date: '9/1991', card_color: '#f1eaf5', spotify_streams: 4200000,
+      custom_data: [
+        { key: 'custom-mockmood', name: 'Mood', icon: 'mood', value: 'Nostalgic' },
+        { key: 'custom-mockcountry', name: 'Country', icon: 'public', value: 'Iceland' }
+      ],
+      selected_data: ['release-date', 'duration', 'custom-mockmood', 'custom-mockcountry']
+    }
   ].map(({ id, track: item, ...fields }, index) => ({
     id,
     spotify_id: item.id,
@@ -141,6 +151,8 @@
     peak_chart_position: null,
     song_word_count: null,
     estimated_earnings: null,
+    custom_data: null,
+    selected_data: null,
     ...fields,
     session_id: 'mock-seed-session',
     created_at: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString()
@@ -403,7 +415,16 @@
   const writeRows = rows => localStorage.setItem(DB_KEY, JSON.stringify(rows));
   const PUBLIC_COLUMNS = ['id', 'spotify_id', 'title', 'artists', 'playlist', 'show_single_artist',
     'is_black_and_white', 'card_color', 'release_date', 'song_length', 'shazam_searches', 'spotify_streams',
-    'units_sold', 'peak_chart_position', 'song_word_count', 'estimated_earnings', 'created_at'];
+    'units_sold', 'peak_chart_position', 'song_word_count', 'estimated_earnings', 'created_at',
+    ...(is('oldschema') ? [] : ['custom_data', 'selected_data'])];
+  const UPDATE_ARGS = ['p_id', 'p_session_id', 'p_title', 'p_artists', 'p_card_color', 'p_show_single_artist',
+    'p_is_black_and_white', 'p_release_date', 'p_song_length', 'p_shazam_searches', 'p_spotify_streams',
+    'p_units_sold', 'p_peak_chart_position', 'p_song_word_count', 'p_estimated_earnings'];
+  // The check constraints of custom_data and selected_data in supabase/schema.sql.
+  const bytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
+  const validCardData = ({ custom_data: custom, selected_data: selected }) =>
+    (custom == null || (Array.isArray(custom) && custom.length <= 20 && bytes(custom) <= 8192)) &&
+    (selected == null || (Array.isArray(selected) && selected.length <= 32 && bytes(selected) <= 2048));
   const dbError = (code, message) => ({ data: null, error: { code, message, details: null, hint: null } });
   const pick = (row, columns) => Object.fromEntries(columns.map(column => [column, row[column] ?? null]));
 
@@ -453,8 +474,15 @@
         return dbError('42501', 'permission denied for table cards');
       }
 
+      const unknown = requested.find(column => !PUBLIC_COLUMNS.includes(column));
+      if (unknown) return dbError('42703', `column cards.${unknown} does not exist`);
+
       let result;
       if (this.action === 'insert') {
+        const unknownKey = this.rows.flatMap(Object.keys)
+          .find(key => key !== 'session_id' && !PUBLIC_COLUMNS.includes(key));
+        if (unknownKey) return dbError('PGRST204', `Could not find the '${unknownKey}' column of 'cards' in the schema cache`);
+        if (!this.rows.every(validCardData)) return dbError('23514', 'new row for relation "cards" violates check constraint');
         const rows = readRows();
         const ids = new Set(rows.map(row => row.id));
         for (const row of this.rows) {
@@ -494,18 +522,38 @@
       const rows = readRows().filter(row => row.session_id === args.p_session_id);
       return { data: rows.map(row => pick(row, PUBLIC_COLUMNS)), error: null };
     }
+    const noFunction = () => dbError('PGRST202', `Could not find the function public.${name} in the schema cache`);
+    if (name === 'set_card_data_for_session' && !is('oldschema')) {
+      const { p_session_id: sessionId, p_selected_data: selected, p_custom_keys: keys } = args;
+      if (!validCardData({ selected_data: selected })) return dbError('23514', 'violates check constraint');
+      const rows = readRows();
+      const owned = rows.filter(row => row.session_id === sessionId);
+      owned.forEach(row => {
+        row.selected_data = selected;
+        row.custom_data = row.custom_data?.filter(entry => keys.includes(entry.key)) ?? null;
+      });
+      writeRows(rows);
+      return { data: owned.length, error: null };
+    }
     if (name === 'update_card_if_owner') {
+      const known = is('oldschema') ? UPDATE_ARGS : [...UPDATE_ARGS, 'p_custom_data', 'p_selected_data'];
+      if (UPDATE_ARGS.some(arg => !(arg in args)) || Object.keys(args).some(arg => !known.includes(arg))) return noFunction();
+      if (!validCardData({ custom_data: args.p_custom_data, selected_data: args.p_selected_data })) {
+        return dbError('23514', 'violates check constraint');
+      }
       const rows = readRows();
       const row = rows.find(item => item.id === args.p_id);
       if (!row || row.session_id !== args.p_session_id) return { data: false, error: null };
       Object.entries(args).forEach(([key, value]) => {
         const column = key.replace(/^p_/, '');
+        // Optional arguments: null keeps the stored value.
+        if (['custom_data', 'selected_data'].includes(column) && value === null) return;
         if (!['id', 'session_id'].includes(column)) row[column] = value;
       });
       writeRows(rows);
       return { data: true, error: null };
     }
-    return dbError('PGRST202', `Could not find the function public.${name}`);
+    return noFunction();
   }
 
   window.supabase = {

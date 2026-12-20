@@ -11,7 +11,7 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 
 ## Features
 
-- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, resolves earliest release dates via MusicBrainz and Spotify, and lays out cards with optional card data (song length, plus stats you research with the built-in AI prompt) as a printable A4 PDF.
+- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, resolves earliest release dates via MusicBrainz and Spotify, and lays out cards with optional card data (song length, stats you research with the built-in AI prompt, and datapoints of your own with a name and icon) as a printable A4 PDF.
 - **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and triggers playback on this device (another one can be chosen in the play settings) without revealing song details on screen.
 - **Zero Backend Server**: Runs entirely as a static site backed by Supabase and Spotify's PKCE OAuth flow.
 
@@ -47,7 +47,7 @@ What is mocked:
 
 - **Spotify sign-in**: both pages start out signed in. When the app asks for a new sign-in, a local *Mock Spotify sign-in* page offers **Agree** and **Cancel**.
 - **Spotify Web API**: any playlist link loads the test playlist *Chrono Mock Mix* (8 songs plus a local file that the app skips, served in pages of 5). It includes a very long title, a song with four artists, a year-only release date and accented names. Devices, playback state, play, pause and device transfer work against a fake player.
-- **Supabase**: a fake client stores cards in `localStorage`. Four cards exist from the start: `MockCard01` to `MockCard04`.
+- **Supabase**: a fake client stores cards in `localStorage`. Five cards exist from the start: `MockCard01` to `MockCard05` (the last one has custom datapoints).
 - **MusicBrainz**: returns matching recordings (including an earlier *live* version the app should ignore) for all test songs except *Glass Lanterns*, which has no match.
 - **Camera**: the scanner sees a generated QR code that cycles through all cards every 5 seconds. Add `?mockcam=MockCard02` to show one card only (`?mockcam=` to cycle again).
 - **Song previews**: the preview buttons on the create page work with a silent fake player.
@@ -76,6 +76,7 @@ Error cases are switched with `?mock=` on any page and stay on for the browser t
 | `nomatch` | MusicBrainz finds nothing |
 | `mberror` | MusicBrainz answers 503 |
 | `dberror` | Every Supabase call fails |
+| `oldschema` | The database was not updated with the current `supabase/schema.sql` |
 | `unknowncard` | Supabase finds no card for any ID |
 | `nocamera` | Camera permission is denied |
 | `slow` | Every mocked call takes 1.5 seconds instead of 120 ms |
@@ -87,7 +88,7 @@ Error cases are switched with `?mock=` on any page and stay on for the browser t
 Because Spotify apps in **Development Mode** are limited to 5 explicitly allowlisted accounts, any public GitHub Pages preview is view-only for external visitors. To play with your own account, deploy your own instance:
 
 1. **Database (Supabase)**
-   - Create a free Supabase project and run `supabase/schema.sql` in the SQL Editor. The script can be run again after it changes.
+   - Create a free Supabase project and run `supabase/schema.sql` in the SQL Editor. The script can be run again after it changes: it upgrades the existing table and keeps all cards. Until then the site still works, but custom datapoints and the selection of shown datapoints are not saved to the database.
    - Note your project URL and **publishable (anon) key** *(never use a `service_role` or secret key)*.
 2. **Spotify Developer App**
    - Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) *(requires Spotify Premium)* with the **Web API** enabled.

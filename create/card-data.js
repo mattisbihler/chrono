@@ -3,7 +3,7 @@
 import {
   formatCompactCurrency, formatCompactNumber, formatDuration, releaseYear
 } from './format.js';
-import { t } from './state.js';
+import { state, t } from './state.js';
 
 export const CARD_COLORS = [
   { value: '#e8f1f8', foreground: '#172f46', name: 'Blue' },
@@ -109,17 +109,51 @@ export const CARD_DATA_TYPES = [
 
 export const RELEASE_DATE_TYPE = CARD_DATA_TYPES[0];
 
-export const CARD_DATA_SYMBOLS = CARD_DATA_TYPES.map(type => type.symbol);
+export const { CUSTOM_DATA_LIMITS, MAX_CARD_DATA } = window.chronoCardRenderer;
+export const MAX_CUSTOM_TYPES = 12;
 
-export function findCardDataType(id) {
-  return CARD_DATA_TYPES.find(type => type.id === id);
+// Definitions of custom datapoints from browser storage or database rows.
+export function readCustomTypes(entries) {
+  return window.chronoCardRenderer.readCustomData(entries)
+    .slice(0, MAX_CUSTOM_TYPES)
+    .map(({ key, name, icon }) => ({ key, name, icon }));
 }
 
-// Types whose checkbox is ticked in Export settings, in CARD_DATA_TYPES order.
+// A custom datapoint in the shape of CARD_DATA_TYPES. It has no AI prompt fields.
+const customCardDataType = ({ key, name, icon }) => ({
+  id: key,
+  custom: true,
+  symbol: icon,
+  label: () => name,
+  uiLabel: () => name,
+  format: song => song.customData?.[key] || ''
+});
+
+// Built-in types, then the user's own, in card order.
+export function cardDataTypes() {
+  return [...CARD_DATA_TYPES, ...state.customTypes.map(customCardDataType)];
+}
+
+export function findCardDataType(id) {
+  return cardDataTypes().find(type => type.id === id);
+}
+
+// Song values of custom datapoints (key -> text) read from a saved song.
+export function readCustomValues(values) {
+  if (!values || typeof values !== 'object') return {};
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => typeof value === 'string' && value));
+}
+
+// Identifies the selection and the custom datapoints, to notice when cards need an update.
+export function cardDataSignature() {
+  return JSON.stringify([selectedCardDataTypes().map(type => type.id), state.customTypes.map(type => type.key)]);
+}
+
+// Types whose checkbox is ticked in Export settings, in card order.
 export function selectedCardDataTypes() {
   const selectedIds = new Set([...document.querySelectorAll('[data-card-data]:checked')]
     .map(input => input.value));
-  return CARD_DATA_TYPES.filter(type => selectedIds.has(type.id));
+  return cardDataTypes().filter(type => selectedIds.has(type.id));
 }
 
 // Value used by the distribution chart and the filters.
@@ -132,6 +166,7 @@ export function dataPointValue(song, type) {
 export function cardDataEntries(song, types, yearOnly) {
   return types.map(type => ({
     id: type.id,
+    icon: type.symbol,
     label: type.label(yearOnly),
     value: type.format(song, yearOnly) || '—'
   }));

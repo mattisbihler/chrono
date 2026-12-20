@@ -2,11 +2,12 @@
 // The literals below are rewritten by .github/workflows/deploy.yml and dev/server.mjs: keep them here.
 
 import { aiPromptTypes, initAiExport, invalidateAiPrompt, isBatchSize, renderAiBatches, resetAiPrompt } from './ai-prompt.js';
-import { CARD_DATA_TYPES, defaultCardColor } from './card-data.js';
+import { CARD_DATA_TYPES, defaultCardColor, readCustomValues } from './card-data.js';
 import { initCardPreviewInteraction, scheduleCardPreview } from './card-preview.js';
 import {
-  linkCards, persistSongs, playlistSessionId, rememberSessionId, saveCard, savesSettled
+  linkCards, persistSongs, playlistSessionId, rememberSessionId, saveCard, savesSettled, scheduleCardDataSync, syncCardData
 } from './cards-db.js';
+import { initCardDataOptions, setCardDataTypes } from './custom-data.js';
 import { formatReleaseDate, spotifyPlaylistId, spotifyTrackIdFromUrl, splitArtists } from './format.js';
 import { enrichOriginalReleaseDates } from './musicbrainz.js';
 import { enrichWordCounts } from './lyrics.js';
@@ -182,6 +183,37 @@ function songFromSpotifyTrack(track, playlistName) {
 const isPlayableTrack = track =>
   track?.type === 'track' && !track.is_local && /^[A-Za-z0-9]+$/.test(track.id || '');
 
+// Loading a playlist again keeps its datapoints: from this browser if it is saved here,
+// otherwise from its cards in the database.
+function previousCardData(playlistId) {
+  let saved = null;
+  try {
+    saved = readPlaylistLibrary().playlists.find(item => item.id === playlistId)?.state;
+  } catch {}
+  return isValidSavedState(saved) ? saved : null;
+}
+
+function adoptCardDataTypes(saved, rows) {
+  if (saved) {
+    setCardDataTypes(saved.settings?.customDataTypes, saved.settings?.cardDataTypes || []);
+    return;
+  }
+  const customEntries = rows.flatMap(row => (Array.isArray(row.custom_data) ? row.custom_data : []));
+  setCardDataTypes(customEntries, rows.find(row => Array.isArray(row.selected_data))?.selected_data || []);
+}
+
+// Custom values that never reached the database come back from the saved playlist.
+function adoptCustomValues(saved, songs) {
+  const unsaved = saved?.settings?.customDataUnsaved === true;
+  const savedValues = new Map(saved?.songs.map(song => [song.spotifyId, readCustomValues(song.customData)]));
+  songs.forEach(song => {
+    const values = savedValues.get(song.spotifyId) || {};
+    if (!Object.keys(values).length || (!unsaved && Object.keys(song.customData || {}).length)) return;
+    song.customData = values;
+    state.customDataUnsaved = true;
+  });
+}
+
 async function loadPlaylist() {
   const url = $('playlist-url').value.trim();
   const playlistId = spotifyPlaylistId(url);
@@ -205,7 +237,13 @@ async function loadPlaylist() {
       return;
     }
     const sessionId = playlistSessionId(playlistId);
-    await persistSongs(songs, { sessionId, playlistName: name });
+    const saved = previousCardData(playlistId);
+    state.savedCardData = null;
+    state.customDataUnsaved = false;
+    await persistSongs(songs, {
+      sessionId, playlistName: name, onOwnedRows: rows => adoptCardDataTypes(saved, rows)
+    });
+    adoptCustomValues(saved, songs);
     // Saved in Supabase: only now replace the active playlist.
     state.loadRevision += 1;
     state.playlist = { id: playlistId, sessionId, name, url };
@@ -219,6 +257,7 @@ async function loadPlaylist() {
     say(t('create.checkingDates'));
     await enrichOriginalReleaseDates();
     await enrichWordCounts();
+    await syncCardData();
   } catch (error) {
     if (!(error instanceof SignInRequired)) throw error;
     sessionStorage.removeItem('token');
@@ -240,6 +279,10 @@ function playlistKey() {
 }
 
 function restoreSettings(settings) {
+  setCardDataTypes(settings.customDataTypes,
+    Array.isArray(settings.cardDataTypes) ? settings.cardDataTypes : ['release-date']);
+  state.savedCardData = typeof settings.savedCardData === 'string' ? settings.savedCardData : null;
+  state.customDataUnsaved = settings.customDataUnsaved === true;
   state.settings = {
     monochrome: settings.monochrome === true,
     duplex: settings.duplex === true,
@@ -253,12 +296,6 @@ function restoreSettings(settings) {
     : 'release-date';
   syncSettingButtons();
 
-  const typeIds = Array.isArray(settings.cardDataTypes) ? settings.cardDataTypes : ['release-date'];
-  const checkboxes = [...document.querySelectorAll('[data-card-data]')];
-  checkboxes.forEach(input => { input.checked = typeIds.includes(input.value); });
-  if (!checkboxes.some(input => input.checked)) {
-    document.querySelector('[data-card-data][value="release-date"]').checked = true;
-  }
   $('song-search').value = typeof settings.songSearch === 'string' ? settings.songSearch : '';
 
   $('ai-years').value = typeof settings.aiResponse === 'string' ? settings.aiResponse : '';
@@ -286,6 +323,7 @@ function upgradeSavedSong({ peakChartName, ...song }, index) {
   song.artists = Array.isArray(song.artists)
     ? song.artists.filter(artist => typeof artist === 'string')
     : splitArtists(song.artist);
+  song.customData = readCustomValues(song.customData);
   song.cardColor ||= defaultCardColor(index);
   song.showSingleArtist = song.showSingleArtist === true ||
     (!Object.hasOwn(song, 'showSingleArtist') && state.settings.singleArtist);
@@ -322,6 +360,7 @@ function restorePlaylist(saved, libraryEntry = null) {
   showSongList();
   savePlaylistState();
   if (key) linkUnsavedSongs();
+  syncCardData();
   return true;
 }
 
@@ -410,18 +449,12 @@ function initExportSettings() {
     invalidateAiPrompt(t('create.dateFormatChanged'), 'export-settings-status');
     renderSongList(); // labels of the date field change
   });
-  document.querySelectorAll('[data-card-data]').forEach(input => {
-    input.addEventListener('change', () => {
-      if (!document.querySelector('[data-card-data]:checked')) {
-        input.checked = true;
-        sayAt('export-settings-status', t('create.selectDatapoint'));
-        return;
-      }
-      if (!invalidateAiPrompt(t('create.datapointsChanged'), 'export-settings-status')) {
-        sayAt('export-settings-status', '');
-      }
-      renderSongList();
-    });
+  initCardDataOptions(() => {
+    if (!invalidateAiPrompt(t('create.datapointsChanged'), 'export-settings-status')) {
+      sayAt('export-settings-status', '');
+    }
+    renderSongList();
+    scheduleCardDataSync(text => sayAt('export-settings-status', text));
   });
 }
 
@@ -446,6 +479,7 @@ async function download() {
       savePlaylistState();
       if (!selected.every(hasCard)) throw new Error(t('create.downloadSaveFailed'));
     }
+    syncCardData(); // retries if the shown datapoints could not be saved before
     await shareOrDownloadPdf(await createCardsPdf(selected));
   } catch (error) {
     if (error.name === 'AbortError') return; // share sheet closed

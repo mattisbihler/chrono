@@ -25,7 +25,7 @@ Each item below is a decision the user made. Do not reverse it.
 
 ### 2.1 Scanner (play page)
 
-- After scanning, replace the camera square with a distinct card preview in the same square. Its back side shows the play indicator instead of a QR code; its turned-over side shows the track title, artist, and non-null card stats. Below it, show square icon-only controls for turning over the card, play/pause, and next card.
+- After scanning, replace the camera square with a distinct card preview in the same square. Its back side shows the play indicator instead of a QR code; its turned-over side shows the track title, artist, and the card's selected, non-null card stats. Below it, show square icon-only controls for turning over the card, play/pause, and next card.
 - Keep the camera viewfinder and post-scan card preview at the same screen position. Match the viewfinder's inner square to the square around the card-back playing indicator.
 - Render the turned-over play-card front with the shared create-preview renderer and Supabase card data. Keep the create QR-card back styling, replacing the QR code with the centered playing indicator.
 - In the normal/back-side view, show only playback controls and the subtle playing indicator. When the card is turned over, show the track title, artist, and any non-null card stats; never show play or cover art.
@@ -65,7 +65,9 @@ Behavior:
 - The select-all toggle selects or deselects all songs currently shown in the list, respecting any active filter or search.
 - Card color mode, black-and-white, and primary-artist display are playlist-wide export settings, not per-song list-item controls.
 - A year distribution of all selected songs is shown at the top of the list.
-- The card-data selector controls which facts appear below the divider on card fronts.
+- The card-data selector controls which facts appear below the divider on card fronts: at most 8, the number that fits. The selection is saved with the cards in Supabase (`selected_data`), so the turned-over play card hides stored values that are not selected. Cards without a saved selection show every non-null value.
+- The user can add datapoints of their own in Export settings, with a name and an icon from a fixed list, and delete them; deleting asks first when songs have values for it. They behave like the built-in datapoints (list fields, filters, card fronts, play card) but are never part of the AI prompt or JSON import. They are saved in Supabase (`custom_data`).
+- The site must keep working with a database on which the current `supabase/schema.sql` was not run yet. Custom datapoints then stay in the browser and the user is told so.
 - Songs can be filtered by year and searched by song title or artist.
 - Selected card-data fields are editable in place in the list, with their corresponding icons. Two data fields sit next to each other; title and artist each keep a full row. Placeholders say what to enter.
 - The filter area stays low however many datapoints are selected: the year row, one row with a datapoint selector, and one row for each other datapoint that is currently filtering.
@@ -278,7 +280,7 @@ Define these in `:root` in `assets/site.css`:
 - Text on pastel: title and selected data in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
 - The divider line has the same color and thickness in color and black-and-white modes. It must stay visible in grayscale.
 - The small square icon has no radius.
-- When multiple card-data values are shown, use Material Symbols Sharp icons: `calendar_today`, `schedule`, `search`, `play_arrow`, `album`, `leaderboard`, `lyrics`, and `attach_money`, in that order. Omit the data icon when exactly one value is shown. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels when icons are present.
+- When multiple card-data values are shown, use Material Symbols Sharp icons: `calendar_today`, `schedule`, `search`, `play_arrow`, `album`, `leaderboard`, `lyrics`, and `attach_money`, in that order. Custom datapoints follow in the order they were added, with an icon from `CUSTOM_DATA_ICONS` in `js/card-renderer.js`; every icon must also be in the sorted `icon_names` list of the Google Fonts links of the create and play pages. Omit the data icon when exactly one value is shown. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels when icons are present.
 - Grid gap between cards on screen: `16px`.
 
 ### 7.7 QR card (back)
@@ -424,3 +426,5 @@ Run this before reporting a change as done:
 - 2026-12-12: Play on this device by default and search for devices only with Automatic; hide the playing indicator and show the play icon until the music starts.
 - 2026-12-20: When a working Spotify connection drops with This device selected, retry the same device silently for a few seconds before showing the error; never switch to another device (issue #38).
 - 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
+- 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
+- 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).

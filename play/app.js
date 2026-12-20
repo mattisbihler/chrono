@@ -23,6 +23,8 @@ const CARD_ID_PATTERN = /^[A-Za-z0-9]{10}$/;
 const CARD_COLUMNS = 'id, spotify_id, title, artists, playlist, show_single_artist, is_black_and_white, card_color, ' +
   'release_date, song_length, shazam_searches, spotify_streams, units_sold, peak_chart_position, ' +
   'song_word_count, estimated_earnings, created_at';
+const CARD_DATA_COLUMNS = ', custom_data, selected_data';
+const UNKNOWN_COLUMN_CODES = ['42703', 'PGRST204'];
 
 const SCAN_COOLDOWN_MS = 10_000;
 const SYNC_INTERVAL_MS = 2500;
@@ -954,6 +956,19 @@ function parseCardId(value) {
 const isValidCard = card => Boolean(card) && typeof card.spotify_id === 'string' &&
   Array.isArray(card.artists) && card.artists.every(artist => typeof artist === 'string');
 
+// False once the database turns out to be older than supabase/schema.sql.
+let hasCardDataColumns = true;
+
+async function fetchCard(cardId) {
+  const query = columns => window.chronoSupabase.from('cards').select(columns).eq('id', cardId).single();
+  if (hasCardDataColumns) {
+    const result = await query(CARD_COLUMNS + CARD_DATA_COLUMNS);
+    if (!UNKNOWN_COLUMN_CODES.includes(result.error?.code)) return result;
+    hasCardDataColumns = false;
+  }
+  return query(CARD_COLUMNS);
+}
+
 async function loadCardById(cardId, fromScan = false) {
   show('scan');
   if (!window.chronoSupabase) {
@@ -961,11 +976,7 @@ async function loadCardById(cardId, fromScan = false) {
     return false;
   }
   try {
-    const { data: card, error } = await window.chronoSupabase
-      .from('cards')
-      .select(CARD_COLUMNS)
-      .eq('id', cardId)
-      .single();
+    const { data: card, error } = await fetchCard(cardId);
     // The scanner was stopped meanwhile, for example by opening the settings.
     if (fromScan && !scanner.isRunning()) return false;
     if (error) {

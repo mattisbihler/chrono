@@ -1,7 +1,7 @@
 // Card drawing (via js/card-renderer.js) and the A4 PDF export.
 
 import {
-  CARD_COLORS, CARD_DATA_SYMBOLS, cardDataEntries, normalizedCardColor, selectedCardDataTypes
+  CARD_COLORS, cardDataEntries, normalizedCardColor, selectedCardDataTypes
 } from './card-data.js';
 import { state, t } from './state.js';
 
@@ -35,7 +35,8 @@ export function cardPixelSize() {
 
 // Waits for the icon font so canvas drawing does not fall back to plain text.
 export async function loadCardIconFont(errorMessage = t('common.materialSymbols')) {
-  const fonts = await document.fonts.load('300 16px "Material Symbols Sharp"', CARD_DATA_SYMBOLS.join(' '));
+  const symbols = selectedCardDataTypes().map(type => type.symbol).join(' ');
+  const fonts = await document.fonts.load('300 16px "Material Symbols Sharp"', symbols);
   if (!fonts.length) throw new Error(errorMessage);
 }
 
