@@ -38,7 +38,7 @@ Each item below is a decision the user made. Do not reverse it.
 - If playback fails while the phone lies face down, play a short error sound. Browsers only allow this after the page was tapped once.
 - If Spotify no longer has the song of a scanned card, say so and keep the card on screen with a Fix card button. The form takes the Spotify link of the right song, optionally new values for the card's selected datapoints, and updates the card in Supabase; the printed title, artists and QR code stay. Only the browser that created the playlist can fix its cards, because `session_id` is the edit secret; elsewhere the message says so.
 - Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
-- While a song loads, the button shows the play icon. The playing indicator is hidden while loading or without a Spotify connection, expands from nothing when the music starts, and shows small grey bars when paused.
+- While a song loads, the button shows the play icon. The playing indicator is hidden while loading or without a Spotify connection, expands from nothing when the music starts, and shows small grey bars when paused. The music counts as started when Spotify accepts the play command, because Spotify can report the song as playing seconds later. If it turns out that nothing plays, the indicator is hidden again.
 
 ### 2.2 Spotify authentication
 
@@ -50,10 +50,10 @@ Each item below is a decision the user made. Do not reverse it.
 ### 2.3 Create page (playlist editor)
 
 Control layout, top to bottom:
-- Top row: Back (left), Download (right).
+- Top row: Back (left), Play without cards and Download (right, in this order).
 - Download is an icon-only square matching the Back button's dimensions and look (see the top bar rule in section 7.4).
-- Export settings are grouped in a collapsed-by-default menu containing card options and card-data selection.
-- AI research-prompt and JSON import tools are grouped in a separate collapsed-by-default dropdown.
+- Card options and card-data selection are grouped in a collapsed-by-default menu titled Card design.
+- AI research-prompt and JSON import tools are grouped in a separate collapsed-by-default dropdown titled AI research. The distribution chart is in one titled Song statistics.
 - Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month.
 - The card-data selector appears above the song list, with release year selected by default.
 - Then the prompt-batch selector and "Copy batch research prompt" button.
@@ -69,15 +69,15 @@ Behavior:
 - Card color mode, black-and-white, and primary-artist display are playlist-wide export settings, not per-song list-item controls.
 - A year distribution of all selected songs is shown at the top of the list.
 - The card-data selector controls which facts appear below the divider on card fronts: at most 8, the number that fits. The selection is saved with the cards in Supabase (`selected_data`), so the turned-over play card hides stored values that are not selected. Cards without a saved selection show every non-null value.
-- The user can add datapoints of their own in Export settings, with a name and an icon from a fixed list, and delete them; deleting asks first when songs have values for it. They behave like the built-in datapoints (list fields, filters, card fronts, play card) but are never part of the AI prompt or JSON import. They are saved in Supabase (`custom_data`).
+- The user can add datapoints of their own in Card design, with a name and an icon from a fixed list, and delete them; deleting asks first when songs have values for it. They behave like the built-in datapoints (list fields, filters, card fronts, play card) but are never part of the AI prompt or JSON import. They are saved in Supabase (`custom_data`).
 - The site must keep working with a database on which the current `supabase/schema.sql` was not run yet. Custom datapoints then stay in the browser and the user is told so.
 - Songs can be filtered by year and searched by song title or artist.
 - Selected card-data fields are editable in place in the list, with their corresponding icons. Two data fields sit next to each other; title and artist each keep a full row. Placeholders say what to enter.
-- The filter area stays low however many datapoints are selected: the year row, one row with a datapoint selector, and one row for each other datapoint that is currently filtering.
+- The filter area shows one horizontally scrollable row for every selected datapoint, all like the release-year row, which comes first and is always there. There is no datapoint selector.
 - The active playlist and song-data edits persist across reloads and navigation. Replace them only after a new playlist is explicitly started and successfully loaded.
 - Opening an imported playlist shows its name in the create-page top bar.
 - New playlists are started from the landing page; do not show a New Playlist button on the create page.
-- Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
+- Loading a playlist uses the Spotify album release dates. Original release dates (MusicBrainz first-release date of the matched recording) and song word counts (LRCLIB) are never looked up automatically: a button beside the datapoint in "Show on card fronts" explains that existing values are replaced, asks for confirmation, and then shows a progress bar. Songs without a match keep their value.
 - "Copy batch research prompt" copies the prompt with the current batch and selected data types, except song length, which is provided by Spotify and must never be included in an AI prompt. The AI receives only each song's original one-based playlist ID, name, and artist. For batches larger than 20 songs, the prompt tells the AI not to search and to answer only from its existing knowledge. For year-only prompts in this no-search mode, the year is the earliest known year the underlying musical work was composed or first released, not the year of a specific performance, recording, cover, or arrangement. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist IDs.
 - Imported JSON is validated against the copied batch's playlist IDs, names, artists, and selected field types. Mismatches are reported to the user. They are not applied silently.
 - The AI prompt wording changes depending on whether Month or Year-only is selected.
@@ -117,10 +117,24 @@ The grid gap between cards on screen is `16px`.
 - When the setting is on but the browser forgot the sensor permission (for example after a reload on an iPhone), ask for it again with a button on the card screen. Do not go back to the camera.
 - The play length is either the whole song or a custom whole number of seconds, starting at 1.
 - Play settings use the same bordered blocks as the export settings on the create page.
+- Play settings do not confirm that a change was saved. Show a message only when something went wrong.
 
 ### 2.8 Language
 
 - The interface is available in English and German. The language setting is in play settings and applies to the landing, play and create pages.
+
+### 2.9 Game without printed cards
+
+- The play button on the create page, left of Download, starts a game with the selected songs on one device. It is part of the play page (`play/#game-setup`, `play/#game`), so the Spotify redirect URIs stay as they are.
+- The setup asks for the number of players or teams (1 to 8), their names, the cards to win (10 by default) and one datapoint per game. Only datapoints selected in Export settings that can be sorted are offered; the user's own ones only when all their values are numbers.
+- Every team has its own timeline, which starts with one random card that counts towards the cards to win. Teams take turns; each song is played once.
+- The game looks like the play page with a timeline at the bottom. The middle of the timeline is where the new card goes. Cards grow near the middle, like in the Apple dock. A small square above the timeline stands for each placed card; tapping it enlarges that card.
+- There is no button for turning over the card. A confirm button replaces Next card. Confirming turns the card over: a correct card gets a green frame and moves into the timeline, a wrong one gets a red frame and is discarded. The next song then starts on its own.
+- Only the order counts. With equal values (as shown on the cards), both sides are correct.
+- The first team with enough cards wins. When all songs are played, the team with the most cards wins.
+- Turning the phone over before playback and the play length also apply to games.
+- Names, cards to win and the timeline layout can be changed in the play settings during a game.
+- On tablets, all timelines can be shown around the screen all the time: two teams opposite each other, up to four teams on four sides. The card faces the team whose turn it is.
 
 ## 3. Working rules for the agent
 
@@ -217,6 +231,8 @@ Define these in `:root` in `assets/site.css`:
 
   /* Card colors */
   --card-artist: #444444;      /* artist text on pastel cards */
+  --result-correct: #5fae83;   /* card reveal of a game only, see section 2.9 */
+  --result-wrong: #d9706c;     /* card reveal of a game only, see section 2.9 */
   --qr-background: #ffffff;    /* exception: QR scanners need maximum contrast. Do not change. */
   /* Pastel accents: --pastel-1 ... --pastel-n. Copy the existing values here (see section 12). */
 
@@ -360,7 +376,7 @@ Run this before reporting a change as done:
 - Making Download replace or alter the on-screen list.
 - Adding any border-radius, box-shadow, or gradient.
 - Using pure #000 or #fff, except `--qr-background`.
-- Adding colors beyond the pastel palette and the muted slate-blue card-data icon color.
+- Adding colors beyond the pastel palette, the muted slate-blue card-data icon color, and the green and red used only for the card reveal of a game (always with a check or cross icon).
 - Reintroducing `makeCircuit()` or circuit decorations.
 - Adding frameworks, libraries, or a build step.
 - Changing the page structure while restyling.
@@ -436,11 +452,17 @@ Run this before reporting a change as done:
 - 2026-12-20: Let the browser that created a card fix its Spotify song and datapoints when the song is gone (issue #45).
 - 2026-12-20: When a working Spotify connection drops with This device selected, retry the same device silently for a few seconds before showing the error; never switch to another device (issue #38).
 - 2026-12-20: Explain accounts that are not on the Spotify allowlist and offer another account (issue #36).
+- 2026-12-20: Rename the create-page sections to Card design, AI research and Song statistics (issue #43).
 - 2026-12-20: Ask for motion sensor access again after a reload instead of returning to the camera (issue #37).
+- 2026-12-20: Look up release dates and word counts only with a button, a confirmation and a progress bar (issue #41).
 - 2026-12-20: Play an error sound when playback fails while the phone lies face down (issue #38).
+- 2026-12-20: Give every selected datapoint its own filter row instead of one row with a datapoint selector; replaces the layout of issue #30 (issue #42).
 - 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
+- 2026-12-20: Show the playing indicator as soon as Spotify accepts the play command (issue #40).
 - 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
+- 2026-12-20: Do not confirm saved play settings with a message (issue #46).
 - 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
 - 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
 - 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
 - 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).
+- 2026-12-20: Add a game without printed cards (section 2.9), with green and red for its card reveal and square indicators above the timeline (issue #44).

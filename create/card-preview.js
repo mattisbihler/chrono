@@ -1,4 +1,4 @@
-// The turnable card preview in Export settings.
+// The turnable card preview in Card design.
 
 import { cardDrawingContext, cardPixelSize, drawCardBack, drawCardFront, loadCardIconFont } from './pdf.js';
 import { sayAt, state, t } from './state.js';

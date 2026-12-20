@@ -27,7 +27,7 @@ The files on disk stay unchanged. `dev/server.mjs` rewrites them while serving:
   - points the Spotify sign-in URL to `/dev/authorize`, a local fake consent page with **Agree** and **Cancel**;
   - `create/app.js` only: replaces the card URL prefix with `http://localhost:<port>/play/?id=`, and the Spotify iFrame API URL with `/dev/spotify-iframe-api.js`.
 
-`dev/mocks.js` overrides `window.fetch` for `accounts.spotify.com/api/token`, `api.spotify.com` and `musicbrainz.org`, and passes every other request through. It also:
+`dev/mocks.js` overrides `window.fetch` for `accounts.spotify.com/api/token`, `api.spotify.com`, `musicbrainz.org` and `lrclib.net`, and passes every other request through. It also:
 
 - defines a fake `window.supabase.createClient` backed by `localStorage`;
 - replaces `navigator.mediaDevices.getUserMedia`;
@@ -59,6 +59,8 @@ If a placeholder or URL the server rewrites is renamed in the app code, the serv
 - `rpc('get_cards_for_session', { p_session_id })`, `rpc('update_card_if_owner', { p_id, p_session_id, ... })` and `rpc('set_card_data_for_session', { p_session_id, p_selected_data, p_custom_keys })`. An unknown function or argument returns `PGRST202`.
 
 **MusicBrainz:** `GET /ws/2/recording/` finds a song by ISRC or title. For each match it returns the original recording, a later reissue, and an earlier *live* recording that the app must ignore.
+
+**LRCLIB:** `GET /api/get` and `/api/search` return made-up lyrics of 101 words for the first song, 102 for the second, and so on. *Glass Lanterns* has none.
 
 **Camera:** a canvas stream showing the QR code of a card URL. It cycles through every card in the fake database every 5 seconds. `?mockcam=MockCard02` shows one card only; `?mockcam=` goes back to cycling.
 
@@ -123,8 +125,10 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `sleepingdevice` | No Spotify devices until the app tries to open Spotify (the hidden `spotify://` frame on phones, or the **Open Spotify** link); 1.5 seconds later the devices appear |
 | `inactivedevice` | Play commands sent to a device that is not active answer 404 until playback is transferred to it with `PUT /v1/me/player` |
 | `silentplay` | The first play command answers 204 but nothing starts playing, like Spotify sometimes does |
+| `lateplayer` | Spotify reports a song as playing only 2.5 seconds after it started |
 | `nomatch` | MusicBrainz finds nothing |
 | `mberror` | MusicBrainz answers 503 |
+| `lyricserror` | LRCLIB answers 503 |
 | `dberror` | Every Supabase call fails |
 | `oldschema` | Supabase has no `custom_data`, `selected_data` and `set_card_data_for_session`, like a live database on which the new `supabase/schema.sql` was not run yet |
 | `unknowncard` | Supabase finds no card for any ID |
@@ -144,6 +148,7 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | Play (scanner) | <http://localhost:8080/play/> |
 | Play (card loaded) | <http://localhost:8080/play/?id=MockCard01> |
 | Play settings | <http://localhost:8080/play/#settings> |
+| Game without cards | Open a saved playlist on the create page and press the play button next to Download |
 | Unknown card | <http://localhost:8080/play/?id=Unknown123> |
 
 ## Card renderer preview

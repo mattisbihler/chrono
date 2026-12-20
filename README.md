@@ -11,8 +11,9 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 
 ## Features
 
-- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, resolves earliest release dates via MusicBrainz and Spotify, and lays out cards with optional card data (song length, stats you research with the built-in AI prompt, and datapoints of your own with a name and icon) as a printable A4 PDF.
+- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, looks up earliest release dates via MusicBrainz and word counts via LRCLIB when you ask for it, and lays out cards with optional card data (song length, stats you research with the built-in AI prompt, and datapoints of your own with a name and icon) as a printable A4 PDF.
 - **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and triggers playback on this device (another one can be chosen in the play settings) without revealing song details on screen.
+- **Play Without Cards**: Plays the selected songs of a playlist on one device, no printing needed. Teams take turns placing each song in their own timeline; on a tablet, all timelines can be shown around the screen.
 - **Zero Backend Server**: Runs entirely as a static site backed by Supabase and Spotify's PKCE OAuth flow.
 
 ## Project Structure
@@ -26,7 +27,7 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 ├── js/card-preview.html  # Dev-only page that live-previews card-renderer.js test cards
 ├── supabase/schema.sql   # Database schema and Row-Level Security policies
 ├── create/               # Playlist import, card-data editor, and PDF export
-├── play/                 # QR camera scanner, blind playback, and play settings (#settings)
+├── play/                 # QR camera scanner, blind playback, play settings (#settings), and games without cards (#game-setup)
 ├── dev/                  # Local server with mocks (not deployed)
 └── docs/mock.md          # How the local mocks work
 ```

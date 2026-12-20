@@ -1,4 +1,4 @@
-// "Show on card fronts" in Export settings: the datapoint checkboxes and the user's own datapoints.
+// "Show on card fronts" in Card design: the datapoint checkboxes and the user's own datapoints.
 
 import { MAX_CARD_DATA, MAX_CUSTOM_TYPES, findCardDataType, readCustomTypes, selectedCardDataTypes } from './card-data.js';
 import { $, sayAt, state, t } from './state.js';

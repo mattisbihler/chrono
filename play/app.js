@@ -1,4 +1,5 @@
 // Play page: scan a Chrono card, load it from Supabase and play the song through the Spotify Web API.
+// Also runs games without printed cards (game.js, game-logic.js, timeline.js).
 // Helpers: motion.js (face-down gate), error-sound.js (sound for errors while face down), scanner.js (camera QR scanner), card-preview.js (card canvas).
 "use strict";
 
@@ -47,7 +48,7 @@ const MAX_CLIP_SECONDS = 3600;
 // Pausing takes effect about half a request after it is sent. Send it that much earlier, up to this limit.
 const MAX_PAUSE_LEAD_MS = 300;
 // Spotify sometimes accepts a play command without starting playback; check this often.
-// The first checks come early, so the playing indicator appears soon after the music starts.
+// The playing indicator does not wait for these checks: Spotify can report the song seconds late.
 const PLAYBACK_CHECK_DELAYS_MS = [250, 250, 500, 1000, 1000];
 const SPOTIFY_APP_URL = 'spotify://';
 const SPOTIFY_WEB_PLAYER_URL = 'https://open.spotify.com/';
@@ -100,12 +101,16 @@ const CLIENT_ID = store.get(CLIENT_ID_OVERRIDE_KEY)?.trim() || DEFAULT_CLIENT_ID
 const ui = {
   main: document.querySelector('main'),
   header: role('play-header'),
-  views: { scan: $('scan'), play: $('play'), settings: $('play-settings'), fix: $('fix-card') },
+  views: {
+    scan: $('scan'), play: $('play'), settings: $('play-settings'), fix: $('fix-card'),
+    'game-setup': $('game-setup-view'), 'game-result': $('game-result-view')
+  },
   message: $('message'),
   openSpotify: role('open-spotify'),
   messageAction: role('message-action'),
   playMessage: role('play-message'),
   settingsMessageSlot: role('settings-message-slot'),
+  gameMessageSlot: role('game-message-slot'),
   deviceStatus: role('device-status'),
   motionStatus: role('motion-status'),
   clipStatus: role('clip-status'),
@@ -138,6 +143,9 @@ const scanner = window.chronoScanner.create({
   onCode: handleScannedCode,
   onError: message
 });
+const game = window.chronoGame.create({
+  store, show, currentView: () => currentView(), message, flipCard: setCardFlipped, playCard: playGameCard, stopMusic
+});
 
 // ---------- State ----------
 
@@ -161,8 +169,10 @@ let playingOtherTrack = false;
 let restartNeeded = false;
 // Like restartNeeded, but only a tap on play starts the track, not coming back to the page.
 let restartOnPlay = false;
-// True while a play command is sent and checked. Until then the page does not show the song as playing.
+// True until Spotify accepted a play command. Until then the page does not show the song as playing.
 let playbackStarting = false;
+// True after that, until Spotify also reports the song as playing. The song counts as playing meanwhile.
+let playbackUnconfirmed = false;
 // True once Spotify has the song. The playing indicator is only shown then.
 let connected = false;
 
@@ -206,6 +216,7 @@ function show(view) {
   ui.header.hidden = view !== 'scan' && view !== 'play';
   ui.main.dataset.view = view;
   placePlayMessage(view);
+  game.shown(view);
   if (view === 'scan') stopPlaybackSync();
   updateProgressLoop();
 }
@@ -222,8 +233,10 @@ function message(text = '', { openSpotify = false, action = null } = {}) {
 
 // The playback message (with its Open Spotify link) sits below the camera or the card controls.
 // In play settings it moves below the device picker, so device problems show next to it.
+// In a game it turns with the card towards the team whose turn it is.
 function placePlayMessage(view) {
   if (view === 'settings') ui.settingsMessageSlot.append(ui.playMessage);
+  else if (game.isActive()) ui.gameMessageSlot.append(ui.playMessage);
   else if (ui.playMessage.parentElement !== ui.main) ui.main.append(ui.playMessage);
 }
 
@@ -242,6 +255,7 @@ function openPlaySettings() {
   if (currentView() === 'settings') return;
   viewBeforeSettings = currentView() === 'play' ? 'play' : 'scan';
   if (viewBeforeSettings === 'scan') scanner.stop();
+  game.openSettings();
   show('settings');
   void refreshDevices(true);
 }
@@ -708,11 +722,22 @@ async function playbackStarted(session) {
 // moves playback to the device and tries once more. Returns false when a newer track took over.
 async function beginPlayback(session, positionMs = 0) {
   const body = { uris: [currentTrackUri], ...(positionMs > 0 ? { position_ms: Math.round(positionMs) } : {}) };
-  const play = transferFirst => queuePlayerCommand(async () => {
-    await sendPlayerCommand('/me/player/play', body, await targetDeviceId(), transferFirst);
-    progress.ms = positionMs;
-    progress.updatedAt = performance.now();
-  });
+  // The music starts about when Spotify accepts the command, so the song counts as playing from then on.
+  const play = async transferFirst => {
+    await queuePlayerCommand(async () => {
+      await sendPlayerCommand('/me/player/play', body, await targetDeviceId(), transferFirst);
+      progress.ms = positionMs;
+      progress.updatedAt = performance.now();
+    });
+    if (session !== trackSession) return;
+    playbackStarting = false;
+    playbackUnconfirmed = true;
+    restartNeeded = false;
+    restartOnPlay = false;
+    clipEnded = false;
+    connected = true;
+    setPauseUi();
+  };
   stopPlaybackSync();
   paused = false;
   progress.ms = positionMs;
@@ -724,6 +749,10 @@ async function beginPlayback(session, positionMs = 0) {
   try {
     await play(false);
     if (session === trackSession && !await playbackStarted(session)) {
+      playbackStarting = true;
+      playbackUnconfirmed = false;
+      connected = false;
+      setPauseUi();
       await play(true);
       if (session === trackSession && !await playbackStarted(session)) throw new Error('notplaying');
     }
@@ -733,18 +762,15 @@ async function beginPlayback(session, positionMs = 0) {
     if (session !== trackSession) return false;
     playbackStarting = false;
     paused = true;
+    connected = false;
     setPauseUi();
     if (isDeviceError(error) || error.message === 'unregistered') restartNeeded = true;
     else restartOnPlay = true;
     throw error;
   } finally {
-    if (session === trackSession) playbackStarting = false;
+    if (session === trackSession) playbackUnconfirmed = false;
   }
   if (session !== trackSession) return false;
-  restartNeeded = false;
-  restartOnPlay = false;
-  clipEnded = false;
-  connected = true;
   rememberWorkingDevice();
   setPauseUi();
   if (selectedDevice === 'auto') void refreshDevices(true);
@@ -826,8 +852,10 @@ function requestMotionAccess() {
 // Waits for the face-down gesture. Resolves true, false (no sensor) or null (cancelled).
 async function waitForTurnOver() {
   ui.pauseButton.disabled = true;
+  game.setWaiting(true);
   if (motion.needsPermission() && !motionGranted && await requestMotionAccess() !== true) {
     ui.pauseButton.disabled = false;
+    game.setWaiting(false);
     return null;
   }
   message(t('play.faceDown'));
@@ -836,6 +864,7 @@ async function waitForTurnOver() {
   const turnedOver = await wait.promise;
   if (cancelFaceDownWait === wait.cancel) cancelFaceDownWait = null;
   ui.pauseButton.disabled = false;
+  game.setWaiting(false);
   if (turnedOver === true) message();
   else if (turnedOver === false) message(t('play.motionUnavailable'));
   return turnedOver;
@@ -859,7 +888,7 @@ function updateClipTimer() {
   if (clipTimer !== null) clearTimeout(clipTimer);
   clipTimer = null;
   const limitMs = clipSeconds() * 1000;
-  if (!limitMs || paused || playbackStarting || !currentTrackUri || playingOtherTrack || clipStopFailed) return;
+  if (!limitMs || paused || playbackStarting || playbackUnconfirmed || !currentTrackUri || playingOtherTrack || clipStopFailed) return;
   const session = trackSession;
   clipTimer = setTimeout(() => {
     clipTimer = null;
@@ -889,13 +918,14 @@ async function startTrack(trackId, card = null) {
   restartNeeded = false;
   restartOnPlay = false;
   playbackStarting = false;
+  playbackUnconfirmed = false;
   connected = false;
   paused = true;
   setPauseUi();
   try {
     if (!store.get('refresh')) {
       scanner.stop();
-      await login({ cardId: card?.id, trackId: card?.id ? null : trackId });
+      await login(game.isActive() ? { view: 'game' } : { cardId: card?.id, trackId: card?.id ? null : trackId });
       return true;
     }
     currentTrackUri = 'spotify:track:' + trackId;
@@ -915,10 +945,7 @@ async function startTrack(trackId, card = null) {
         message();
         return true;
       }
-      if (!turnedOver) {
-        await startScanWithMessage(t('play.motionUnavailable'));
-        return false;
-      }
+      if (!turnedOver) return await leaveFailedTrack(t('play.motionUnavailable'));
     }
     show('play');
     return await beginPlayback(session);
@@ -934,8 +961,42 @@ async function startTrack(trackId, card = null) {
       return true;
     }
     soundAlarmIfFaceDown();
-    await startScanWithMessage(errorText(error));
-    return false;
+    return await leaveFailedTrack(errorText(error));
+  }
+}
+
+// A track that cannot be played: back to the scanner. A game keeps its card, and play tries again.
+async function leaveFailedTrack(text) {
+  if (game.isActive()) {
+    restartOnPlay = true;
+    message(text);
+    return true;
+  }
+  await startScanWithMessage(text);
+  return false;
+}
+
+// Starts the next song of a game. Its card stays turned over until the team confirms a position.
+async function playGameCard(card) {
+  try {
+    await cardPreview.render(card);
+  } catch (error) {
+    console.error('Could not render the game card.', error);
+    message(t('play.renderFailed'));
+  }
+  await startTrack(card.spotify_id, card);
+}
+
+// Ends the current track, for example when a game is over.
+async function stopMusic() {
+  trackSession += 1;
+  playbackStarting = false;
+  stopPlaybackSync();
+  if (cancelFaceDownWait) cancelFaceDownWait();
+  try {
+    if (!paused) await requestPaused(true);
+  } catch (error) {
+    console.error('Could not pause the last song.', error);
   }
 }
 
@@ -961,6 +1022,7 @@ async function nextCard() {
   history.replaceState({}, '', REDIRECT);
   trackSession += 1;
   playbackStarting = false;
+  playbackUnconfirmed = false;
   if (cancelFaceDownWait) {
     cancelFaceDownWait();
     await startScan();
@@ -1287,11 +1349,12 @@ const cardFix = window.chronoFixCard.create({
   }
 });
 
-// Spotify no longer has the song. The browser that created the card can fix it.
+// Spotify no longer has the song. The browser that created the card can fix it, but not during a game:
+// the form would reveal the song.
 function showTrackGone() {
   const card = currentCard;
   const text = errorText(new Error('trackgone'));
-  if (!card) message(text);
+  if (!card || game.isActive()) message(text);
   else if (!cardFix.canFix(card.id)) message(`${text} ${t('fix.notOwner')}`);
   else {
     message(text, {
@@ -1312,15 +1375,19 @@ function signInAgain(chooseAccount = false) {
   const trackId = currentTrackUri ? currentTrackUri.split(':').pop() : null;
   ['access', 'refresh', 'exp'].forEach(store.del);
   scanner.stop();
-  login({
+  const target = game.isActive() ? { view: 'game' } : {
     cardId: currentCard?.id,
     trackId: currentCard?.id ? null : trackId,
-    view: currentView() === 'settings' ? 'settings' : null,
-    chooseAccount
-  }).catch(async loginError => {
+    view: currentView() === 'settings' ? 'settings' : null
+  };
+  login({ ...target, chooseAccount }).catch(async loginError => {
+    const inGame = game.isActive();
     signOut();
-    await startScan();
-    message(errorText(loginError));
+    if (inGame) game.openSetup(errorText(loginError));
+    else {
+      await startScan();
+      message(errorText(loginError));
+    }
   });
 }
 
@@ -1333,6 +1400,7 @@ function signOut() {
   workingDevice = null;
   connected = false;
   playbackStarting = false;
+  playbackUnconfirmed = false;
   cardPreview.clear();
 }
 
@@ -1340,7 +1408,7 @@ function signOut() {
 
 function saveFlipToPlay() {
   if (store.set(FLIP_TO_PLAY_KEY, String(ui.flipToPlay.checked))) {
-    setSettingsMessage(ui.motionStatus, t('settings.saved'));
+    setSettingsMessage(ui.motionStatus);
   } else {
     setSettingsMessage(ui.motionStatus, t('common.storageError'));
     console.error('Unable to save the playback setting.');
@@ -1358,7 +1426,7 @@ function saveClipLength() {
     return;
   }
   if (store.set(CLIP_SECONDS_KEY, wholeSong ? '0' : String(seconds))) {
-    setSettingsMessage(ui.clipStatus, t('settings.saved'));
+    setSettingsMessage(ui.clipStatus);
   } else {
     setSettingsMessage(ui.clipStatus, t('common.storageError'));
     console.error('Unable to save the clip length setting.');
@@ -1432,7 +1500,7 @@ function initMotionSetting() {
 
 function changeLanguage() {
   const saved = window.chronoI18n.setLanguage(ui.language.value);
-  setSettingsMessage(ui.languageStatus, t(saved ? 'settings.languageSaved' : 'common.storageError'));
+  setSettingsMessage(ui.languageStatus, saved ? '' : t('common.storageError'));
 }
 
 // Static text is translated by js/i18n.js; this redraws the text set by this file.
@@ -1479,7 +1547,7 @@ function bindEvents() {
   ui.settingsBack.addEventListener('click', event => {
     if (ui.settingsBack.dataset.home) return;
     event.preventDefault();
-    if (location.hash) location.hash = 'play';
+    if (location.hash) location.hash = game.isActive() ? window.chronoGame.GAME_HASH : 'play';
     else closePlaySettings();
   });
   window.addEventListener('hashchange', () => {
@@ -1501,6 +1569,31 @@ function bindEvents() {
 
 const clearPending = () => PENDING_KEYS.forEach(store.del);
 const isValidState = state => Boolean(state) && state === store.get('state');
+const isGameView = view => view === 'game' || view === 'game-setup';
+
+// The view to reopen after signing in, from the page address.
+function requestedView() {
+  if (location.hash === '#settings') return 'settings-home';
+  if (location.hash === window.chronoGame.SETUP_HASH) return 'game-setup';
+  return location.hash === window.chronoGame.GAME_HASH ? 'game' : null;
+}
+
+function openGameView(view) {
+  if (view === 'game') game.resume();
+  else game.openSetup();
+}
+
+// Signing in did not work: shows why, in the game setup when a game asked for it.
+async function showSignInProblem(text) {
+  const inGame = isGameView(store.get('pendingView'));
+  clearPending();
+  if (inGame) {
+    game.openSetup(text);
+    return;
+  }
+  await startScan();
+  message(text);
+}
 
 // Back from the Spotify sign-in page with ?code= or ?error=.
 async function finishLogin(params) {
@@ -1508,15 +1601,11 @@ async function finishLogin(params) {
   history.replaceState({}, '', REDIRECT);
   if (!params.has('code')) {
     store.del('state');
-    clearPending();
-    await startScan();
-    message(t(validState ? 'play.signInCancelled' : 'play.signInUnverified'));
+    await showSignInProblem(t(validState ? 'play.signInCancelled' : 'play.signInUnverified'));
     return;
   }
   if (!validState) {
-    clearPending();
-    await startScan();
-    message(t('play.signInUnverified'));
+    await showSignInProblem(t('play.signInUnverified'));
     return;
   }
   try {
@@ -1527,9 +1616,7 @@ async function finishLogin(params) {
       code_verifier: store.get('verifier') || ''
     });
   } catch (error) {
-    clearPending();
-    await startScan();
-    message(error.message === 'storage' ? errorText(error) : t('play.signInFailed'));
+    await showSignInProblem(error.message === 'storage' ? errorText(error) : t('play.signInFailed'));
     return;
   }
   store.del('verifier');
@@ -1546,6 +1633,8 @@ async function finishLogin(params) {
     history.replaceState({}, '', REDIRECT + '#settings');
     if (pendingView === 'settings-home') settingsBackToHome();
     openPlaySettings();
+  } else if (isGameView(pendingView)) {
+    openGameView(pendingView);
   } else {
     await startScan();
     await checkAccount();
@@ -1589,7 +1678,7 @@ async function init() {
     try {
       await login({
         cardId: parseCardId(params.get('id')),
-        view: location.hash === '#settings' ? 'settings-home' : null
+        view: requestedView()
       });
     } catch (error) {
       history.replaceState({}, '', REDIRECT);
@@ -1611,6 +1700,8 @@ async function init() {
   if (location.hash === '#settings') {
     settingsBackToHome();
     openPlaySettings();
+  } else if (isGameView(requestedView())) {
+    openGameView(requestedView());
   } else {
     await startScan();
   }
