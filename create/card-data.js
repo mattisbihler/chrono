@@ -149,7 +149,7 @@ export function cardDataSignature() {
   return JSON.stringify([selectedCardDataTypes().map(type => type.id), state.customTypes.map(type => type.key)]);
 }
 
-// Types whose checkbox is ticked in Export settings, in card order.
+// Types whose checkbox is ticked in Card design, in card order.
 export function selectedCardDataTypes() {
   const selectedIds = new Set([...document.querySelectorAll('[data-card-data]:checked')]
     .map(input => input.value));

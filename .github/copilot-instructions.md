@@ -51,8 +51,8 @@ Each item below is a decision the user made. Do not reverse it.
 Control layout, top to bottom:
 - Top row: Back (left), Download (right).
 - Download is an icon-only square matching the Back button's dimensions and look (see the top bar rule in section 7.4).
-- Export settings are grouped in a collapsed-by-default menu containing card options and card-data selection.
-- AI research-prompt and JSON import tools are grouped in a separate collapsed-by-default dropdown.
+- Card options and card-data selection are grouped in a collapsed-by-default menu titled Card design.
+- AI research-prompt and JSON import tools are grouped in a separate collapsed-by-default dropdown titled AI research. The distribution chart is in one titled Song statistics.
 - Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month.
 - The card-data selector appears above the song list, with release year selected by default.
 - Then the prompt-batch selector and "Copy batch research prompt" button.
@@ -68,7 +68,7 @@ Behavior:
 - Card color mode, black-and-white, and primary-artist display are playlist-wide export settings, not per-song list-item controls.
 - A year distribution of all selected songs is shown at the top of the list.
 - The card-data selector controls which facts appear below the divider on card fronts: at most 8, the number that fits. The selection is saved with the cards in Supabase (`selected_data`), so the turned-over play card hides stored values that are not selected. Cards without a saved selection show every non-null value.
-- The user can add datapoints of their own in Export settings, with a name and an icon from a fixed list, and delete them; deleting asks first when songs have values for it. They behave like the built-in datapoints (list fields, filters, card fronts, play card) but are never part of the AI prompt or JSON import. They are saved in Supabase (`custom_data`).
+- The user can add datapoints of their own in Card design, with a name and an icon from a fixed list, and delete them; deleting asks first when songs have values for it. They behave like the built-in datapoints (list fields, filters, card fronts, play card) but are never part of the AI prompt or JSON import. They are saved in Supabase (`custom_data`).
 - The site must keep working with a database on which the current `supabase/schema.sql` was not run yet. Custom datapoints then stay in the browser and the user is told so.
 - Songs can be filtered by year and searched by song title or artist.
 - Selected card-data fields are editable in place in the list, with their corresponding icons. Two data fields sit next to each other; title and artist each keep a full row. Placeholders say what to enter.
@@ -434,6 +434,7 @@ Run this before reporting a change as done:
 - 2026-12-12: Play on this device by default and search for devices only with Automatic; hide the playing indicator and show the play icon until the music starts.
 - 2026-12-20: When a working Spotify connection drops with This device selected, retry the same device silently for a few seconds before showing the error; never switch to another device (issue #38).
 - 2026-12-20: Explain accounts that are not on the Spotify allowlist and offer another account (issue #36).
+- 2026-12-20: Rename the create-page sections to Card design, AI research and Song statistics (issue #43).
 - 2026-12-20: Ask for motion sensor access again after a reload instead of returning to the camera (issue #37).
 - 2026-12-20: Play an error sound when playback fails while the phone lies face down (issue #38).
 - 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
