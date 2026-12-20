@@ -37,7 +37,7 @@ Each item below is a decision the user made. Do not reverse it.
 - Playback goes to this device by default. The app never searches for or switches to other devices then. If Spotify is missing from the start, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings. Only when a connection that already worked drops, it first retries the same device silently for a few seconds.
 - If playback fails while the phone lies face down, play a short error sound. Browsers only allow this after the page was tapped once.
 - Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
-- While a song loads, the button shows the play icon. The playing indicator is hidden while loading or without a Spotify connection, expands from nothing when the music starts, and shows small grey bars when paused.
+- While a song loads, the button shows the play icon. The playing indicator is hidden while loading or without a Spotify connection, expands from nothing when the music starts, and shows small grey bars when paused. The music counts as started when Spotify accepts the play command, because Spotify can report the song as playing seconds later. If it turns out that nothing plays, the indicator is hidden again.
 
 ### 2.2 Spotify authentication
 
@@ -437,6 +437,7 @@ Run this before reporting a change as done:
 - 2026-12-20: Ask for motion sensor access again after a reload instead of returning to the camera (issue #37).
 - 2026-12-20: Play an error sound when playback fails while the phone lies face down (issue #38).
 - 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
+- 2026-12-20: Show the playing indicator as soon as Spotify accepts the play command (issue #40).
 - 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
 - 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
 - 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).

@@ -121,6 +121,7 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `sleepingdevice` | No Spotify devices until the app tries to open Spotify (the hidden `spotify://` frame on phones, or the **Open Spotify** link); 1.5 seconds later the devices appear |
 | `inactivedevice` | Play commands sent to a device that is not active answer 404 until playback is transferred to it with `PUT /v1/me/player` |
 | `silentplay` | The first play command answers 204 but nothing starts playing, like Spotify sometimes does |
+| `lateplayer` | Spotify reports a song as playing only 2.5 seconds after it started |
 | `nomatch` | MusicBrainz finds nothing |
 | `mberror` | MusicBrainz answers 503 |
 | `dberror` | Every Supabase call fails |
