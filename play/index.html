@@ -59,23 +59,27 @@
         <h1 class="play-settings-title" data-i18n="common.playSettings">Play settings</h1>
       </header>
       <div class="page-content play-settings-content">
-        <div class="device-picker">
-          <label for="device-select" data-i18n="settings.playOn">Play on</label>
-          <select id="device-select" aria-label="Spotify playback device" data-i18n-aria-label="settings.device">
-            <option value="own" data-i18n="settings.thisDevice">This device</option>
-            <option value="auto" data-i18n="settings.automatic">Automatic</option>
-          </select>
-          <button class="device-refresh" id="btn-refresh-devices" type="button" data-i18n="settings.refreshDevices">Refresh devices</button>
-          <p class="status device-status" data-role="device-status" role="status" aria-live="polite"></p>
+        <section class="settings-group" aria-label="Spotify playback device" data-i18n-aria-label="settings.device">
+          <div class="device-picker">
+            <label for="device-select" data-i18n="settings.playOn">Play on</label>
+            <select id="device-select" aria-label="Spotify playback device" data-i18n-aria-label="settings.device">
+              <option value="own" data-i18n="settings.thisDevice">This device</option>
+              <option value="auto" data-i18n="settings.automatic">Automatic</option>
+            </select>
+            <button class="device-refresh" id="btn-refresh-devices" type="button" data-i18n="settings.refreshDevices">Refresh devices</button>
+            <p class="status device-status" data-role="device-status" role="status" aria-live="polite"></p>
+          </div>
+          <div class="play-message-slot" data-role="settings-message-slot"></div>
+        </section>
+        <div class="settings-group">
+          <label class="settings-toggle" data-role="motion-setting">
+            <input data-role="flip-to-play" type="checkbox" disabled>
+            <span data-i18n="settings.flipToPlay">Turn your phone over before music starts playing</span>
+          </label>
+          <p class="settings-help" data-role="motion-support" data-i18n="settings.motionChecking">Checking for a motion sensor…</p>
+          <p class="status" data-role="motion-status" role="status" aria-live="polite"></p>
         </div>
-        <div class="play-message-slot" data-role="settings-message-slot"></div>
-        <label class="settings-toggle" data-role="motion-setting">
-          <input data-role="flip-to-play" type="checkbox" disabled>
-          <span data-i18n="settings.flipToPlay">Turn your phone over before music starts playing</span>
-        </label>
-        <p class="settings-help" data-role="motion-support" data-i18n="settings.motionChecking">Checking for a motion sensor…</p>
-        <p class="status" data-role="motion-status" role="status" aria-live="polite"></p>
-        <div class="clip-picker" role="group" aria-labelledby="clip-title">
+        <div class="settings-group clip-picker" role="group" aria-labelledby="clip-title">
           <h2 class="settings-title" id="clip-title" data-i18n="settings.playLength">Play length</h2>
           <label class="settings-toggle">
             <input data-role="whole-song" type="checkbox" checked>
@@ -88,7 +92,7 @@
           <p class="settings-help" data-i18n="settings.clipHelp">Stops the song after this time. Press play to hear the start again.</p>
           <p class="status" data-role="clip-status" role="status" aria-live="polite"></p>
         </div>
-        <div class="language-picker">
+        <div class="settings-group language-picker">
           <label for="language-select" data-i18n="settings.language">Language</label>
           <select id="language-select" data-role="language">
             <option value="en" lang="en">English</option>

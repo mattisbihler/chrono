@@ -561,7 +561,7 @@
     const context = canvas.getContext('2d');
     const started = Date.now();
     const draw = () => {
-      const portrait = is('cameraresize') && Date.now() - started < 600;
+      const portrait = is('cameraresize') && Date.now() - started < 400;
       const [width, height] = portrait ? [480, 640] : [640, 480];
       if (canvas.width !== width) Object.assign(canvas, { width, height });
       const fixed = sessionStorage.getItem(CAMERA_KEY);

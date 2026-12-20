@@ -448,7 +448,18 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-align: left;
 }
 .play-settings { flex: 1; display: flex; flex-direction: column; }
-.play-settings-content { justify-content: center; }
+.play-settings-content { justify-content: flex-start; gap: var(--space-3); padding-top: var(--space-5); }
+/* Same blocks as the export settings on the create page. */
+.settings-group {
+  text-align: left;
+  width: var(--full-size);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
 /* Centered in the top bar; the right padding balances the Back button. */
 .play-settings-title {
   min-width: 0;
@@ -459,15 +470,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--line-height-compact);
   text-align: center;
 }
-.play-settings .settings-toggle { text-align: left; }
-.clip-picker, .language-picker {
-  width: var(--full-size);
-  display: grid;
-  gap: var(--space-2);
-  text-align: left;
-}
-.device-picker label, .clip-length label, .language-picker label { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--font-size-small); }
-.settings-title { margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); font-weight: var(--font-weight-regular); }
+.clip-picker .settings-toggle span { font-weight: inherit; }
+.device-picker label, .language-picker label { grid-column: 1 / -1; font-weight: var(--font-weight-bold); }
+.clip-length label { color: var(--text-muted); font-size: var(--font-size-small); }
+.settings-title { margin: var(--space-0); font-size: inherit; font-weight: var(--font-weight-bold); }
 .clip-length { display: grid; gap: var(--space-2); }
 .clip-length input[aria-invalid="true"] { border-color: var(--text); }
 .device-picker select, .clip-length input, .language-picker select {
@@ -529,7 +535,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   top: calc(50% + var(--viewfinder-half-size) + var(--space-4) + var(--control-height) + var(--space-4));
 }
 /* In play settings the message sits below the device picker. */
-.play-message-slot:empty { display: none; }
+.play-message-slot:empty, .play-message-slot:has(.status:empty) { display: none; }
 .play-message-slot .play-message {
   position: static;
   width: var(--full-size);

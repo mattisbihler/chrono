@@ -35,6 +35,7 @@ Each item below is a decision the user made. Do not reverse it.
 - The playing indicator uses the same pastel colors as the song cards. Card-data icons use the muted slate-blue color specified in section 7.6.
 - The back button on the create page uses the same component and styling as the back button on the play page. The play page is the reference.
 - Playback goes to this device by default. The app never searches for or switches to other devices then. If Spotify is missing from the start, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings. Only when a connection that already worked drops, it first retries the same device silently for a few seconds.
+- If playback fails while the phone lies face down, play a short error sound. Browsers only allow this after the page was tapped once.
 - Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
 - While a song loads, the button shows the play icon. The playing indicator is hidden while loading or without a Spotify connection, expands from nothing when the music starts, and shows small grey bars when paused.
 
@@ -42,6 +43,7 @@ Each item below is a decision the user made. Do not reverse it.
 
 - Redirect URIs must match exactly, including scheme, host, path, and trailing slash: `https://mattisbihler.github.io/chrono/play/` and `https://mattisbihler.github.io/chrono/create/`. Do not change them in code without asking, because they must also match the Spotify dashboard.
 - Keep the public client ID in each `app.js`. Never add a secret.
+- When Spotify rejects an account that is not on the app's allowlist, say so, keep the card on screen and offer another account. Do not show the Premium message.
 - Do not log tokens, display tokens, or put tokens in URLs.
 
 ### 2.3 Create page (playlist editor)
@@ -108,6 +110,9 @@ The grid gap between cards on screen is `16px`.
 ### 2.7 Motion-gated playback
 
 - The Settings page can require the phone to be turned face down before playback starts. Use device orientation events, and disable the setting when no accessible orientation sensor is available.
+- When the setting is on but the browser forgot the sensor permission (for example after a reload on an iPhone), ask for it again with a button on the card screen. Do not go back to the camera.
+- The play length is either the whole song or a custom whole number of seconds, starting at 1.
+- Play settings use the same bordered blocks as the export settings on the create page.
 
 ### 2.8 Language
 
@@ -422,3 +427,8 @@ Run this before reporting a change as done:
 - 2026-12-10: Add English and German interface languages with a language setting in play settings (issue #7).
 - 2026-12-12: Play on this device by default and search for devices only with Automatic; hide the playing indicator and show the play icon until the music starts.
 - 2026-12-20: When a working Spotify connection drops with This device selected, retry the same device silently for a few seconds before showing the error; never switch to another device (issue #38).
+- 2026-12-20: Explain accounts that are not on the Spotify allowlist and offer another account (issue #36).
+- 2026-12-20: Ask for motion sensor access again after a reload instead of returning to the camera (issue #37).
+- 2026-12-20: Play an error sound when playback fails while the phone lies face down (issue #38).
+- 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
+- 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).

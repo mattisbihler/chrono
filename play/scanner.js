@@ -7,7 +7,7 @@
   const SCAN_INTERVAL_MS = 100;
   // iPhones change the picture size shortly after the camera starts. The preview stays
   // covered until the size has been the same for this long, but never longer than the limit.
-  const STABLE_PICTURE_MS = 300;
+  const STABLE_PICTURE_MS = 500;
   const STABLE_PICTURE_LIMIT_MS = 2000;
   const JSQR_URL = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
   const DECODER_ERROR = 'QR scanner failed to load.';
@@ -70,7 +70,7 @@
           since = now;
         }
         if ((size && now - since >= STABLE_PICTURE_MS) || now - started >= STABLE_PICTURE_LIMIT_MS) resolve();
-        else requestAnimationFrame(check);
+        else setTimeout(check, 50);
       };
       check();
     });

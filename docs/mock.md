@@ -115,7 +115,7 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `motion` | A motion sensor. Press **F** (or call `chronoMocks.turnOver()` in the console) to turn the phone over |
 | `motionpermission` | Like `motion`, but the sensor needs permission after every page load, which can only be requested by a tap, like on iPhones |
 | `motiondenied` | Like `motionpermission`, but the permission is always denied |
-| `cameraresize` | The camera starts with a portrait picture and switches to landscape after 0.6 seconds |
+| `cameraresize` | The camera starts with a portrait picture and switches to landscape after 0.4 seconds |
 | `nodevices` | No Spotify playback devices |
 | `sleepingdevice` | No Spotify devices until the app tries to open Spotify (the hidden `spotify://` frame on phones, or the **Open Spotify** link); 1.5 seconds later the devices appear |
 | `inactivedevice` | Play commands sent to a device that is not active answer 404 until playback is transferred to it with `PUT /v1/me/player` |
