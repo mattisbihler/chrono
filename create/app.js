@@ -4,13 +4,15 @@
 import { aiPromptTypes, initAiExport, invalidateAiPrompt, isBatchSize, renderAiBatches, resetAiPrompt } from './ai-prompt.js';
 import { CARD_DATA_TYPES, defaultCardColor } from './card-data.js';
 import { initCardPreviewInteraction, scheduleCardPreview } from './card-preview.js';
-import { persistSongs, playlistSessionId, rememberSessionId, saveCard } from './cards-db.js';
+import {
+  linkCards, persistSongs, playlistSessionId, rememberSessionId, saveCard, savesSettled
+} from './cards-db.js';
 import { formatReleaseDate, spotifyPlaylistId, spotifyTrackIdFromUrl, splitArtists } from './format.js';
 import { enrichOriginalReleaseDates } from './musicbrainz.js';
 import { enrichWordCounts } from './lyrics.js';
 import { createCardsPdf, shareOrDownloadPdf } from './pdf.js';
 import { loadPreviewApi } from './preview-player.js';
-import { initSongList, renderSongList, sanitizeFilters } from './song-list.js';
+import { initSongList, refreshSongList, renderSongList, sanitizeFilters } from './song-list.js';
 import { $, clearRowMessage, config, say, sayAt, state, t } from './state.js';
 import {
   isValidSavedState, readLegacyPlaylistState, readPlaylistLibrary, savePlaylistState, scheduleSave
@@ -55,7 +57,11 @@ function hasValidToken() {
   return Boolean(sessionStorage.token) && Date.now() < Number(sessionStorage.expires);
 }
 
+// The page is about to go to Spotify: do not show the playlist form for that moment.
+let leavingForSignIn = false;
+
 async function login() {
+  leavingForSignIn = true;
   sessionStorage.verifier = randomString(48);
   sessionStorage.state = randomString(12);
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sessionStorage.verifier));
@@ -289,7 +295,7 @@ function upgradeSavedSong({ peakChartName, ...song }, index) {
 }
 
 // libraryEntry overrides the ID and name stored inside the state.
-async function restorePlaylist(saved, libraryEntry = null) {
+function restorePlaylist(saved, libraryEntry = null) {
   state.loadRevision += 1;
   if (!saved) return false;
   if (!isValidSavedState(saved)) {
@@ -313,27 +319,39 @@ async function restorePlaylist(saved, libraryEntry = null) {
   state.playlist.sessionId = savedSessionId || (key ? playlistSessionId(key) : crypto.randomUUID());
   if (key) rememberSessionId(key, state.playlist.sessionId);
 
-  // Songs saved before cards were stored in Supabase get their cards now.
-  const unsaved = state.songs.filter(song => (!song.id || !song.sessionId) && song.spotifyId);
-  if (unsaved.length && window.chronoSupabase && key) {
-    try {
-      await persistSongs(unsaved, { sessionId: state.playlist.sessionId, playlistName: state.playlist.name });
-    } catch (error) {
-      console.error('Could not sync saved playlist with Supabase.', error);
-    }
-  }
   showSongList();
   savePlaylistState();
+  if (key) linkUnsavedSongs();
   return true;
 }
 
-async function restoreRequestedPlaylist(playlistId) {
+// Songs saved before cards were stored in Supabase get their cards now. The list is usable meanwhile.
+async function linkUnsavedSongs() {
+  const unsaved = state.songs.filter(song => (!song.id || !song.sessionId) && song.spotifyId);
+  if (!unsaved.length || !window.chronoSupabase) return;
+  try {
+    await linkCards(unsaved, { sessionId: state.playlist.sessionId, playlistName: state.playlist.name });
+    refreshSongList();
+    savePlaylistState();
+  } catch (error) {
+    console.error('Could not sync saved playlist with Supabase.', error);
+  }
+}
+
+function restoreRequestedPlaylist(playlistId) {
   const entry = readPlaylistLibrary().playlists.find(item => item.id === playlistId);
   if (!entry) {
     say(t('create.savedNotFound'));
     return false;
   }
   return restorePlaylist(entry.state, entry);
+}
+
+// The form starts hidden, so it never flashes before a saved playlist opens.
+function showPlaylistForm() {
+  if (!$('song-list').hidden) return;
+  if (!$('playlist-url').value && sessionStorage.playlistUrl) $('playlist-url').value = sessionStorage.playlistUrl;
+  $('playlist-form').hidden = false;
 }
 
 function showSongList() {
@@ -418,6 +436,7 @@ async function download() {
   $('download').disabled = true;
   try {
     const hasCard = song => song.id && song.url;
+    if (!selected.every(hasCard)) await savesSettled();
     if (!selected.every(hasCard)) {
       const key = playlistKey() || crypto.randomUUID();
       await persistSongs(selected, {
@@ -455,23 +474,27 @@ async function init() {
     loadPlaylist().catch(error => say(error.message));
   });
 
+  // Back from the Spotify sign-in page, restored by the browser.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) showPlaylistForm();
+  });
+
   const params = new URLSearchParams(location.search);
-  let restored = false;
+  const fromSignIn = params.has('code') || params.has('error');
   try {
     if (params.has('playlist')) {
-      restored = await restoreRequestedPlaylist(params.get('playlist'));
-    } else if (!params.has('new') && !params.has('code') && !params.has('error')) {
-      restored = await restorePlaylist(readLegacyPlaylistState());
+      restoreRequestedPlaylist(params.get('playlist'));
+    } else if (!params.has('new') && !fromSignIn) {
+      restorePlaylist(readLegacyPlaylistState());
     }
-    if (!(await finishLogin(params)) && !restored && sessionStorage.playlistUrl) {
-      $('playlist-url').value = sessionStorage.playlistUrl;
-    }
+    if (fromSignIn && sessionStorage.playlistUrl) say(t('create.loading'));
+    else showPlaylistForm();
+    await finishLogin(params);
   } catch (error) {
-    if (!restored && !$('playlist-url').value && sessionStorage.playlistUrl) {
-      $('playlist-url').value = sessionStorage.playlistUrl;
-    }
+    leavingForSignIn = false;
     say(error.message);
   }
+  if (!leavingForSignIn) showPlaylistForm();
 }
 
 init();

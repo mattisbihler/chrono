@@ -268,6 +268,13 @@ export function renderSongList() {
   renderSongRows();
 }
 
+// After songs changed in the background: re-renders unless the user is in a field of the list.
+export function refreshSongList() {
+  renderDataViews();
+  if (!$('song-rows').contains(document.activeElement)) renderSongRows();
+  else scheduleCardPreview();
+}
+
 function setArtist(song, text) {
   song.artist = text;
   song.artists = splitArtists(text);

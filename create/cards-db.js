@@ -199,6 +199,32 @@ export async function persistSongs(songs, { sessionId, playlistName }) {
   await insertNewCards(db, rowsToInsert, entries, sessionId);
 }
 
+// Runs a task after the pending card saves; later saves wait for it.
+function enqueue(task) {
+  const result = saveQueue.then(task);
+  saveQueue = result.catch(() => {});
+  return result;
+}
+
+// Resolves when every card save started so far is done.
+export const savesSettled = () => saveQueue;
+
+// persistSongs for songs that are already in the list and may be edited meanwhile.
+// An edited song only gets its card; its edit is saved by the save that waits behind this one.
+export function linkCards(songs, options) {
+  return enqueue(async () => {
+    const snapshot = song => JSON.stringify({ ...song, selected: true });
+    const before = songs.map(snapshot);
+    const copies = songs.map(song => ({ ...song }));
+    await persistSongs(copies, options);
+    songs.forEach((song, index) => {
+      const { selected, ...linked } = copies[index];
+      const { id, url, sessionId } = linked;
+      Object.assign(song, snapshot(song) === before[index] ? linked : { id, url, sessionId });
+    });
+  });
+}
+
 async function saveCardNow(song) {
   const db = database();
   const { sessionId, name: playlistName } = state.playlist;
@@ -246,11 +272,9 @@ async function saveCardNow(song) {
 // Saves card edits one at a time. Resolves to false (after showing the error) on failure.
 // report shows the error next to the control that caused the save.
 export function saveCard(song, report = say) {
-  const result = saveQueue.then(() => saveCardNow(song)).then(() => true, error => {
+  return enqueue(() => saveCardNow(song)).then(() => true, error => {
     console.error('Could not save the card edit.', error);
     report(t('common.error', { message: error.message }));
     return false;
   });
-  saveQueue = result;
-  return result;
 }
