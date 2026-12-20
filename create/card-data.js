@@ -48,7 +48,7 @@ export const CARD_DATA_TYPES = [
     responseFields: () => ['shazam_tags'],
     format: song => formatCompactNumber(song.shazamTags),
     validate: isCount,
-    editor: { placeholder: () => t('data.wholeNumber') }
+    editor: { placeholder: () => t('data.shazamsPlaceholder') }
   },
   {
     id: 'spotify-streams',
@@ -59,7 +59,7 @@ export const CARD_DATA_TYPES = [
     responseFields: () => ['spotify_streams'],
     format: song => formatCompactNumber(song.spotifyStreams),
     validate: isCount,
-    editor: { placeholder: () => t('data.wholeNumber') }
+    editor: { placeholder: () => t('data.streamsPlaceholder') }
   },
   {
     id: 'units-sold',
@@ -70,7 +70,7 @@ export const CARD_DATA_TYPES = [
     responseFields: () => ['units_sold'],
     format: song => formatCompactNumber(song.unitsSold),
     validate: isCount,
-    editor: { placeholder: () => t('data.wholeNumber') }
+    editor: { placeholder: () => t('data.unitsSoldPlaceholder') }
   },
   {
     id: 'peak-chart',
@@ -81,7 +81,7 @@ export const CARD_DATA_TYPES = [
     responseFields: () => ['peak_chart_position'],
     format: song => song.peakChartPosition == null ? '' : String(song.peakChartPosition),
     validate: position => position === null || (Number.isInteger(position) && position > 0),
-    editor: { placeholder: () => t('data.position') }
+    editor: { placeholder: () => t('data.peakPlaceholder') }
   },
   {
     id: 'word-count',
@@ -92,7 +92,7 @@ export const CARD_DATA_TYPES = [
     responseFields: () => ['word_count'],
     format: song => formatCompactNumber(song.wordCount),
     validate: isCount,
-    editor: { placeholder: () => t('data.wholeNumber') }
+    editor: { placeholder: () => t('data.wordsPlaceholder') }
   },
   {
     id: 'earnings',
@@ -103,7 +103,7 @@ export const CARD_DATA_TYPES = [
     responseFields: () => ['estimated_earnings_usd'],
     format: song => formatCompactCurrency(song.estimatedEarningsUsd),
     validate: value => typeof value === 'number' && Number.isFinite(value) && value >= 0,
-    editor: { placeholder: () => t('data.usdAmount'), decimal: true }
+    editor: { placeholder: () => t('data.earningsPlaceholder'), decimal: true }
   }
 ];
 

@@ -83,6 +83,7 @@
   --checkmark-stroke: 2px;
   --textarea-min-height: 100px;
   --year-chart-label-width: 52px;
+  --filter-name-width: 7.5rem;
   --chart-active-color: var(--card-stat-icon-color); /* filtered distribution line, same blue as the card-data icons */
   --status-height: 1.5em;
   --disabled-opacity: 0.55;
@@ -963,18 +964,35 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .data-filter-groups {
   display: grid;
-  gap: var(--space-3);
-}
-.data-filter-group {
-  display: grid;
   gap: var(--space-1);
 }
-.data-filter-group h2 {
-  margin: 0;
+/* Name (or datapoint selector) on the left, its values in one scrollable row on the right. */
+.data-filter-group {
+  display: grid;
+  grid-template-columns: var(--filter-name-width) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+.data-filter-name {
+  min-width: 0;
   color: var(--text-muted);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
+.data-filter-type {
+  width: var(--full-size);
+  min-width: 0;
+  min-height: var(--space-8);
+  padding: var(--space-1);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+.data-filter-type:hover { border-color: var(--border-hover); }
 .year-filter {
   flex: 0 0 auto;
   display: inline-flex;
@@ -998,7 +1016,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: grid;
   grid-template-columns: var(--space-6) minmax(0, 1fr) var(--space-10);
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   padding: var(--space-2);
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
@@ -1072,6 +1090,15 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--line-height-compact);
 }
 .song-fields input:focus { border-color: var(--border-hover); }
+.song-fields input::placeholder { color: var(--text-muted); }
+/* Two datapoints next to each other, using the full width of the row. */
+.song-data-fields {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-2);
+}
+.song-data-fields input { padding-inline: var(--space-1); text-overflow: ellipsis; }
+.song-data-fields input::placeholder { font-size: var(--font-size-small); }
 .song-fields .song-title-input { font-weight: var(--font-weight-bold); }
 .spotify-preview-players {
   /* Stays inside the viewport: browsers delay or skip loading iframes far outside it. */

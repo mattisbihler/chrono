@@ -67,7 +67,8 @@ Behavior:
 - A year distribution of all selected songs is shown at the top of the list.
 - The card-data selector controls which facts appear below the divider on card fronts.
 - Songs can be filtered by year and searched by song title or artist.
-- Selected card-data fields are editable in place in the list, with their corresponding icons.
+- Selected card-data fields are editable in place in the list, with their corresponding icons. Two data fields sit next to each other; title and artist each keep a full row. Placeholders say what to enter.
+- The filter area stays low however many datapoints are selected: the year row, one row with a datapoint selector, and one row for each other datapoint that is currently filtering.
 - The active playlist and song-data edits persist across reloads and navigation. Replace them only after a new playlist is explicitly started and successfully loaded.
 - Opening an imported playlist shows its name in the create-page top bar.
 - New playlists are started from the landing page; do not show a New Playlist button on the create page.
@@ -422,3 +423,4 @@ Run this before reporting a change as done:
 - 2026-12-10: Add English and German interface languages with a language setting in play settings (issue #7).
 - 2026-12-12: Play on this device by default and search for devices only with Automatic; hide the playing indicator and show the play icon until the music starts.
 - 2026-12-20: When a working Spotify connection drops with This device selected, retry the same device silently for a few seconds before showing the error; never switch to another device (issue #38).
+- 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
