@@ -8,7 +8,7 @@
   <title data-i18n="play.pageTitle">Play · Chrono</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,album,arrow_back,attach_money,bolt,calendar_today,category,celebration,download,emoji_events,favorite,flag,flip,group,headphones,leaderboard,local_fire_department,location_on,lyrics,mic,mood,movie,music_note,pause,person,piano,play_arrow,public,radio,schedule,search,settings,skip_next,speed,star,theater_comedy,thumb_up,translate,tv&display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,album,arrow_back,attach_money,bolt,calendar_today,category,celebration,check,close,download,emoji_events,favorite,flag,flip,group,headphones,leaderboard,local_fire_department,location_on,lyrics,mic,mood,movie,music_note,pause,person,piano,play_arrow,public,radio,schedule,search,settings,skip_next,speed,star,theater_comedy,thumb_up,translate,tv&display=block">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
@@ -19,6 +19,10 @@
         <span class="material-symbols-sharp" aria-hidden="true">settings</span>
       </a>
     </header>
+    <div class="game-turn" data-role="game-turn" aria-live="polite" hidden>
+      <p class="game-turn-name" data-role="game-turn-name"></p>
+      <p class="game-turn-scores" data-role="game-turn-scores"></p>
+    </div>
     <section class="scanner-content" id="scan" hidden aria-label="QR scanner" data-i18n-aria-label="play.scanner">
       <div class="viewfinder">
         <video id="video" playsinline muted></video>
@@ -38,6 +42,7 @@
             <canvas class="play-card-render" data-role="play-card-front-render" role="img" aria-label="Chrono song card" data-i18n-aria-label="play.cardFront"></canvas>
           </div>
         </div>
+        <span class="play-card-result material-symbols-sharp" aria-hidden="true"></span>
       </div>
       <div class="play-actions" role="group" aria-label="Card and playback controls" data-i18n-aria-label="play.cardControls">
         <button class="play-action" id="btn-flip" type="button" aria-label="Turn over card" title="Turn over card" data-i18n-aria-label="play.turnOver" data-i18n-title="play.turnOver" aria-pressed="false">
@@ -49,6 +54,86 @@
         <button class="play-action" id="btn-next" type="button" aria-label="Next Card" title="Next Card" data-i18n-aria-label="play.next" data-i18n-title="play.next">
           <span class="material-symbols-sharp" aria-hidden="true">skip_next</span>
         </button>
+        <button class="play-action" id="btn-confirm" type="button" aria-label="Confirm position" title="Confirm position" data-i18n-aria-label="game.confirm" data-i18n-title="game.confirm" hidden>
+          <span class="material-symbols-sharp" aria-hidden="true">check</span>
+        </button>
+      </div>
+      <div class="game-message-slot" data-role="game-message-slot"></div>
+    </section>
+    <div class="timelines" data-role="timelines" hidden></div>
+    <template data-role="timeline-template">
+      <section class="timeline">
+        <div class="timeline-top">
+          <p class="timeline-label"><strong class="timeline-name" data-role="timeline-name"></strong> <span data-role="timeline-count"></span></p>
+          <div class="timeline-dots" data-role="timeline-dots"></div>
+        </div>
+        <div class="timeline-strip">
+          <div class="timeline-track" data-role="timeline-track" role="slider" aria-label="Position of the new card" data-i18n-aria-label="game.position" aria-valuemin="0"></div>
+          <span class="timeline-marker" aria-hidden="true"></span>
+        </div>
+        <canvas class="timeline-preview" data-role="timeline-preview" role="img" hidden></canvas>
+      </section>
+    </template>
+    <section class="play-settings" id="game-setup-view" hidden aria-label="New game" data-i18n-aria-label="game.setup">
+      <header class="app-header">
+        <a class="back" href="../create/" data-role="game-back" aria-label="Back to playlist" title="Back to playlist" data-i18n-aria-label="game.backToPlaylist" data-i18n-title="game.backToPlaylist">
+          <span class="material-symbols-sharp" aria-hidden="true">arrow_back</span>
+        </a>
+        <h2 class="play-settings-title" data-i18n="game.setup">New game</h2>
+      </header>
+      <div class="page-content play-settings-content">
+        <p class="game-playlist" data-role="game-playlist-name"></p>
+        <div class="settings-group" data-role="game-continue-group" hidden>
+          <p class="settings-help" data-role="game-continue-text"></p>
+          <button class="game-secondary" type="button" data-role="game-continue" data-i18n="game.continue">Continue game</button>
+        </div>
+        <div class="settings-group game-field">
+          <label for="game-team-count" data-i18n="game.teamCount">Players or teams</label>
+          <select id="game-team-count" data-role="game-team-count"></select>
+        </div>
+        <div class="game-options-slot" data-role="game-setup-slot">
+          <div class="game-options" data-role="game-options">
+            <div class="settings-group game-field" role="group" aria-labelledby="game-names-title">
+              <h3 class="settings-title" id="game-names-title" data-i18n="game.names">Names</h3>
+              <div class="game-names" data-role="game-names"></div>
+              <template data-role="game-name-template">
+                <div class="game-name"><input type="text" maxlength="24" autocomplete="off"></div>
+              </template>
+            </div>
+            <div class="settings-group game-field">
+              <label for="game-target" data-i18n="game.target">Cards to win</label>
+              <input id="game-target" data-role="game-target" type="number" inputmode="numeric" min="2" max="100" step="1" value="10">
+              <p class="settings-help" data-i18n="game.targetHelp">The first card in each timeline counts.</p>
+              <div class="game-sides" data-role="game-sides-setting" hidden>
+                <label class="settings-toggle">
+                  <input data-role="game-all-sides" type="checkbox">
+                  <span data-i18n="game.allSides">Show all timelines around the screen</span>
+                </label>
+                <p class="settings-help" data-role="game-sides-help"></p>
+              </div>
+              <p class="status" data-role="game-options-status" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+        <div class="settings-group game-field">
+          <label for="game-datapoint" data-i18n="game.datapoint">Sort the cards by</label>
+          <select id="game-datapoint" data-role="game-datapoint"></select>
+        </div>
+        <p class="status" data-role="game-setup-status" role="status" aria-live="polite"></p>
+        <button type="button" data-role="game-start" data-i18n="game.start">Start game</button>
+      </div>
+    </section>
+    <section class="play-settings" id="game-result-view" hidden aria-label="Game over" data-i18n-aria-label="game.over">
+      <header class="app-header">
+        <a class="back" href="../create/" data-role="game-back" aria-label="Back to playlist" title="Back to playlist" data-i18n-aria-label="game.backToPlaylist" data-i18n-title="game.backToPlaylist">
+          <span class="material-symbols-sharp" aria-hidden="true">arrow_back</span>
+        </a>
+        <h2 class="play-settings-title" data-i18n="game.over">Game over</h2>
+      </header>
+      <div class="page-content play-settings-content">
+        <p class="game-winner" data-role="game-winner" role="status"></p>
+        <ol class="game-scores" data-role="game-scores"></ol>
+        <button type="button" data-role="game-again" data-i18n="game.again">New game</button>
       </div>
     </section>
     <section class="play-settings" id="play-settings" hidden aria-label="Play settings" data-i18n-aria-label="common.playSettings">
@@ -59,6 +144,7 @@
         <h1 class="play-settings-title" data-i18n="common.playSettings">Play settings</h1>
       </header>
       <div class="page-content play-settings-content">
+        <div class="game-options-slot" data-role="game-settings-slot" hidden></div>
         <section class="settings-group" aria-label="Spotify playback device" data-i18n-aria-label="settings.device">
           <div class="device-picker">
             <label for="device-select" data-i18n="settings.playOn">Play on</label>
@@ -117,6 +203,9 @@
   <script src="error-sound.js" defer></script>
   <script src="scanner.js" defer></script>
   <script src="card-preview.js" defer></script>
+  <script src="game-logic.js" defer></script>
+  <script src="timeline.js" defer></script>
+  <script src="game.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

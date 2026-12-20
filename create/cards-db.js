@@ -137,7 +137,7 @@ function songFromCardRow(row, selected) {
   };
 }
 
-function cardRowFromSong(song, { id = song.id, sessionId = song.sessionId, playlistName }) {
+export function cardRowFromSong(song, { id = song.id, sessionId = song.sessionId, playlistName }) {
   const artists = Array.isArray(song.artists)
     ? song.artists.filter(artist => typeof artist === 'string').map(artist => artist.trim()).filter(Boolean)
     : [];

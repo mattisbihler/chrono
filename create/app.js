@@ -5,7 +5,7 @@ import { aiPromptTypes, initAiExport, invalidateAiPrompt, isBatchSize, renderAiB
 import { CARD_DATA_TYPES, defaultCardColor, readCustomValues } from './card-data.js';
 import { initCardPreviewInteraction, scheduleCardPreview } from './card-preview.js';
 import {
-  linkCards, persistSongs, playlistSessionId, rememberSessionId, saveCard, savesSettled, scheduleCardDataSync, syncCardData
+  cardRowFromSong, linkCards, persistSongs, playlistSessionId, rememberSessionId, saveCard, savesSettled, scheduleCardDataSync, syncCardData
 } from './cards-db.js';
 import { initCardDataOptions, setCardDataTypes } from './custom-data.js';
 import { formatReleaseDate, spotifyPlaylistId, spotifyTrackIdFromUrl, splitArtists } from './format.js';
@@ -28,6 +28,9 @@ const SPOTIFY_API_URL = 'https://api.spotify.com/v1';
 const SPOTIFY_IFRAME_API_URL = 'https://open.spotify.com/embed/iframe-api/v1';
 const SPOTIFY_SCOPES = 'playlist-read-private playlist-read-collaborative';
 const REDIRECT = new URL('.', location.href).href;
+// The songs handed to the play page for a game without printed cards, and the page that sets it up.
+const GAME_DECK_KEY = 'chrono.gameDeck';
+const GAME_URL = new URL('../play/#game-setup', location.href).href;
 const DEFAULT_RETRY_AFTER_SECONDS = 5;
 
 // ---- Spotify sign-in (PKCE) -----------------------------------------------
@@ -399,6 +402,7 @@ function showSongList() {
   title.textContent = state.playlist.name;
   title.hidden = !state.playlist.name;
   $('download').disabled = false;
+  $('play-playlist').disabled = false;
   $('song-list').hidden = false;
   document.querySelector('main').dataset.view = 'list';
   renderSongList();
@@ -490,6 +494,30 @@ async function download() {
   }
 }
 
+// ---- Game without printed cards ---------------------------------------------
+
+// Hands the selected songs to the play page, which asks for the teams and runs the game.
+function playPlaylist() {
+  const selected = state.songs.filter(song => song.selected && song.spotifyId);
+  if (!selected.length) {
+    say(t('create.selectSongToPlay'));
+    return;
+  }
+  const { id: playlistId, name: playlistName } = state.playlist;
+  const cards = selected.map(song => {
+    const { session_id: sessionId, ...card } = cardRowFromSong(song, { playlistName });
+    return { ...card, show_month: !state.settings.yearOnly };
+  });
+  try {
+    localStorage.setItem(GAME_DECK_KEY, JSON.stringify({ version: 1, playlistId, playlistName, cards }));
+  } catch (error) {
+    console.error('Could not hand the songs to the play page.', error);
+    say(t('common.storageError'));
+    return;
+  }
+  location.href = GAME_URL;
+}
+
 // ---- Start ----------------------------------------------------------------
 
 async function init() {
@@ -503,6 +531,7 @@ async function init() {
   ['input', 'change', 'click'].forEach(type => $('song-list').addEventListener(type, scheduleSave));
   window.addEventListener('pagehide', savePlaylistState);
   $('download').addEventListener('click', download);
+  $('play-playlist').addEventListener('click', playPlaylist);
   $('playlist-form').addEventListener('submit', event => {
     event.preventDefault();
     loadPlaylist().catch(error => say(error.message));
