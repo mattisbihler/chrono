@@ -4,6 +4,7 @@
 
 (function () {
   const CARD_SIZE_MM = 52.5;
+  const MIN_PIXEL_RATIO = 2; // keeps small text smooth on 1x screens
 
   const formatNumber = value => {
     const number = Number(value);
@@ -16,13 +17,14 @@
     const match = date.match(/^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/) || date.match(/^\d{1,2}\/(\d{4})$/);
     return match ? match[1] : '';
   };
+  const formatDate = (value, card) => (card.show_month ? String(value).trim() : formatYear(value));
   const formatEarnings = value => new Intl.NumberFormat('en', {
     style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1
   }).format(value);
 
   // [card column, renderer icon id, label translation key, Material Symbols icon, formatter], in card order.
   const STAT_FIELDS = [
-    ['release_date', 'release-date', 'play.stat.releaseDate', 'calendar_today', formatYear],
+    ['release_date', 'release-date', 'play.stat.releaseDate', 'calendar_today', formatDate],
     ['song_length', 'duration', 'play.stat.songLength', 'schedule', value => value],
     ['shazam_searches', 'shazam-tags', 'play.stat.shazam', 'search', formatNumber],
     ['spotify_streams', 'spotify-streams', 'play.stat.streams', 'play_arrow', formatNumber],
@@ -48,14 +50,15 @@
 
   // Non-null stats and custom datapoints of the card. selected_data lists the shown ones in order;
   // cards saved without it show everything they have.
+  // `value` is the text on the card, `raw` the stored value.
   function statEntries(card) {
     const entries = STAT_FIELDS.flatMap(([key, id, label, icon, format]) => {
       const value = card[key];
       if (value === null || value === undefined || value === '') return [];
-      return [{ id, label: t(label), icon, value: format(value) }];
+      return [{ id, label: t(label), icon, value: format(value, card), raw: value }];
     }).concat(renderer().readCustomData(card.custom_data)
       .filter(({ value }) => value)
-      .map(({ key, name, icon, value }) => ({ id: key, label: name, icon, value })));
+      .map(({ key, name, icon, value }) => ({ id: key, label: name, icon, value, raw: value })));
     const shown = Array.isArray(card.selected_data)
       ? [...new Set(card.selected_data)].flatMap(id => entries.find(entry => entry.id === id) || [])
       : entries;
@@ -101,6 +104,28 @@
     renderer().drawBackBase(backCanvas.getContext('2d'), { x: 0, y: 0, size, palette });
   }
 
+  const frontStyle = (card, entries, palette) => ({
+    song: { title: card.title },
+    x: 0,
+    y: 0,
+    palette,
+    iconColor: palette.iconColor,
+    colors: cardColors(card, palette),
+    playlistName: card.playlist || '',
+    entries,
+    artist: card.show_single_artist ? card.artists[0] || '' : card.artists.join(', '),
+    monochrome: Boolean(card.is_black_and_white)
+  });
+
+  // Draws a card front with a single value, for the timelines of a game. cssSize: shown width in pixels.
+  function drawSmallFront(canvas, card, entryId, cssSize) {
+    const size = Math.round(cssSize * Math.max(window.devicePixelRatio, MIN_PIXEL_RATIO));
+    canvas.width = size;
+    canvas.height = size;
+    const entries = statEntries(card).filter(({ id }) => id === entryId);
+    renderer().drawFront(canvas.getContext('2d'), { ...frontStyle(card, entries, readPalette()), size });
+  }
+
   // card: { title, artists, playlist, show_single_artist, is_black_and_white, card_color, ...stats }
   async function render(card) {
     const palette = readPalette();
@@ -113,23 +138,10 @@
       if (!fonts.length) throw new Error(t('common.materialSymbols'));
     }
 
-    const artists = card.artists.join(', ');
     labelledCard = card;
     labelFront();
     const size = sizeCanvas(frontCanvas);
-    frontOptions = {
-      song: { title: card.title },
-      x: 0,
-      y: 0,
-      size,
-      palette,
-      iconColor: palette.iconColor,
-      colors: cardColors(card, palette),
-      playlistName: card.playlist || '',
-      entries,
-      artist: card.show_single_artist ? card.artists[0] || '' : artists,
-      monochrome: Boolean(card.is_black_and_white)
-    };
+    frontOptions = { ...frontStyle(card, entries, palette), size };
     drawFront(0);
     drawBack(palette);
   }
@@ -171,6 +183,8 @@
   window.chronoCardPreview = {
     render,
     clear,
+    statEntries,
+    drawSmallFront,
     hasMarker,
     drawFront,
     setFlipped,

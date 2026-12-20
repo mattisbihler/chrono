@@ -19,6 +19,8 @@
   --print-fg: #111111;
   --qr-background: #ffffff; /* QR scanners need maximum contrast. Do not change. */
   --card-artist: #444444;
+  --result-correct: #5fae83; /* only for the card reveal of a game */
+  --result-wrong: #d9706c;
   --card-0-background: #e8f1f8;
   --card-0-border: #7893a8;
   --card-0-text: #172f46;
@@ -100,6 +102,17 @@
   --card-preview-max-size: 320px;
   --card-preview-perspective: 900px;
 
+  /* Game without printed cards (play page). The card leaves room for the top bar, controls and timeline. */
+  --game-card-size: clamp(150px, calc(var(--viewport-height) - 440px), min(80vw, 360px));
+  --game-table-card-size: clamp(140px, calc(100vmin - 2 * var(--timeline-height) - 130px), 300px);
+  --timeline-height: 160px;
+  --timeline-card-size: 64px;   /* cards in the middle grow to 1.75 times this, see play/timeline.js */
+  --timeline-strip-height: 116px;
+  --timeline-dot-size: 10px;
+  --timeline-dot-target: 28px;
+  --timeline-preview-size: 200px;
+  --result-frame-width: 6px;
+
   /* Song cards (on screen and in print) */
 
   /* Print. JavaScript overrides these on the print container. */
@@ -109,6 +122,7 @@
   --transition-fade: 400ms;
   --card-preview-transition: 300ms;
   --animation-duration: 700ms;
+  --animation-result: 500ms;
   --animation-delay-short: 180ms;
   --animation-delay-long: 360ms;
 }
@@ -120,6 +134,7 @@
     --transition-fade: 0s;
     --card-preview-transition: 0s;
     --animation-duration: 0s;
+    --animation-result: 0s;
   }
 }
 
@@ -621,6 +636,249 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   overflow-wrap: anywhere;
 }
 
+/* Game without printed cards: the card and its controls, with a timeline below. */
+.game-turn { text-align: center; }
+.game-turn p { margin: var(--space-0); overflow-wrap: anywhere; line-height: var(--line-height-compact); }
+.game-turn-name { font-weight: var(--font-weight-bold); }
+.game-turn .game-turn-scores { color: var(--text-muted); font-size: var(--font-size-small); }
+.is-game { height: var(--viewport-height); gap: var(--space-2); }
+.is-game .app-header { flex: none; justify-content: space-between; }
+/* Between the two top-bar buttons. */
+.is-game .game-turn {
+  min-height: var(--control-height);
+  margin: calc(-1 * (var(--control-height) + var(--space-2))) calc(var(--control-height) + var(--space-2)) var(--space-0);
+  display: grid;
+  align-content: center;
+  gap: var(--space-half);
+}
+.is-game .play-content {
+  position: static;
+  flex: 1;
+  gap: var(--space-4);
+}
+.is-game .play-card {
+  width: var(--game-card-size);
+  flex: none;
+  transition: opacity var(--transition-fade) ease, transform var(--transition-fade) ease;
+}
+.is-game .play-actions { position: static; transform: none; }
+.is-game .play-message { position: static; width: var(--full-size); padding: var(--space-0); transform: none; }
+.game-message-slot { width: var(--full-size); min-height: var(--status-height); pointer-events: auto; }
+.game-message-slot:empty { display: none; }
+
+/* Reveal: a frame and a check or cross. The card then leaves, and the next one fades in. */
+.play-card-result { display: none; }
+.is-game .play-card.is-correct { --result-color: var(--result-correct); }
+.is-game .play-card.is-wrong {
+  --result-color: var(--result-wrong);
+  animation: card-shake var(--animation-result) ease-in-out;
+}
+.play-card.is-correct .play-card-face, .play-card.is-wrong .play-card-face {
+  outline: var(--result-frame-width) solid var(--result-color);
+}
+.play-card.is-correct .play-card-result, .play-card.is-wrong .play-card-result {
+  position: absolute;
+  top: calc(-1 * var(--result-frame-width));
+  right: calc(-1 * var(--result-frame-width));
+  z-index: var(--overlay-layer);
+  width: var(--space-10);
+  height: var(--space-10);
+  display: grid;
+  place-items: center;
+  background: var(--result-color);
+  color: var(--bg);
+  font-size: var(--icon-size);
+  animation: result-pop var(--animation-result) ease-out;
+}
+.play-card.is-correct .play-card-result::before { content: "check"; }
+.play-card.is-wrong .play-card-result::before { content: "close"; }
+.is-game .play-card.is-correct.is-leaving { opacity: 0; transform: translateY(40%) scale(0.3); }
+.is-game .play-card.is-wrong.is-leaving { opacity: 0; transform: translateY(25%) rotate(8deg); }
+.is-game .play-card.is-changing { opacity: 0; transition: none; }
+@keyframes card-shake {
+  20%, 60% { transform: translateX(-3%); }
+  40%, 80% { transform: translateX(3%); }
+}
+@keyframes result-pop { from { transform: scale(0); } }
+
+/* Timeline: indicators for all placed cards above a strip of cards that grow in the middle. */
+.timelines { flex: none; margin: var(--space-0) calc(-1 * var(--space-page)); }
+.timeline {
+  position: relative;
+  height: var(--timeline-height);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+}
+.timeline-top { display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.timeline-label { display: none; }
+.timeline-dots {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.timeline-dot {
+  width: var(--timeline-dot-target);
+  min-width: 0;
+  height: var(--timeline-dot-target);
+  min-height: 0;
+  flex: 0 1 auto;
+  display: grid;
+  place-items: center;
+  padding: var(--space-0);
+  border: 0;
+  background: transparent;
+}
+.timeline-dot::before {
+  width: min(var(--timeline-dot-size), 70%);
+  aspect-ratio: var(--aspect-square);
+  content: "";
+  background: var(--text-muted);
+  transition: transform var(--transition-short) ease, background var(--transition-short) ease;
+}
+.timeline-dot:hover::before, .timeline-dot[aria-expanded="true"]::before { background: var(--text); transform: scale(1.4); }
+.timeline-dot:focus-visible { outline-offset: calc(-1 * var(--focus-outline-width)); }
+/* Where the new card would go. */
+.timeline-caret {
+  width: var(--frame-width);
+  height: var(--space-5);
+  flex: none;
+  background: var(--text);
+}
+.timeline-strip { position: relative; height: var(--timeline-strip-height); }
+.timeline-track {
+  position: relative;
+  height: var(--full-size);
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  cursor: grab;
+}
+.timeline-track::-webkit-scrollbar { display: none; }
+/* Lets the first and the last position reach the middle. */
+.timeline-track::before, .timeline-track::after { flex: 0 0 50%; content: ""; }
+.timeline-track:focus-visible { outline-offset: calc(-1 * var(--focus-outline-width)); }
+.timeline-track.is-dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+.timeline-slot { width: var(--space-0); flex: none; align-self: stretch; scroll-snap-align: center; }
+.timeline-card {
+  width: var(--timeline-card-size);
+  height: var(--timeline-card-size);
+  flex: none;
+  transform: translateX(var(--timeline-shift, 0)) scale(var(--timeline-scale, 1));
+  transform-origin: 50% 100%;
+}
+.timeline-marker {
+  position: absolute;
+  inset: var(--space-0) auto var(--space-0) calc(50% - var(--frame-width) / 2);
+  width: var(--frame-width);
+  background: var(--text);
+  pointer-events: none;
+}
+.timeline:not(.is-open) .timeline-marker { display: none; }
+.timeline.is-placing .timeline-track { overflow: hidden; scroll-snap-type: none; cursor: default; }
+.timeline-card.is-new {
+  z-index: var(--overlay-layer);
+  outline: var(--focus-outline-width) solid var(--result-correct);
+  animation: timeline-pop var(--animation-result) ease-out;
+}
+@keyframes timeline-pop { from { scale: 0; } }
+/* A placed card, enlarged above its indicator. */
+.timeline-preview {
+  position: absolute;
+  bottom: calc(var(--timeline-height) + var(--space-1));
+  left: var(--preview-left, 0);
+  z-index: calc(var(--overlay-layer) + 1);
+  width: var(--timeline-preview-size);
+  height: var(--timeline-preview-size);
+  outline: var(--frame-width) solid var(--bg);
+  transform-origin: var(--preview-origin, 50%) 100%;
+  animation: preview-grow var(--transition-short) ease-out;
+}
+@keyframes preview-grow { from { transform: scale(0.15); } }
+
+/* Tablet on the table: one timeline on every side, and the card faces the team whose turn it is. */
+.is-all-sides {
+  position: relative;
+  max-width: none;
+  overflow: hidden;
+}
+.is-all-sides .game-turn { display: none; }
+.is-all-sides .play-content {
+  position: absolute;
+  gap: var(--space-3);
+  transition: transform var(--transition-fade) ease;
+}
+.is-all-sides .play-card { width: var(--game-table-card-size); }
+.is-all-sides .game-message-slot { width: var(--viewfinder-size); min-height: var(--space-10); }
+.is-all-sides .play-content[data-side="left"] { transform: rotate(90deg); }
+.is-all-sides .play-content[data-side="top"] { transform: rotate(180deg); }
+.is-all-sides .play-content[data-side="right"] { transform: rotate(-90deg); }
+.is-all-sides .timelines { margin: var(--space-0); }
+.is-all-sides .timeline {
+  position: absolute;
+  width: calc(100vw - 2 * var(--timeline-height) - 2 * var(--space-2));
+  padding: var(--space-1) var(--space-0);
+  border-top: var(--line-width) solid var(--border);
+  transform: translate(-50%, -50%) rotate(var(--timeline-angle));
+}
+.is-all-sides .timeline.is-open, .is-all-sides .timeline.is-placing { border-top-color: var(--text); }
+.is-all-sides .timeline-top { justify-content: space-between; }
+.is-all-sides .timeline-label {
+  min-width: 0;
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+.timeline-name { overflow: hidden; color: var(--text); text-overflow: ellipsis; }
+.is-all-sides .timeline[data-side="bottom"] { --timeline-angle: 0deg; left: 50%; top: calc(100% - var(--timeline-height) / 2); }
+.is-all-sides .timeline[data-side="top"] { --timeline-angle: 180deg; left: 50%; top: calc(var(--timeline-height) / 2); }
+.is-all-sides .timeline[data-side="left"] { --timeline-angle: 90deg; left: calc(var(--timeline-height) / 2); top: 50%; }
+.is-all-sides .timeline[data-side="right"] { --timeline-angle: -90deg; left: calc(100% - var(--timeline-height) / 2); top: 50%; }
+.is-all-sides .timeline[data-side="left"], .is-all-sides .timeline[data-side="right"] {
+  width: calc(var(--viewport-height) - 2 * var(--timeline-height) - 2 * var(--space-2));
+}
+
+/* Game setup, options and result */
+.game-playlist { margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.game-playlist:empty { display: none; }
+.game-options, .game-names, .game-sides { display: grid; gap: var(--space-3); }
+.game-names { gap: var(--space-2); }
+.game-name { display: grid; }
+.game-field > label { font-weight: var(--font-weight-bold); }
+.game-field select, .game-field input:not([type="checkbox"]) {
+  width: var(--full-size);
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: var(--space-3);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.game-field select:hover, .game-field input:hover { border-color: var(--border-hover); }
+.game-field input[aria-invalid="true"] { border-color: var(--text); }
+.game-field input::placeholder { color: var(--text-muted); }
+.game-secondary { background: var(--surface); color: var(--text); }
+.game-winner { margin: var(--space-0); font-size: var(--font-size-body); font-weight: var(--font-weight-bold); overflow-wrap: anywhere; }
+.game-scores { display: grid; margin: var(--space-0); padding: var(--space-0); list-style: none; }
+.game-score {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-0);
+  border-bottom: var(--line-width) solid var(--border);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 /* ==========================================================================
    5. Create page
    ========================================================================== */
@@ -681,6 +939,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   height: var(--icon-size);
   font-size: var(--icon-size);
 }
+/* Play and Download sit together; the padding keeps the title centered against the Back button. */
+.create-toolbar-primary .toolbar-download + .toolbar-download { margin-left: var(--space-0); }
+.create-toolbar-primary .create-playlist-title { padding-left: calc(var(--control-height) + var(--space-2)); }
 .create-toolbar-primary .toolbar-download:hover { border-color: var(--border-hover); }
 
 .playlist-form { display: grid; gap: var(--space-3); }

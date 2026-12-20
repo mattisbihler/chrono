@@ -49,7 +49,7 @@ Each item below is a decision the user made. Do not reverse it.
 ### 2.3 Create page (playlist editor)
 
 Control layout, top to bottom:
-- Top row: Back (left), Download (right).
+- Top row: Back (left), Play without cards and Download (right, in this order).
 - Download is an icon-only square matching the Back button's dimensions and look (see the top bar rule in section 7.4).
 - Export settings are grouped in a collapsed-by-default menu containing card options and card-data selection.
 - AI research-prompt and JSON import tools are grouped in a separate collapsed-by-default dropdown.
@@ -120,6 +120,19 @@ The grid gap between cards on screen is `16px`.
 ### 2.8 Language
 
 - The interface is available in English and German. The language setting is in play settings and applies to the landing, play and create pages.
+
+### 2.9 Game without printed cards
+
+- The play button on the create page, left of Download, starts a game with the selected songs on one device. It is part of the play page (`play/#game-setup`, `play/#game`), so the Spotify redirect URIs stay as they are.
+- The setup asks for the number of players or teams (1 to 8), their names, the cards to win (10 by default) and one datapoint per game. Only datapoints selected in Export settings that can be sorted are offered; the user's own ones only when all their values are numbers.
+- Every team has its own timeline, which starts with one random card that counts towards the cards to win. Teams take turns; each song is played once.
+- The game looks like the play page with a timeline at the bottom. The middle of the timeline is where the new card goes. Cards grow near the middle, like in the Apple dock. A small square above the timeline stands for each placed card; tapping it enlarges that card.
+- There is no button for turning over the card. A confirm button replaces Next card. Confirming turns the card over: a correct card gets a green frame and moves into the timeline, a wrong one gets a red frame and is discarded. The next song then starts on its own.
+- Only the order counts. With equal values (as shown on the cards), both sides are correct.
+- The first team with enough cards wins. When all songs are played, the team with the most cards wins.
+- Turning the phone over before playback and the play length also apply to games.
+- Names, cards to win and the timeline layout can be changed in the play settings during a game.
+- On tablets, all timelines can be shown around the screen all the time: two teams opposite each other, up to four teams on four sides. The card faces the team whose turn it is.
 
 ## 3. Working rules for the agent
 
@@ -216,6 +229,8 @@ Define these in `:root` in `assets/site.css`:
 
   /* Card colors */
   --card-artist: #444444;      /* artist text on pastel cards */
+  --result-correct: #5fae83;   /* card reveal of a game only, see section 2.9 */
+  --result-wrong: #d9706c;     /* card reveal of a game only, see section 2.9 */
   --qr-background: #ffffff;    /* exception: QR scanners need maximum contrast. Do not change. */
   /* Pastel accents: --pastel-1 ... --pastel-n. Copy the existing values here (see section 12). */
 
@@ -359,7 +374,7 @@ Run this before reporting a change as done:
 - Making Download replace or alter the on-screen list.
 - Adding any border-radius, box-shadow, or gradient.
 - Using pure #000 or #fff, except `--qr-background`.
-- Adding colors beyond the pastel palette and the muted slate-blue card-data icon color.
+- Adding colors beyond the pastel palette, the muted slate-blue card-data icon color, and the green and red used only for the card reveal of a game (always with a check or cross icon).
 - Reintroducing `makeCircuit()` or circuit decorations.
 - Adding frameworks, libraries, or a build step.
 - Changing the page structure while restyling.
@@ -442,3 +457,4 @@ Run this before reporting a change as done:
 - 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
 - 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
 - 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).
+- 2026-12-20: Add a game without printed cards (section 2.9), with green and red for its card reveal and square indicators above the timeline (issue #44).
