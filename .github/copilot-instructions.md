@@ -53,7 +53,7 @@ Control layout, top to bottom:
 - Download is an icon-only square matching the Back button's dimensions and look (see the top bar rule in section 7.4).
 - Card options and card-data selection are grouped in a collapsed-by-default menu titled Card design.
 - AI research-prompt and JSON import tools are grouped in a separate collapsed-by-default dropdown titled AI research. The distribution chart is in one titled Song statistics.
-- Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month.
+- Controls row, in this order: Black & white, 2-sided, 1 artist, Spacing, Month, Cover. They are shown in two rows of three.
 - The card-data selector appears above the song list, with release year selected by default.
 - Then the prompt-batch selector and "Copy batch research prompt" button.
 - Year filters stay in one horizontally scrollable row.
@@ -62,6 +62,7 @@ Defaults:
 - Black & white: off.
 - Month: off. Year-only display is the default. Turning Month on shows MM/YYYY.
 - Spacing: off.
+- Cover: off.
 
 Behavior:
 - The select-all toggle selects or deselects all songs currently shown in the list, respecting any active filter or search.
@@ -82,6 +83,7 @@ Behavior:
 - The AI prompt wording changes depending on whether Month or Year-only is selected.
 - The list is flat and compact: no border around the year field, all text fields look the same.
 - The "1 artist" option keeps its current behavior.
+- The Cover option adds one cover card as the first card of the PDF, with its own preview in Card design. Its front shows the playlist name inside the CHRONO logo frame, its back a very short how-to-play with icons, in the page language. Both sides use the first pastel color, or black and white.
 - Keep the status-message area above the list in place when its message is empty, including after Download is pressed.
 
 ### 2.4 Export and print
@@ -461,6 +463,7 @@ Run this before reporting a change as done:
 - 2026-12-20: Do not confirm saved play settings with a message (issue #46).
 - 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
 - 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
+- 2026-12-20: Add an optional cover card with the playlist name and how to play (issue #56).
 - 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
 - 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).
 - 2026-12-20: Add a game without printed cards (section 2.9), with green and red for its card reveal and square indicators above the timeline (issue #44).

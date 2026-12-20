@@ -289,7 +289,8 @@ function restoreSettings(settings) {
     duplex: settings.duplex === true,
     singleArtist: settings.singleArtist === true,
     cardSpacing: settings.cardSpacing === true,
-    yearOnly: settings.yearOnly !== false
+    yearOnly: settings.yearOnly !== false,
+    coverCard: settings.coverCard === true
   };
   state.filters = sanitizeFilters(settings.selectedYearFilter, settings.selectedDataFilters);
   state.distributionTypeId = typeof settings.distributionTypeId === 'string'
@@ -410,12 +411,13 @@ function showSongList() {
 // ---- Export settings --------------------------------------------------------
 
 function syncSettingButtons() {
-  const { monochrome, duplex, singleArtist, cardSpacing, yearOnly } = state.settings;
+  const { monochrome, duplex, singleArtist, cardSpacing, yearOnly, coverCard } = state.settings;
   document.querySelector('main').dataset.color = monochrome ? 'monochrome' : 'color';
   $('color-mode').setAttribute('aria-pressed', String(monochrome));
   $('duplex-mode').setAttribute('aria-pressed', String(duplex));
   $('artist-mode').setAttribute('aria-pressed', String(singleArtist));
   $('spacing-mode').setAttribute('aria-pressed', String(cardSpacing));
+  $('cover-mode').setAttribute('aria-pressed', String(coverCard));
   const yearButton = $('year-only-mode');
   const dateLabel = t(yearOnly ? 'create.yearLabel' : 'create.monthLabel');
   yearButton.setAttribute('aria-pressed', String(yearOnly));
@@ -446,6 +448,7 @@ function initExportSettings() {
   $('artist-mode').addEventListener('click', () => setCardWideSetting('singleArtist', 'showSingleArtist'));
   $('duplex-mode').addEventListener('click', () => toggleSetting('duplex'));
   $('spacing-mode').addEventListener('click', () => toggleSetting('cardSpacing'));
+  $('cover-mode').addEventListener('click', () => toggleSetting('coverCard'));
   $('year-only-mode').addEventListener('click', () => {
     toggleSetting('yearOnly');
     invalidateAiPrompt(t('create.dateFormatChanged'), 'export-settings-status');

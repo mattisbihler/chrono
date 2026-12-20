@@ -8,7 +8,7 @@
   <title data-i18n="create.pageTitle">Create QR Codes · Chrono</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,album,arrow_back,attach_money,bolt,calendar_today,category,celebration,close,download,emoji_events,favorite,filter_list,flag,group,headphones,keyboard_arrow_right,leaderboard,local_fire_department,location_on,lyrics,mic,mood,movie,music_note,pause,person,piano,play_arrow,public,radio,schedule,search,sell,settings,speed,star,theater_comedy,thumb_up,translate,tv&display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,album,arrow_back,attach_money,bolt,calendar_today,category,celebration,close,download,emoji_events,favorite,filter_list,flag,flip,group,headphones,keyboard_arrow_right,leaderboard,local_fire_department,location_on,lyrics,mic,mood,movie,music_note,pause,person,piano,play_arrow,public,qr_code_scanner,radio,schedule,search,sell,settings,speed,star,swap_horiz,theater_comedy,thumb_up,translate,tv&display=block">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
@@ -44,6 +44,7 @@
               <button class="toolbar-toggle" id="artist-mode" type="button" aria-label="Show primary artist only" title="Show primary artist only" data-i18n-aria-label="create.singleArtistLabel" data-i18n-title="create.singleArtistLabel" data-i18n="create.singleArtist" aria-pressed="false">1 artist</button>
               <button class="toolbar-toggle" id="spacing-mode" type="button" aria-label="Add spacing between cards" title="Add spacing between cards" data-i18n-aria-label="create.spacingLabel" data-i18n-title="create.spacingLabel" data-i18n="create.spacing" aria-pressed="false">Spacing</button>
               <button class="toolbar-toggle" id="year-only-mode" type="button" aria-label="Show year only on cards" title="Show year only on cards" data-i18n-aria-label="create.yearLabel" data-i18n-title="create.yearLabel" data-i18n="create.year" aria-pressed="true">Year</button>
+              <button class="toolbar-toggle" id="cover-mode" type="button" aria-label="Add a cover card with the playlist name and how to play" title="Add a cover card with the playlist name and how to play" data-i18n-aria-label="create.coverLabel" data-i18n-title="create.coverLabel" data-i18n="create.cover" aria-pressed="false">Cover</button>
             </div>
             <fieldset class="card-data-options">
               <legend data-i18n="create.showOnFronts">Show on card fronts</legend>
@@ -102,6 +103,11 @@
                 aria-label="Interactive card preview. Drag horizontally to turn it over; release to return to the front."
                 data-i18n-aria-label="create.cardPreviewLabel">
                 <div class="card-preview-scene" data-role="card-preview-scene"></div>
+              </div>
+              <div class="card-preview" data-role="cover-preview" tabindex="0" role="group" hidden
+                aria-label="Interactive cover card preview. Drag horizontally to turn it over; release to return to the front."
+                data-i18n-aria-label="create.coverPreviewLabel">
+                <div class="card-preview-scene" data-role="cover-preview-scene"></div>
               </div>
               <p class="status" id="card-preview-status" role="status" aria-live="polite"></p>
             </section>

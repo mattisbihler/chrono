@@ -74,6 +74,17 @@
         padding: 4,                // free space between the logo and each line end
         offset: 0                  // moves the logos outwards (+) or inwards (-)
       }
+    },
+    cover: {                       // optional first card of a deck: playlist name, and how to play on its back
+      frameSize: 0.84,             // front: share of the card inside the logo frame
+      logoFontSize: 13,
+      titleInset: 24,              // front: left and right inset of the playlist name
+      title: { fontWeight: 700, fontSize: pt(22), minFontSize: pt(9), maxLines: 4, lineHeightFactor: 1.05 },
+      titleDividerGap: 10,
+      dividerWidth: 64,
+      heading: { fontWeight: 700, fontSize: pt(12), minFontSize: pt(8), centerY: 22 },
+      dividerTop: 35,              // back: below the heading
+      steps: { top: 46, bottom: 8, iconSize: 20, iconWeight: 300, iconGap: 9, fontSize: pt(8), fontWeight: 600, lineHeight: 12.5, maxLines: 2 }
     }
   };
 
@@ -386,41 +397,128 @@
     });
   }
 
+  // The line with the small square marker in its middle, as on the card fronts.
+  function drawCoverDivider(context, centerX, top, width, colors) {
+    const { divider } = CARD_STYLE.front;
+    context.strokeStyle = colors.foreground;
+    context.lineWidth = divider.lineWidth;
+    context.beginPath();
+    context.moveTo(centerX - width / 2, top + divider.lineY);
+    context.lineTo(centerX + width / 2, top + divider.lineY);
+    context.stroke();
+    const marker = [centerX - divider.markerSize / 2, top + divider.markerY, divider.markerSize, divider.markerSize];
+    context.fillStyle = colors.background;
+    context.fillRect(...marker);
+    context.strokeRect(...marker);
+  }
+
+  // Front of the cover card: the playlist name inside the frame with the CHRONO logos.
+  function drawCoverFront(context, { x, y, size, palette, colors, title }) {
+    onReferenceCard(context, x, y, size, referenceSize => {
+      const style = CARD_STYLE.cover;
+      const center = referenceSize / 2;
+      context.fillStyle = colors.background;
+      context.fillRect(0, 0, referenceSize, referenceSize);
+      drawLogoFrame(context, center, referenceSize * style.frameSize / 2, style.logoFontSize, colors.foreground, palette);
+
+      const { style: fitted, font, lines } =
+        fitTitle(context, title, referenceSize - 2 * style.titleInset, style.title, palette.font);
+      const { divider } = CARD_STYLE.front;
+      const height = lines.length * fitted.lineHeight + style.titleDividerGap + divider.height;
+      const top = center - height / 2;
+      context.font = font;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillStyle = colors.foreground;
+      lines.forEach((text, index) => context.fillText(text, center, top + fitted.lineHeight * (index + 0.5)));
+      drawCoverDivider(context, center, top + height - divider.height, style.dividerWidth, colors);
+    });
+  }
+
+  // Back of the cover card: a heading and one row with an icon per step. steps: [{ icon, text }].
+  function drawCoverBack(context, { x, y, size, palette, colors, iconColor, heading, steps }) {
+    onReferenceCard(context, x, y, size, referenceSize => {
+      const style = CARD_STYLE.cover;
+      const { insetX } = CARD_STYLE.front;
+      const contentWidth = referenceSize - 2 * insetX;
+      context.fillStyle = colors.background;
+      context.fillRect(0, 0, referenceSize, referenceSize);
+
+      context.fillStyle = colors.foreground;
+      context.textAlign = 'center';
+      const headingText = fitValue(context, heading, contentWidth, style.heading, palette.font);
+      context.textBaseline = 'middle';
+      context.fillText(headingText, referenceSize / 2, style.heading.centerY);
+      drawCoverDivider(context, referenceSize / 2, style.dividerTop, contentWidth, colors);
+
+      const { top, bottom, iconSize, iconWeight, iconGap, fontSize, fontWeight, lineHeight, maxLines } = style.steps;
+      const rowHeight = (referenceSize - top - bottom) / steps.length;
+      const textLeft = insetX + iconSize + iconGap;
+      steps.forEach(({ icon, text }, index) => {
+        const centerY = top + rowHeight * (index + 0.5);
+        // An icon fills a square of its font size that stands on the baseline. Its name is not measured:
+        // Safari would measure the letters.
+        context.font = `${iconWeight} ${iconSize}px "Material Symbols Sharp"`;
+        context.textAlign = 'center';
+        context.textBaseline = 'alphabetic';
+        context.fillStyle = iconColor;
+        context.fillText(icon, insetX + iconSize / 2, centerY + iconSize / 2);
+
+        context.font = `${fontWeight} ${fontSize}px ${palette.font}`;
+        context.textAlign = 'left';
+        context.fillStyle = colors.foreground;
+        const lines = wrapText(context, text, referenceSize - insetX - textLeft, maxLines);
+        const baselineOffset = centredBaseline(context, 'x', 0);
+        lines.forEach((line, lineIndex) => context.fillText(
+          line, textLeft, centerY + (lineIndex - (lines.length - 1) / 2) * lineHeight + baselineOffset
+        ));
+      });
+    });
+  }
+
+  // A square frame around the card centre with a CHRONO logo set into each side, identical after
+  // every 90° turn. half: distance from the centre to a side.
+  function drawLogoFrame(context, center, half, fontSize, color, palette) {
+    const { lineWidth, logo } = CARD_STYLE.back;
+    context.save();
+    context.fillStyle = color;
+    context.strokeStyle = color;
+    context.lineWidth = lineWidth;
+    context.textAlign = 'center';
+    context.textBaseline = 'alphabetic';
+    context.font = `${logo.fontWeight} ${fontSize}px ${palette.font}`;
+
+    const metrics = context.measureText(logo.text);
+    const cutout = metrics.width / 2 + logo.padding; // half the opening
+    // Centres the capital letters on the frame line.
+    const baseline = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+
+    context.translate(center, center);
+    for (let side = 0; side < 4; side += 1) {
+      // One corner (top left) and the top logo, then turn by 90°.
+      context.beginPath();
+      context.moveTo(-cutout, -half);
+      context.lineTo(-half, -half);
+      context.lineTo(-half, -cutout);
+      context.stroke();
+      context.fillText(logo.text, 0, -half - logo.offset + baseline);
+      context.rotate(Math.PI / 2);
+    }
+    context.restore();
+  }
+
   // White QR card back: a frame around the QR code with a CHRONO logo set into each
   // side, identical after every 90° turn.
   // The caller draws the QR code (create) or the playing indicator (play) inside the frame.
   function drawBackBase(context, { x, y, size, palette }) {
-    const { qrSize, frameScale, lineWidth, logo } = CARD_STYLE.back;
+    const { qrSize, frameScale, logo } = CARD_STYLE.back;
     const foreground = palette.printForeground;
 
     onReferenceCard(context, x, y, size, referenceSize => {
       context.fillStyle = palette.qrBackground;
       context.fillRect(0, 0, referenceSize, referenceSize);
 
-      context.fillStyle = foreground;
-      context.strokeStyle = foreground;
-      context.lineWidth = lineWidth;
-      context.textAlign = 'center';
-      context.textBaseline = 'alphabetic';
-      context.font = `${logo.fontWeight} ${logo.fontSize}px ${palette.font}`;
-
-      const half = referenceSize * qrSize * frameScale / 2;
-      const metrics = context.measureText(logo.text);
-      const cutout = metrics.width / 2 + logo.padding; // half the opening
-      // Centres the capital letters on the frame line.
-      const baseline = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
-
-      context.translate(referenceSize / 2, referenceSize / 2);
-      for (let side = 0; side < 4; side += 1) {
-        // One corner (top left) and the top logo, then turn by 90°.
-        context.beginPath();
-        context.moveTo(-cutout, -half);
-        context.lineTo(-half, -half);
-        context.lineTo(-half, -cutout);
-        context.stroke();
-        context.fillText(logo.text, 0, -half - logo.offset + baseline);
-        context.rotate(Math.PI / 2);
-      }
+      drawLogoFrame(context, referenceSize / 2, referenceSize * qrSize * frameScale / 2, logo.fontSize, foreground, palette);
     });
 
     // Leave these set for the caller, which draws inside the frame next.
@@ -496,6 +594,8 @@
   window.chronoCardRenderer = {
     drawFront,
     drawBackBase,
+    drawCoverFront,
+    drawCoverBack,
     drawFrame,
     drawCutMarks,
     printSpacing,
