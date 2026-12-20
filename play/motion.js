@@ -5,6 +5,20 @@
   const FACE_DOWN_THRESHOLD = -0.75;
   const hasAngles = event => Number.isFinite(event.beta) && Number.isFinite(event.gamma);
 
+  const isFaceDownReading = event =>
+    // The z component of the screen normal; near -1 when the screen faces the floor.
+    Math.cos(event.beta * Math.PI / 180) * Math.cos(event.gamma * Math.PI / 180) < FACE_DOWN_THRESHOLD;
+
+  let faceDown = false;
+  const trackOrientation = event => {
+    if (hasAngles(event)) faceDown = isFaceDownReading(event);
+  };
+  // Keeps isFaceDown() up to date. Called again once the sensor permission is granted.
+  function watch() {
+    window.removeEventListener('deviceorientation', trackOrientation);
+    window.addEventListener('deviceorientation', trackOrientation);
+  }
+
   // Resolves true as soon as the sensor reports an orientation, false after timeoutMs.
   function hasReading(timeoutMs) {
     return new Promise(resolve => {
@@ -35,10 +49,7 @@
       const onOrientation = event => {
         if (!hasAngles(event)) return;
         hasSensorReading = true;
-        const beta = event.beta * Math.PI / 180;
-        const gamma = event.gamma * Math.PI / 180;
-        // The z component of the screen normal; near -1 when the screen faces the floor.
-        if (Math.cos(beta) * Math.cos(gamma) < FACE_DOWN_THRESHOLD) finish(true);
+        if (isFaceDownReading(event)) finish(true);
       };
       const timer = setTimeout(() => {
         if (!hasSensorReading) finish(false);
@@ -49,10 +60,19 @@
     return { promise, cancel };
   }
 
+  async function requestPermission() {
+    const result = await window.DeviceOrientationEvent.requestPermission();
+    if (result === 'granted') watch();
+    return result;
+  }
+
+  watch();
+
   window.chronoMotion = {
     isSupported: () => typeof window.DeviceOrientationEvent !== 'undefined',
     needsPermission: () => typeof window.DeviceOrientationEvent?.requestPermission === 'function',
-    requestPermission: () => window.DeviceOrientationEvent.requestPermission(),
+    requestPermission,
+    isFaceDown: () => faceDown,
     hasReading,
     waitForFaceDown
   };

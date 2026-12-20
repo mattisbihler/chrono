@@ -82,11 +82,16 @@
   --checkmark-height: 9px;
   --checkmark-stroke: 2px;
   --textarea-min-height: 100px;
-  --year-chart-label-width: 52px;
+  --year-chart-label-width: 72px;
+  --filter-value-max-width: 12rem;
+  --filter-name-width: 7.5rem;
   --chart-active-color: var(--card-stat-icon-color); /* filtered distribution line, same blue as the card-data icons */
   --status-height: 1.5em;
   --disabled-opacity: 0.55;
   --landing-logo-size: 1.75rem;
+  --fan-card-size: min(32vw, 220px); /* the whole fan is about 3 cards wide */
+  --fan-card-step: 14deg;
+  --fan-pivot: 420%;                 /* turning point, measured from the top of a card */
 
   /* Play page */
   --viewfinder-size: min(80vw, 360px);
@@ -249,7 +254,29 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-align: center;
 }
 
+/* Decorative fan of song cards. The lower corners of the outer cards tuck behind the Play button. */
+.landing-fan {
+  position: relative;
+  isolation: isolate;
+  height: calc(var(--fan-card-size) * 1.08 - var(--space-8));
+  pointer-events: none;
+}
+.landing-fan-card {
+  position: absolute;
+  top: var(--space-0);
+  left: calc(50% - var(--fan-card-size) / 2);
+  width: var(--fan-card-size);
+  height: var(--fan-card-size);
+  outline: var(--frame-width) solid var(--bg); /* gap between overlapping cards */
+  transform: rotate(calc(var(--fan-position) * var(--fan-card-step)));
+  transform-origin: 50% var(--fan-pivot);
+}
+/* The middle card lies on top, so the title and year of every card stay readable. */
+.landing-fan-card:nth-child(2) { z-index: var(--overlay-layer); }
+
 .landing-actions {
+  position: relative;
+  z-index: var(--overlay-layer);
   display: grid;
   gap: var(--space-2);
 }
@@ -345,10 +372,19 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   height: var(--full-size);
   object-fit: cover;
   object-position: center;
-  opacity: 0;
+}
+/* Covers the camera picture until its size is stable. The video itself stays visible below,
+   so the browser already lays it out as a square. */
+.viewfinder::before {
+  position: absolute;
+  inset: var(--space-0);
+  z-index: 1;
+  content: "";
+  background: var(--surface);
   transition: opacity var(--transition-fade) ease;
 }
-.viewfinder.is-ready video { opacity: 1; }
+.viewfinder.is-ready::before { opacity: 0; }
+.viewfinder .frame { z-index: 1; }
 .frame {
   position: absolute;
   inset: calc((100% - var(--qr-frame-size)) / 2);
@@ -439,7 +475,18 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-align: left;
 }
 .play-settings { flex: 1; display: flex; flex-direction: column; }
-.play-settings-content { justify-content: center; }
+.play-settings-content { justify-content: flex-start; gap: var(--space-3); padding-top: var(--space-5); }
+/* Same blocks as the export settings on the create page. */
+.settings-group {
+  text-align: left;
+  width: var(--full-size);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
 /* Centered in the top bar; the right padding balances the Back button. */
 .play-settings-title {
   min-width: 0;
@@ -450,15 +497,13 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--line-height-compact);
   text-align: center;
 }
-.play-settings .settings-toggle { text-align: left; }
-.clip-picker, .language-picker {
-  width: var(--full-size);
-  display: grid;
-  gap: var(--space-2);
-  text-align: left;
-}
-.device-picker label, .clip-picker label, .language-picker label { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--font-size-small); }
-.device-picker select, .clip-picker select, .language-picker select {
+.clip-picker .settings-toggle span { font-weight: inherit; }
+.device-picker label, .language-picker label { grid-column: 1 / -1; font-weight: var(--font-weight-bold); }
+.clip-length label { color: var(--text-muted); font-size: var(--font-size-small); }
+.settings-title { margin: var(--space-0); font-size: inherit; font-weight: var(--font-weight-bold); }
+.clip-length { display: grid; gap: var(--space-2); }
+.clip-length input[aria-invalid="true"] { border-color: var(--text); }
+.device-picker select, .clip-length input, .language-picker select {
   min-width: 0;
   min-height: var(--control-height);
   padding: var(--space-3);
@@ -467,7 +512,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
   color: var(--text);
 }
-.device-picker select:hover, .clip-picker select:hover, .language-picker select:hover { border-color: var(--border-hover); }
+.device-picker select:hover, .clip-length input:hover, .language-picker select:hover { border-color: var(--border-hover); }
 .device-refresh {
   padding: var(--space-2) var(--space-3);
   border-color: var(--border);
@@ -517,7 +562,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   top: calc(50% + var(--viewfinder-half-size) + var(--space-4) + var(--control-height) + var(--space-4));
 }
 /* In play settings the message sits below the device picker. */
-.play-message-slot:empty { display: none; }
+.play-message-slot:empty, .play-message-slot:has(.status:empty) { display: none; }
 .play-message-slot .play-message {
   position: static;
   width: var(--full-size);
@@ -757,6 +802,105 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   content: "";
   transform: rotate(45deg);
 }
+/* The user's own datapoints: a full row each, with a delete button, and a form to add one. */
+.custom-data-option {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+.custom-data-option-name { min-width: 0; overflow-wrap: anywhere; }
+.custom-data-remove {
+  flex: none;
+  width: var(--space-8);
+  min-height: var(--space-8);
+  padding: var(--space-0);
+  display: grid;
+  place-items: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+.custom-data-remove:hover { color: var(--text); }
+.custom-data-add, .custom-data-actions button, .custom-data-confirm button {
+  min-height: var(--space-10);
+  padding: var(--space-2);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+.custom-data-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+.custom-data-form { display: grid; gap: var(--space-3); }
+.custom-data-name {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+.custom-data-name input {
+  width: var(--full-size);
+  min-width: 0;
+  min-height: var(--space-10);
+  padding: var(--space-1) var(--space-3);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-body);
+}
+.custom-data-name input:hover { border-color: var(--border-hover); }
+.custom-data-name input::placeholder { color: var(--text-muted); }
+.custom-data-icon-picker { min-width: 0; margin: var(--space-0); padding: var(--space-0); border: 0; }
+.custom-data-icon-picker legend {
+  padding: var(--space-0) var(--space-0) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+.custom-data-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--space-8), 1fr));
+  gap: var(--space-1);
+}
+.custom-data-icon {
+  position: relative;
+  min-height: var(--space-8);
+  display: grid;
+  place-items: center;
+}
+/* The radio button covers the whole square; the icon lies on top of it. */
+.custom-data-icon input {
+  position: absolute;
+  inset: var(--space-0);
+  width: var(--full-size);
+  height: var(--full-size);
+  margin: var(--space-0);
+  appearance: none;
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.custom-data-icon input:hover { border-color: var(--border-hover); }
+.custom-data-icon input:checked { border-color: var(--text); background: var(--text); }
+.custom-data-icon .material-symbols-sharp { position: relative; pointer-events: none; }
+.custom-data-icon input:checked + .material-symbols-sharp { color: var(--bg); }
+.custom-data-actions, .custom-data-confirm {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.custom-data-confirm p {
+  grid-column: 1 / -1;
+  margin: var(--space-0);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
 .card-data-note {
   margin: var(--space-0);
   color: var(--text-muted);
@@ -858,6 +1002,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   cursor: pointer;
 }
 .year-chart-row:hover { color: var(--text); }
+.year-chart-row > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .year-chart-track {
   height: var(--space-2);
   overflow: hidden;
@@ -963,18 +1108,35 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .data-filter-groups {
   display: grid;
-  gap: var(--space-3);
-}
-.data-filter-group {
-  display: grid;
   gap: var(--space-1);
 }
-.data-filter-group h2 {
-  margin: 0;
+/* Name (or datapoint selector) on the left, its values in one scrollable row on the right. */
+.data-filter-group {
+  display: grid;
+  grid-template-columns: var(--filter-name-width) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+.data-filter-name {
+  min-width: 0;
   color: var(--text-muted);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
+.data-filter-type {
+  width: var(--full-size);
+  min-width: 0;
+  min-height: var(--space-8);
+  padding: var(--space-1);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+.data-filter-type:hover { border-color: var(--border-hover); }
 .year-filter {
   flex: 0 0 auto;
   display: inline-flex;
@@ -989,6 +1151,12 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-bold);
 }
+.year-filter > :first-child {
+  max-width: var(--filter-value-max-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .year-filter-count { color: var(--text-muted); }
 .year-filter[aria-pressed="true"] { border-color: var(--text); background: var(--surface); }
 .song-rows { display: grid; gap: var(--space-2); }
@@ -998,7 +1166,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: grid;
   grid-template-columns: var(--space-6) minmax(0, 1fr) var(--space-10);
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   padding: var(--space-2);
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
@@ -1072,6 +1240,15 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--line-height-compact);
 }
 .song-fields input:focus { border-color: var(--border-hover); }
+.song-fields input::placeholder { color: var(--text-muted); }
+/* Two datapoints next to each other, using the full width of the row. */
+.song-data-fields {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-2);
+}
+.song-data-fields input { padding-inline: var(--space-1); text-overflow: ellipsis; }
+.song-data-fields input::placeholder { font-size: var(--font-size-small); }
 .song-fields .song-title-input { font-weight: var(--font-weight-bold); }
 .spotify-preview-players {
   /* Stays inside the viewport: browsers delay or skip loading iframes far outside it. */

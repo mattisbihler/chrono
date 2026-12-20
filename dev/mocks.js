@@ -24,6 +24,13 @@
     '403': 'Spotify answers 403 (no access / no Premium)',
     '429': 'Spotify answers 429 with Retry-After: 2 to the first call of each endpoint',
     '500': 'Spotify answers 503 to every API call',
+    unregistered: 'Sign-in works, but Spotify answers 403 because the account is not on the app\'s allowlist',
+    connectiondrop: 'The playing device disappears 5 seconds after playback starts and is back 4 seconds later',
+    connectionlost: 'The playing device disappears 5 seconds after playback starts, until Spotify is opened again',
+    motion: 'A motion sensor: press F (or call chronoMocks.turnOver()) to turn the phone over',
+    motionpermission: 'Like motion, but asks for permission after every page load and only after a tap, like iPhones',
+    motiondenied: 'Like motionpermission, but the permission is always denied',
+    cameraresize: 'The camera starts with a portrait picture and switches to landscape shortly after, like iPhones',
     nodevices: 'No Spotify playback devices',
     sleepingdevice: 'No Spotify devices until the app tries to open Spotify; then the phone appears after 1.5 seconds',
     inactivedevice: 'Play commands to a device that is not active answer 404 until playback is transferred to it',
@@ -31,6 +38,7 @@
     nomatch: 'MusicBrainz finds no recordings',
     mberror: 'MusicBrainz answers 503',
     dberror: 'Every Supabase call fails',
+    oldschema: 'The Supabase database has no custom_data and selected_data (schema.sql was not run again)',
     unknowncard: 'Supabase finds no card for any ID',
     nocamera: 'Camera permission is denied',
     slow: 'Every mocked call takes 1.5 seconds',
@@ -123,7 +131,16 @@
     { id: 'MockCard01', track: TRACKS[0], release_date: '6/1984', card_color: '#e8f1f8', spotify_streams: 1250000 },
     { id: 'MockCard02', track: TRACKS[2], release_date: '3/2019', card_color: '#f8e9e9', peak_chart_position: 4 },
     { id: 'MockCard03', track: TRACKS[3], release_date: '1967', card_color: '#f1f0d9', song_word_count: 212 },
-    { id: 'MockCard04', track: TRACKS[1], release_date: '2/2001', card_color: '#e4f1e9', estimated_earnings: 98000.5 }
+    { id: 'MockCard04', track: TRACKS[1], release_date: '2/2001', card_color: '#e4f1e9', estimated_earnings: 98000.5 },
+    // Custom datapoints; the streams are stored but not selected, so the card must not show them.
+    {
+      id: 'MockCard05', track: TRACKS[4], release_date: '9/1991', card_color: '#f1eaf5', spotify_streams: 4200000,
+      custom_data: [
+        { key: 'custom-mockmood', name: 'Mood', icon: 'mood', value: 'Nostalgic' },
+        { key: 'custom-mockcountry', name: 'Country', icon: 'public', value: 'Iceland' }
+      ],
+      selected_data: ['release-date', 'duration', 'custom-mockmood', 'custom-mockcountry']
+    }
   ].map(({ id, track: item, ...fields }, index) => ({
     id,
     spotify_id: item.id,
@@ -141,6 +158,8 @@
     peak_chart_position: null,
     song_word_count: null,
     estimated_earnings: null,
+    custom_data: null,
+    selected_data: null,
     ...fields,
     session_id: 'mock-seed-session',
     created_at: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString()
@@ -201,7 +220,19 @@
   const player = { item: null, isPlaying: false, progressMs: 0, startedAt: 0 };
   let spotifyOpened = false;
   let silentPlayUsed = false;
-  const visibleDevices = () => (is('nodevices') || (is('sleepingdevice') && !spotifyOpened) ? [] : devices);
+  // connectiondrop and connectionlost: the device goes away once, some time after the first playback.
+  let dropStartsAt = Infinity;
+  const isDropped = () => {
+    if (Date.now() < dropStartsAt) return false;
+    if (is('connectiondrop')) return Date.now() < dropStartsAt + 4000;
+    if (!is('connectionlost') || spotifyOpened) return false;
+    devices.forEach(device => { device.is_active = false; });
+    player.progressMs = progress();
+    player.isPlaying = false;
+    return true;
+  };
+  const visibleDevices = () =>
+    (is('nodevices') || (is('sleepingdevice') && !spotifyOpened) || isDropped() ? [] : devices);
 
   // "Opening" the Spotify app: the hidden spotify:// frame or the Open Spotify link.
   // The link is intercepted so it never leaves the page; returning to the page is simulated
@@ -250,6 +281,9 @@
     if (is('authfail')) return spotifyError(401, 'Mock: invalid access token');
     if (is('401') && !readJson(FRESH_TOKENS_KEY, []).includes(token)) {
       return spotifyError(401, 'Mock: the access token expired');
+    }
+    if (is('unregistered')) {
+      return new Response('Check settings on developer.spotify.com/dashboard, the user may not be registered.', { status: 403 });
     }
     if (is('403')) return spotifyError(403, 'Mock: forbidden');
     if (is('500')) return spotifyError(503, 'Mock: service unavailable');
@@ -330,7 +364,7 @@
           type: 'track', id, uri, name: `Unknown mock track ${id}`,
           artists: [{ name: 'Mock Artist' }], duration_ms: 180000, album: { release_date: '2000' }
         };
-        player.progressMs = 0;
+        player.progressMs = Number(body.position_ms) || 0;
       } else if (!player.item) {
         return spotifyError(404, 'Player command failed: Nothing to play');
       } else if (progress() >= player.item.duration_ms) {
@@ -338,6 +372,7 @@
       }
       player.isPlaying = true;
       player.startedAt = Date.now();
+      if (dropStartsAt === Infinity) dropStartsAt = Date.now() + 5000;
       return new Response(null, { status: 204 });
     }
     return spotifyError(404, `Mock: no handler for ${method} ${url.pathname}`);
@@ -403,7 +438,16 @@
   const writeRows = rows => localStorage.setItem(DB_KEY, JSON.stringify(rows));
   const PUBLIC_COLUMNS = ['id', 'spotify_id', 'title', 'artists', 'playlist', 'show_single_artist',
     'is_black_and_white', 'card_color', 'release_date', 'song_length', 'shazam_searches', 'spotify_streams',
-    'units_sold', 'peak_chart_position', 'song_word_count', 'estimated_earnings', 'created_at'];
+    'units_sold', 'peak_chart_position', 'song_word_count', 'estimated_earnings', 'created_at',
+    ...(is('oldschema') ? [] : ['custom_data', 'selected_data'])];
+  const UPDATE_ARGS = ['p_id', 'p_session_id', 'p_title', 'p_artists', 'p_card_color', 'p_show_single_artist',
+    'p_is_black_and_white', 'p_release_date', 'p_song_length', 'p_shazam_searches', 'p_spotify_streams',
+    'p_units_sold', 'p_peak_chart_position', 'p_song_word_count', 'p_estimated_earnings'];
+  // The check constraints of custom_data and selected_data in supabase/schema.sql.
+  const bytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
+  const validCardData = ({ custom_data: custom, selected_data: selected }) =>
+    (custom == null || (Array.isArray(custom) && custom.length <= 20 && bytes(custom) <= 8192)) &&
+    (selected == null || (Array.isArray(selected) && selected.length <= 32 && bytes(selected) <= 2048));
   const dbError = (code, message) => ({ data: null, error: { code, message, details: null, hint: null } });
   const pick = (row, columns) => Object.fromEntries(columns.map(column => [column, row[column] ?? null]));
 
@@ -453,8 +497,15 @@
         return dbError('42501', 'permission denied for table cards');
       }
 
+      const unknown = requested.find(column => !PUBLIC_COLUMNS.includes(column));
+      if (unknown) return dbError('42703', `column cards.${unknown} does not exist`);
+
       let result;
       if (this.action === 'insert') {
+        const unknownKey = this.rows.flatMap(Object.keys)
+          .find(key => key !== 'session_id' && !PUBLIC_COLUMNS.includes(key));
+        if (unknownKey) return dbError('PGRST204', `Could not find the '${unknownKey}' column of 'cards' in the schema cache`);
+        if (!this.rows.every(validCardData)) return dbError('23514', 'new row for relation "cards" violates check constraint');
         const rows = readRows();
         const ids = new Set(rows.map(row => row.id));
         for (const row of this.rows) {
@@ -494,18 +545,38 @@
       const rows = readRows().filter(row => row.session_id === args.p_session_id);
       return { data: rows.map(row => pick(row, PUBLIC_COLUMNS)), error: null };
     }
+    const noFunction = () => dbError('PGRST202', `Could not find the function public.${name} in the schema cache`);
+    if (name === 'set_card_data_for_session' && !is('oldschema')) {
+      const { p_session_id: sessionId, p_selected_data: selected, p_custom_keys: keys } = args;
+      if (!validCardData({ selected_data: selected })) return dbError('23514', 'violates check constraint');
+      const rows = readRows();
+      const owned = rows.filter(row => row.session_id === sessionId);
+      owned.forEach(row => {
+        row.selected_data = selected;
+        row.custom_data = row.custom_data?.filter(entry => keys.includes(entry.key)) ?? null;
+      });
+      writeRows(rows);
+      return { data: owned.length, error: null };
+    }
     if (name === 'update_card_if_owner') {
+      const known = is('oldschema') ? UPDATE_ARGS : [...UPDATE_ARGS, 'p_custom_data', 'p_selected_data'];
+      if (UPDATE_ARGS.some(arg => !(arg in args)) || Object.keys(args).some(arg => !known.includes(arg))) return noFunction();
+      if (!validCardData({ custom_data: args.p_custom_data, selected_data: args.p_selected_data })) {
+        return dbError('23514', 'violates check constraint');
+      }
       const rows = readRows();
       const row = rows.find(item => item.id === args.p_id);
       if (!row || row.session_id !== args.p_session_id) return { data: false, error: null };
       Object.entries(args).forEach(([key, value]) => {
         const column = key.replace(/^p_/, '');
+        // Optional arguments: null keeps the stored value.
+        if (['custom_data', 'selected_data'].includes(column) && value === null) return;
         if (!['id', 'session_id'].includes(column)) row[column] = value;
       });
       writeRows(rows);
       return { data: true, error: null };
     }
-    return dbError('PGRST202', `Could not find the function public.${name}`);
+    return noFunction();
   }
 
   window.supabase = {
@@ -538,6 +609,9 @@
     const context = canvas.getContext('2d');
     const started = Date.now();
     const draw = () => {
+      const portrait = is('cameraresize') && Date.now() - started < 400;
+      const [width, height] = portrait ? [480, 640] : [640, 480];
+      if (canvas.width !== width) Object.assign(canvas, { width, height });
       const fixed = sessionStorage.getItem(CAMERA_KEY);
       const ids = fixed ? [fixed] : readRows().map(row => row.id);
       const id = ids.length ? ids[Math.floor((Date.now() - started) / 5000) % ids.length] : 'NoCards000';
@@ -585,6 +659,38 @@
     };
   }
 
+  // ---------- Motion sensor ----------
+
+  const needsMotionPermission = is('motionpermission') || is('motiondenied');
+  let motionAllowed = !needsMotionPermission;
+  let faceDown = false;
+  const turnOver = (value = !faceDown) => {
+    faceDown = Boolean(value);
+    console.info(`[mock] Phone turned face ${faceDown ? 'down' : 'up'}`);
+  };
+  if (is('motion') || needsMotionPermission) {
+    if (needsMotionPermission) {
+      window.DeviceOrientationEvent.requestPermission = async () => {
+        if (motionAllowed) return 'granted';
+        if (!navigator.userActivation?.isActive) {
+          throw new DOMException('Mock: requesting motion access requires a user gesture', 'NotAllowedError');
+        }
+        if (is('motiondenied')) return 'denied';
+        motionAllowed = true;
+        return 'granted';
+      };
+    } else {
+      delete window.DeviceOrientationEvent.requestPermission;
+    }
+    setInterval(() => {
+      if (!motionAllowed) return;
+      window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: faceDown ? 180 : 10, gamma: 0 }));
+    }, 100);
+    document.addEventListener('keydown', event => {
+      if (event.key.toLowerCase() === 'f' && !event.target.closest?.('input, textarea, select')) turnOver();
+    });
+  }
+
   // ---------- Badge ----------
 
   const showBadge = () => {
@@ -598,6 +704,6 @@
   if (document.body) showBadge();
   else document.addEventListener('DOMContentLoaded', showBadge, { once: true });
 
-  window.chronoMocks = { scenarios: [...scenarios], available: SCENARIOS, tracks: TRACKS.map(publicTrack) };
+  window.chronoMocks = { turnOver, scenarios: [...scenarios], available: SCENARIOS, tracks: TRACKS.map(publicTrack) };
   console.info(`Chrono mocks active${scenarios.size ? ` (${[...scenarios].join(', ')})` : ''}.`);
 })();

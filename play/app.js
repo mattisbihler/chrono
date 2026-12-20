@@ -1,5 +1,5 @@
 // Play page: scan a Chrono card, load it from Supabase and play the song through the Spotify Web API.
-// Helpers: motion.js (face-down gate), scanner.js (camera QR scanner), card-preview.js (card canvas).
+// Helpers: motion.js (face-down gate), error-sound.js (sound for errors while face down), scanner.js (camera QR scanner), card-preview.js (card canvas).
 "use strict";
 
 // ---------- Constants ----------
@@ -23,6 +23,8 @@ const CARD_ID_PATTERN = /^[A-Za-z0-9]{10}$/;
 const CARD_COLUMNS = 'id, spotify_id, title, artists, playlist, show_single_artist, is_black_and_white, card_color, ' +
   'release_date, song_length, shazam_searches, spotify_streams, units_sold, peak_chart_position, ' +
   'song_word_count, estimated_earnings, created_at';
+const CARD_DATA_COLUMNS = ', custom_data, selected_data';
+const UNKNOWN_COLUMN_CODES = ['42703', 'PGRST204'];
 
 const SCAN_COOLDOWN_MS = 10_000;
 const SYNC_INTERVAL_MS = 2500;
@@ -34,9 +36,19 @@ const DEVICE_WAKE_ATTEMPTS = 10;
 const DEVICE_WAKE_INTERVAL_MS = 750;
 // A device that just received playback needs a moment before it accepts commands.
 const DEVICE_TRANSFER_DELAY_MS = 500;
+// When a device that already played music disappears, look for it again this long.
+const RECONNECT_MS = 4000;
+const RECONNECT_INTERVAL_MS = 750;
+// Spotify sometimes reports no player for a moment. Check again before believing it.
+const MISSING_PLAYER_RECHECK_MS = 1000;
+// This close to the end, a missing player means that the song is over.
+const SONG_END_MS = 5000;
+const MAX_CLIP_SECONDS = 3600;
+// Pausing takes effect about half a request after it is sent. Send it that much earlier, up to this limit.
+const MAX_PAUSE_LEAD_MS = 300;
 // Spotify sometimes accepts a play command without starting playback; check this often.
 // The first checks come early, so the playing indicator appears soon after the music starts.
-const PLAYBACK_CHECK_DELAYS_MS = [250, 750, 1000, 1000];
+const PLAYBACK_CHECK_DELAYS_MS = [250, 250, 500, 1000, 1000];
 const SPOTIFY_APP_URL = 'spotify://';
 const SPOTIFY_WEB_PLAYER_URL = 'https://open.spotify.com/';
 const DEVICE_ERRORS = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying'];
@@ -91,6 +103,7 @@ const ui = {
   views: { scan: $('scan'), play: $('play'), settings: $('play-settings') },
   message: $('message'),
   openSpotify: role('open-spotify'),
+  messageAction: role('message-action'),
   playMessage: role('play-message'),
   settingsMessageSlot: role('settings-message-slot'),
   deviceStatus: role('device-status'),
@@ -108,7 +121,9 @@ const ui = {
   settingsOpen: role('play-settings-open'),
   settingsBack: role('play-settings-back'),
   flipToPlay: role('flip-to-play'),
+  wholeSong: role('whole-song'),
   clipLength: role('clip-length'),
+  clipLengthRow: role('clip-length-row'),
   motionSetting: role('motion-setting'),
   motionSupport: role('motion-support'),
   language: role('language'),
@@ -136,12 +151,16 @@ const progress = { ms: 0, durationMs: 0, updatedAt: 0 };
 let progressFrame = null;
 // Play only the first seconds of each song: the timer pauses at the limit, then play starts over.
 let clipTimer = null;
+// How long the last play or pause request took.
+let commandMs = 0;
 let clipEnded = false;
 let clipStopFailed = false;
 // True while Spotify plays a track other than the scanned one, for example one started in the Spotify app.
 let playingOtherTrack = false;
 // Set when the track could not start on any device. Play then starts the track again instead of resuming.
 let restartNeeded = false;
+// Like restartNeeded, but only a tap on play starts the track, not coming back to the page.
+let restartOnPlay = false;
 // True while a play command is sent and checked. Until then the page does not show the song as playing.
 let playbackStarting = false;
 // True once Spotify has the song. The playing indicator is only shown then.
@@ -150,6 +169,10 @@ let connected = false;
 // 'own' (this device), 'auto' or a Spotify device ID.
 let selectedDevice = store.get(PLAY_DEVICE_KEY) || 'own';
 let lastDevice = null;
+// The device that last played music on this page, as { id, name, type }. Reconnecting only looks for this one.
+let workingDevice = null;
+// How many times in a row Spotify reported no player.
+let missingPlayerCount = 0;
 let spotifyDevices = [];
 
 // Player commands run one at a time, in order. Syncing waits until they are done.
@@ -166,6 +189,10 @@ let scanStarted = false;
 let cardLookupInProgress = false;
 const recentScans = new Map();
 let cancelFaceDownWait = null;
+// Whether the motion sensor permission was granted since the page loaded.
+let motionGranted = false;
+// The button shown with the current message, see message().
+let messageAction = null;
 let viewBeforeSettings = 'scan';
 // Translation key of the motion sensor help text, kept so a language change can redraw it.
 let motionSupportKey = null;
@@ -184,9 +211,13 @@ function show(view) {
 }
 
 // openSpotify: also show the Open Spotify link, for errors about missing Spotify devices.
-function message(text = '', { openSpotify = false } = {}) {
+// action: also show a button, as { label: translation key, run: click handler }.
+function message(text = '', { openSpotify = false, action = null } = {}) {
   ui.message.textContent = text;
   ui.openSpotify.hidden = !(text && openSpotify);
+  messageAction = text ? action : null;
+  ui.messageAction.hidden = !messageAction;
+  ui.messageAction.textContent = messageAction ? t(messageAction.label) : '';
 }
 
 // The playback message (with its Open Spotify link) sits below the camera or the card controls.
@@ -250,8 +281,9 @@ function forgetTokensOfOtherClient() {
   store.set(CLIENT_ID_USED_KEY, CLIENT_ID);
 }
 
-// Redirects to Spotify. pending says what to reopen after signing in.
-async function login({ cardId, trackId, view } = {}) {
+// Redirects to Spotify. The first three options say what to reopen after signing in.
+// chooseAccount: let the user switch accounts instead of signing in again right away.
+async function login({ cardId, trackId, view, chooseAccount = false } = {}) {
   if (loginRedirecting) return;
   loginRedirecting = true;
   setTimeout(() => { loginRedirecting = false; }, 5000);
@@ -279,7 +311,8 @@ async function login({ cardId, trackId, view } = {}) {
       code_challenge_method: 'S256',
       code_challenge: challenge,
       scope: SCOPE,
-      state
+      state,
+      ...(chooseAccount ? { show_dialog: 'true' } : {})
     });
   } catch (error) {
     loginRedirecting = false;
@@ -380,9 +413,16 @@ async function api(method, path, body) {
   return response;
 }
 
-function throwForPlayerResponse(response) {
+// Spotify answers 403 both without Premium and for accounts that are not on the allowlist of
+// the Spotify app. Only the text of the answer tells them apart.
+async function forbiddenError(response) {
+  const text = await response.text().catch(() => '');
+  return new Error(/not\s+(be\s+)?registered|developer\.spotify\.com/i.test(text) ? 'unregistered' : 'premium');
+}
+
+async function throwForPlayerResponse(response) {
   if (response.status === 401) throw new Error('auth');
-  if (response.status === 403) throw new Error('premium');
+  if (response.status === 403) throw await forbiddenError(response);
   if (response.status === 429) throw new Error('rate');
   if (response.status === 404) {
     if (selectedDevice === 'own') throw new Error('noowndevice');
@@ -396,7 +436,7 @@ function throwForPlayerResponse(response) {
 async function listDevices() {
   const response = await api('GET', '/me/player/devices');
   if (response.status === 401) throw new Error('auth');
-  if (response.status === 403) throw new Error('premium');
+  if (response.status === 403) throw await forbiddenError(response);
   if (!response.ok) throw new Error('fail');
   spotifyDevices = (await response.json()).devices || [];
   return spotifyDevices;
@@ -446,10 +486,41 @@ async function wakeSpotifyAndFindDevice() {
   }
 }
 
+const isSameDevice = (device, other) => device.id === other.id ||
+  Boolean(other.name) && device.name === other.name && device.type === other.type;
+
+// Spotify can give a device a new ID when its app restarts, so the name and type count too.
+function listedWorkingDevice(devices) {
+  const usable = devices.filter(device => !device.is_restricted);
+  return usable.find(device => device.id === workingDevice?.id) ||
+    usable.find(device => workingDevice && isSameDevice(device, workingDevice)) || null;
+}
+
+// Looks for the device that worked before, for up to RECONNECT_MS. After that it counts as gone,
+// and the next attempt starts from scratch.
+async function findWorkingDevice() {
+  const session = trackSession;
+  const deadline = Date.now() + RECONNECT_MS;
+  while (workingDevice) {
+    const device = listedWorkingDevice(await listDevices());
+    if (device) return device;
+    if (session !== trackSession) return null;
+    if (Date.now() >= deadline) workingDevice = null;
+    else await delay(RECONNECT_INTERVAL_MS);
+  }
+  return null;
+}
+
+function rememberWorkingDevice() {
+  const { id, name, type } = spotifyDevices.find(device => device.id === lastDevice) || { id: lastDevice };
+  workingDevice = id ? { id, name, type } : null;
+}
+
 async function targetDeviceId() {
   if (selectedDevice === 'own') {
-    // Look once and fail right away: no waiting and no switching to other devices.
-    const own = ownDevice(await listDevices());
+    // Without an earlier connection, look once and fail right away: no waiting and no
+    // switching to other devices. A device that worked before gets a few seconds to come back.
+    const own = workingDevice ? await findWorkingDevice() : ownDevice(await listDevices());
     if (!own) throw new Error('noowndevice');
     lastDevice = own.id;
     return lastDevice;
@@ -484,7 +555,7 @@ async function refreshDevices(silent = false) {
     }
     if (!restartNeeded) message();
   } catch (error) {
-    if (!silent || error.message === 'auth') showError(error);
+    if (!silent || ['auth', 'unregistered'].includes(error.message)) showError(error);
   }
 }
 
@@ -492,6 +563,7 @@ async function changeDevice() {
   const previous = selectedDevice;
   const previousDeviceId = lastDevice;
   selectedDevice = ui.deviceSelect.value;
+  workingDevice = null;
   if (selectedDevice === 'own' || selectedDevice === 'auto') {
     store.set(PLAY_DEVICE_KEY, selectedDevice);
     lastDevice = null;
@@ -502,9 +574,10 @@ async function changeDevice() {
   const device = selectedDevice;
   try {
     await queuePlayerCommand(async () => {
-      throwForPlayerResponse(await api('PUT', '/me/player', { device_ids: [device], play: !paused }));
+      await throwForPlayerResponse(await api('PUT', '/me/player', { device_ids: [device], play: !paused }));
     });
     lastDevice = device;
+    rememberWorkingDevice();
     store.set(PLAY_DEVICE_KEY, device);
   } catch (error) {
     selectedDevice = previous;
@@ -537,7 +610,12 @@ async function transferPlayback(deviceId) {
 // Sends a command to one device. An inactive device often answers a play command with 404;
 // then playback is transferred to it and the command is sent again.
 async function sendToDevice(path, body, deviceId, transferFirst = false) {
-  const send = () => api('PUT', path + (deviceId ? '?device_id=' + encodeURIComponent(deviceId) : ''), body);
+  const send = async () => {
+    const started = performance.now();
+    const response = await api('PUT', path + (deviceId ? '?device_id=' + encodeURIComponent(deviceId) : ''), body);
+    commandMs = performance.now() - started;
+    return response;
+  };
   const isPlay = path === '/me/player/play';
   if (transferFirst && isPlay && deviceId) await transferPlayback(deviceId);
   let response = await send();
@@ -562,8 +640,16 @@ async function sendPlayerCommand(path, body, deviceId = lastDevice, transferFirs
       response = await sendToDevice(path, body, device.id);
     }
     if (response.ok) lastDevice = device.id;
+  } else if (response.status === 404 && path === '/me/player/play' && workingDevice) {
+    const device = await findWorkingDevice();
+    if (device) {
+      // The device forgot what it was playing, so always send the track and position.
+      const track = body || { uris: [currentTrackUri], position_ms: Math.round(progress.ms) };
+      response = await sendToDevice(path, track, device.id, true);
+      if (response.ok) lastDevice = device.id;
+    }
   }
-  throwForPlayerResponse(response);
+  await throwForPlayerResponse(response);
 }
 
 // After a play command: true once Spotify reports the current track playing, or when it cannot tell.
@@ -582,7 +668,15 @@ async function playbackStarted(session) {
     } catch {
       return true;
     }
-    if (state?.is_playing && isCurrentTrack(state.item)) return true;
+    if (state?.is_playing && isCurrentTrack(state.item)) {
+      // Count from the position Spotify reports, so short play lengths are as exact as possible.
+      if (session === trackSession && change === localChange && Number.isFinite(state.progress_ms)) {
+        progress.ms = state.progress_ms;
+        progress.durationMs = state.item.duration_ms ?? 0;
+        progress.updatedAt = performance.now();
+      }
+      return true;
+    }
   }
   return false;
 }
@@ -615,15 +709,18 @@ async function beginPlayback(session, positionMs = 0) {
     playbackStarting = false;
     paused = true;
     setPauseUi();
-    if (isDeviceError(error)) restartNeeded = true;
+    if (isDeviceError(error) || error.message === 'unregistered') restartNeeded = true;
+    else restartOnPlay = true;
     throw error;
   } finally {
     if (session === trackSession) playbackStarting = false;
   }
   if (session !== trackSession) return false;
   restartNeeded = false;
+  restartOnPlay = false;
   clipEnded = false;
   connected = true;
+  rememberWorkingDevice();
   setPauseUi();
   if (selectedDevice === 'auto') void refreshDevices(true);
   startPlaybackSync();
@@ -672,9 +769,42 @@ async function requestPaused(requested) {
   }
 }
 
+// Browsers such as Safari forget the motion sensor permission on every page load and only ask
+// for it after a tap, so this shows a button when asking right away is not possible.
+// Resolves true once granted, or null when cancelled.
+function requestMotionAccess() {
+  return new Promise(resolve => {
+    const finish = result => {
+      if (cancelFaceDownWait === cancel) cancelFaceDownWait = null;
+      resolve(result);
+    };
+    const cancel = () => finish(null);
+    const ask = async () => {
+      let key = 'play.motionPermission';
+      try {
+        if (await motion.requestPermission() === 'granted') {
+          motionGranted = true;
+          finish(true);
+          return;
+        }
+        key = 'play.motionDenied';
+      } catch {
+        // No tap yet: the button below provides one.
+      }
+      if (cancelFaceDownWait === cancel) message(t(key), { action: { label: 'play.allowMotion', run: ask } });
+    };
+    cancelFaceDownWait = cancel;
+    void ask();
+  });
+}
+
 // Waits for the face-down gesture. Resolves true, false (no sensor) or null (cancelled).
 async function waitForTurnOver() {
   ui.pauseButton.disabled = true;
+  if (motion.needsPermission() && !motionGranted && await requestMotionAccess() !== true) {
+    ui.pauseButton.disabled = false;
+    return null;
+  }
   message(t('play.faceDown'));
   const wait = motion.waitForFaceDown(FACE_DOWN_SENSOR_TIMEOUT_MS);
   cancelFaceDownWait = wait.cancel;
@@ -693,7 +823,7 @@ const flipToPlayEnabled = () => store.get(FLIP_TO_PLAY_KEY) === 'true';
 // Seconds of each song to play, or 0 for the whole song.
 function clipSeconds() {
   const seconds = Number(store.get(CLIP_SECONDS_KEY));
-  return Number.isInteger(seconds) && seconds > 0 ? seconds : 0;
+  return Number.isInteger(seconds) && seconds > 0 && seconds <= MAX_CLIP_SECONDS ? seconds : 0;
 }
 
 const elapsedMs = () => (paused ? progress.ms : progress.ms + (performance.now() - progress.updatedAt));
@@ -709,7 +839,7 @@ function updateClipTimer() {
   clipTimer = setTimeout(() => {
     clipTimer = null;
     if (session === trackSession && !paused) void stopClip();
-  }, Math.max(0, limitMs - elapsedMs()));
+  }, Math.max(0, limitMs - elapsedMs() - Math.min(commandMs / 2, MAX_PAUSE_LEAD_MS)));
 }
 
 async function stopClip() {
@@ -732,6 +862,7 @@ async function startTrack(trackId, card = null) {
   clipStopFailed = false;
   playingOtherTrack = false;
   restartNeeded = false;
+  restartOnPlay = false;
   playbackStarting = false;
   connected = false;
   paused = true;
@@ -752,7 +883,13 @@ async function startTrack(trackId, card = null) {
     if (flipToPlayEnabled()) {
       show('play');
       const turnedOver = await waitForTurnOver();
-      if (session !== trackSession || turnedOver === null) return false;
+      if (session !== trackSession) return false;
+      if (turnedOver === null) {
+        // The setting was turned off while waiting. Keep the card; play starts it.
+        restartOnPlay = true;
+        message();
+        return true;
+      }
       if (!turnedOver) {
         await startScanWithMessage(t('play.motionUnavailable'));
         return false;
@@ -766,11 +903,12 @@ async function startTrack(trackId, card = null) {
       showError(error);
       return false;
     }
-    // Keep the card on screen; the message explains how to open Spotify, and play tries again.
-    if (isDeviceError(error)) {
+    // Keep the card on screen; the message explains what to do, and play tries again.
+    if (isDeviceError(error) || error.message === 'unregistered') {
       showError(error);
       return true;
     }
+    soundAlarmIfFaceDown();
     await startScanWithMessage(errorText(error));
     return false;
   }
@@ -783,7 +921,7 @@ async function togglePause() {
   try {
     if (paused) clipStopFailed = false;
     const clipOver = clipSeconds() > 0 && (clipEnded || clipReached());
-    if (paused && (clipOver || restartNeeded)) {
+    if (paused && (clipOver || restartNeeded || restartOnPlay)) {
       // Start the track again: from the beginning when the clip is over, otherwise where it stopped.
       await beginPlayback(trackSession, clipOver ? 0 : progress.ms);
       return;
@@ -830,10 +968,16 @@ async function syncPlayback() {
     if (response.status !== 204 && !response.ok) return;
     const state = response.status === 204 ? null : await response.json();
     if (isStale()) return;
-    paused = !state?.is_playing;
-    connected = Boolean(state);
-    playingOtherTrack = Boolean(state?.item) && !isCurrentTrack(state.item);
-    if (isCurrentTrack(state?.item)) {
+    if (!state) {
+      handleMissingPlayer();
+      return;
+    }
+    missingPlayerCount = 0;
+    restartOnPlay = false;
+    paused = !state.is_playing;
+    connected = true;
+    playingOtherTrack = Boolean(state.item) && !isCurrentTrack(state.item);
+    if (isCurrentTrack(state.item)) {
       progress.ms = state.progress_ms ?? 0;
       progress.durationMs = state.item.duration_ms ?? 0;
       progress.updatedAt = performance.now();
@@ -848,8 +992,32 @@ async function syncPlayback() {
   }
 }
 
+// Spotify reports no player: the connection is lost. While music should be playing, starts it
+// again on the same device. While paused, only remembers that play has to start the track again.
+function handleMissingPlayer() {
+  missingPlayerCount += 1;
+  if (missingPlayerCount === 1) {
+    setTimeout(() => { if (syncTimer !== null) void syncPlayback(); }, MISSING_PLAYER_RECHECK_MS);
+    return;
+  }
+  const songOver = progress.durationMs > 0 && elapsedMs() >= progress.durationMs - SONG_END_MS;
+  if (!paused && !playingOtherTrack && !songOver && !clipReached()) {
+    // progress.ms is the last position Spotify confirmed.
+    beginPlayback(trackSession, progress.ms).catch(showError);
+    return;
+  }
+  if (!connected) return;
+  if (songOver) progress.ms = 0;
+  paused = true;
+  connected = false;
+  restartOnPlay = true;
+  drawProgress();
+  setPauseUi();
+}
+
 function startPlaybackSync() {
   stopPlaybackSync();
+  missingPlayerCount = 0;
   syncBlockedUntil = Date.now() + SYNC_GRACE_MS;
   void syncPlayback();
   syncTimer = setInterval(syncPlayback, SYNC_INTERVAL_MS);
@@ -954,6 +1122,19 @@ function parseCardId(value) {
 const isValidCard = card => Boolean(card) && typeof card.spotify_id === 'string' &&
   Array.isArray(card.artists) && card.artists.every(artist => typeof artist === 'string');
 
+// False once the database turns out to be older than supabase/schema.sql.
+let hasCardDataColumns = true;
+
+async function fetchCard(cardId) {
+  const query = columns => window.chronoSupabase.from('cards').select(columns).eq('id', cardId).single();
+  if (hasCardDataColumns) {
+    const result = await query(CARD_COLUMNS + CARD_DATA_COLUMNS);
+    if (!UNKNOWN_COLUMN_CODES.includes(result.error?.code)) return result;
+    hasCardDataColumns = false;
+  }
+  return query(CARD_COLUMNS);
+}
+
 async function loadCardById(cardId, fromScan = false) {
   show('scan');
   if (!window.chronoSupabase) {
@@ -961,11 +1142,7 @@ async function loadCardById(cardId, fromScan = false) {
     return false;
   }
   try {
-    const { data: card, error } = await window.chronoSupabase
-      .from('cards')
-      .select(CARD_COLUMNS)
-      .eq('id', cardId)
-      .single();
+    const { data: card, error } = await fetchCard(cardId);
     // The scanner was stopped meanwhile, for example by opening the settings.
     if (fromScan && !scanner.isRunning()) return false;
     if (error) {
@@ -1040,7 +1217,7 @@ async function startScanWithMessage(text) {
 
 // ---------- Errors ----------
 
-const ERROR_CODES = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying', 'premium', 'rate', 'auth', 'storage', 'network', 'fail'];
+const ERROR_CODES = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying', 'premium', 'unregistered', 'rate', 'auth', 'storage', 'network', 'fail'];
 
 // Error messages are internal codes; this turns them into text for the user.
 function errorText(error) {
@@ -1048,20 +1225,37 @@ function errorText(error) {
   return t(`play.error.${code}`);
 }
 
+// Nobody sees the message while the phone lies on its screen, so make it audible.
+function soundAlarmIfFaceDown() {
+  if (motion.isFaceDown()) void window.chronoErrorSound.play();
+}
+
 // Shows a playback error. A sign-in problem starts a new Spotify sign-in that returns here.
 function showError(error) {
   console.error('Spotify playback request failed.', error);
+  soundAlarmIfFaceDown();
   if (error?.message !== 'auth') {
-    message(errorText(error), { openSpotify: isDeviceError(error) });
+    message(errorText(error), {
+      openSpotify: isDeviceError(error),
+      action: error?.message === 'unregistered'
+        ? { label: 'play.switchAccount', run: () => signInAgain(true) }
+        : null
+    });
     return;
   }
+  signInAgain();
+}
+
+// Starts a new Spotify sign-in that returns to the current card or the settings.
+function signInAgain(chooseAccount = false) {
   const trackId = currentTrackUri ? currentTrackUri.split(':').pop() : null;
   ['access', 'refresh', 'exp'].forEach(store.del);
   scanner.stop();
   login({
     cardId: currentCard?.id,
     trackId: currentCard?.id ? null : trackId,
-    view: currentView() === 'settings' ? 'settings' : null
+    view: currentView() === 'settings' ? 'settings' : null,
+    chooseAccount
   }).catch(async loginError => {
     signOut();
     await startScan();
@@ -1075,6 +1269,7 @@ function signOut() {
   currentTrackUri = null;
   currentCard = null;
   lastDevice = null;
+  workingDevice = null;
   connected = false;
   playbackStarting = false;
   cardPreview.clear();
@@ -1092,7 +1287,16 @@ function saveFlipToPlay() {
 }
 
 function saveClipLength() {
-  if (store.set(CLIP_SECONDS_KEY, ui.clipLength.value)) {
+  const wholeSong = ui.wholeSong.checked;
+  ui.clipLengthRow.hidden = wholeSong;
+  const seconds = Number(ui.clipLength.value);
+  const valid = Number.isInteger(seconds) && seconds >= 1 && seconds <= MAX_CLIP_SECONDS;
+  ui.clipLength.setAttribute('aria-invalid', String(!wholeSong && !valid));
+  if (!wholeSong && !valid) {
+    setSettingsMessage(ui.clipStatus, t('settings.clipInvalid', { max: MAX_CLIP_SECONDS }));
+    return;
+  }
+  if (store.set(CLIP_SECONDS_KEY, wholeSong ? '0' : String(seconds))) {
     setSettingsMessage(ui.clipStatus, t('settings.saved'));
   } else {
     setSettingsMessage(ui.clipStatus, t('common.storageError'));
@@ -1102,13 +1306,10 @@ function saveClipLength() {
 }
 
 function initClipSetting() {
-  const value = String(clipSeconds());
-  if ([...ui.clipLength.options].some(option => option.value === value)) {
-    ui.clipLength.value = value;
-  } else {
-    ui.clipLength.value = '0';
-    store.del(CLIP_SECONDS_KEY);
-  }
+  const seconds = clipSeconds();
+  ui.wholeSong.checked = seconds === 0;
+  ui.clipLengthRow.hidden = seconds === 0;
+  if (seconds) ui.clipLength.value = String(seconds);
 }
 
 function setMotionSupport(key) {
@@ -1133,6 +1334,8 @@ function setMotionAvailable(available) {
 
 async function changeFlipToPlay() {
   const input = ui.flipToPlay;
+  // A song waiting for the phone to be turned over no longer has to.
+  if (!input.checked && cancelFaceDownWait) cancelFaceDownWait();
   if (input.checked && motion.needsPermission()) {
     try {
       if (await motion.requestPermission() !== 'granted') {
@@ -1141,6 +1344,7 @@ async function changeFlipToPlay() {
         saveFlipToPlay();
         return;
       }
+      motionGranted = true;
       if (!await motion.hasReading(MOTION_CHECK_MS)) {
         setMotionAvailable(false);
         saveFlipToPlay();
@@ -1197,11 +1401,13 @@ function initOpenSpotifyLink() {
 function bindEvents() {
   ui.pauseButton.addEventListener('click', togglePause);
   ui.nextButton.addEventListener('click', nextCard);
+  ui.messageAction.addEventListener('click', () => messageAction?.run());
   ui.flipButton.addEventListener('click', () => setCardFlipped(!cardPreview.isFlipped()));
   ui.deviceSelect.addEventListener('change', changeDevice);
   ui.refreshDevicesButton.addEventListener('click', () => refreshDevices());
   ui.flipToPlay.addEventListener('change', changeFlipToPlay);
-  ui.clipLength.addEventListener('change', saveClipLength);
+  ui.wholeSong.addEventListener('change', saveClipLength);
+  ui.clipLength.addEventListener('input', saveClipLength);
   ui.language.addEventListener('change', changeLanguage);
   window.addEventListener('chrono:languagechange', relabelForLanguage);
   ui.settingsOpen.addEventListener('click', event => {
@@ -1221,8 +1427,9 @@ function bindEvents() {
   });
   // Back from the Spotify app or another tab: try the track again if it could not start.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && restartNeeded && paused &&
-      currentView() === 'play' && !ui.pauseButton.disabled) void togglePause();
+    if (document.visibilityState !== 'visible' || currentView() !== 'play') return;
+    if (restartNeeded && paused && !ui.pauseButton.disabled) void togglePause();
+    else if (syncTimer !== null) void syncPlayback();
   });
   window.addEventListener('pagehide', () => scanner.stop());
   // Restart the camera when the page comes back from the back/forward cache.
@@ -1280,6 +1487,16 @@ async function finishLogin(params) {
     openPlaySettings();
   } else {
     await startScan();
+    await checkAccount();
+  }
+}
+
+// After signing in: tell right away when the account cannot be used, not only after a scan.
+async function checkAccount() {
+  try {
+    await listDevices();
+  } catch (error) {
+    if (error.message === 'unregistered') showError(error);
   }
 }
 

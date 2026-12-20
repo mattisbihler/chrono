@@ -25,7 +25,7 @@ Each item below is a decision the user made. Do not reverse it.
 
 ### 2.1 Scanner (play page)
 
-- After scanning, replace the camera square with a distinct card preview in the same square. Its back side shows the play indicator instead of a QR code; its turned-over side shows the track title, artist, and non-null card stats. Below it, show square icon-only controls for turning over the card, play/pause, and next card.
+- After scanning, replace the camera square with a distinct card preview in the same square. Its back side shows the play indicator instead of a QR code; its turned-over side shows the track title, artist, and the card's selected, non-null card stats. Below it, show square icon-only controls for turning over the card, play/pause, and next card.
 - Keep the camera viewfinder and post-scan card preview at the same screen position. Match the viewfinder's inner square to the square around the card-back playing indicator.
 - Render the turned-over play-card front with the shared create-preview renderer and Supabase card data. Keep the create QR-card back styling, replacing the QR code with the centered playing indicator.
 - In the normal/back-side view, show only playback controls and the subtle playing indicator. When the card is turned over, show the track title, artist, and any non-null card stats; never show play or cover art.
@@ -34,7 +34,8 @@ Each item below is a decision the user made. Do not reverse it.
 - The play icon has square corners and matches the pause icon in shape and visual weight. No icon has rounded corners.
 - The playing indicator uses the same pastel colors as the song cards. Card-data icons use the muted slate-blue color specified in section 7.6.
 - The back button on the create page uses the same component and styling as the back button on the play page. The play page is the reference.
-- Playback goes to this device by default. The app does not search or wait for other devices then; if Spotify is missing, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings.
+- Playback goes to this device by default. The app never searches for or switches to other devices then. If Spotify is missing from the start, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings. Only when a connection that already worked drops, it first retries the same device silently for a few seconds.
+- If playback fails while the phone lies face down, play a short error sound. Browsers only allow this after the page was tapped once.
 - Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
 - While a song loads, the button shows the play icon. The playing indicator is hidden while loading or without a Spotify connection, expands from nothing when the music starts, and shows small grey bars when paused.
 
@@ -42,6 +43,7 @@ Each item below is a decision the user made. Do not reverse it.
 
 - Redirect URIs must match exactly, including scheme, host, path, and trailing slash: `https://mattisbihler.github.io/chrono/play/` and `https://mattisbihler.github.io/chrono/create/`. Do not change them in code without asking, because they must also match the Spotify dashboard.
 - Keep the public client ID in each `app.js`. Never add a secret.
+- When Spotify rejects an account that is not on the app's allowlist, say so, keep the card on screen and offer another account. Do not show the Premium message.
 - Do not log tokens, display tokens, or put tokens in URLs.
 
 ### 2.3 Create page (playlist editor)
@@ -65,9 +67,12 @@ Behavior:
 - The select-all toggle selects or deselects all songs currently shown in the list, respecting any active filter or search.
 - Card color mode, black-and-white, and primary-artist display are playlist-wide export settings, not per-song list-item controls.
 - A year distribution of all selected songs is shown at the top of the list.
-- The card-data selector controls which facts appear below the divider on card fronts.
+- The card-data selector controls which facts appear below the divider on card fronts: at most 8, the number that fits. The selection is saved with the cards in Supabase (`selected_data`), so the turned-over play card hides stored values that are not selected. Cards without a saved selection show every non-null value.
+- The user can add datapoints of their own in Export settings, with a name and an icon from a fixed list, and delete them; deleting asks first when songs have values for it. They behave like the built-in datapoints (list fields, filters, card fronts, play card) but are never part of the AI prompt or JSON import. They are saved in Supabase (`custom_data`).
+- The site must keep working with a database on which the current `supabase/schema.sql` was not run yet. Custom datapoints then stay in the browser and the user is told so.
 - Songs can be filtered by year and searched by song title or artist.
-- Selected card-data fields are editable in place in the list, with their corresponding icons.
+- Selected card-data fields are editable in place in the list, with their corresponding icons. Two data fields sit next to each other; title and artist each keep a full row. Placeholders say what to enter.
+- The filter area stays low however many datapoints are selected: the year row, one row with a datapoint selector, and one row for each other datapoint that is currently filtering.
 - The active playlist and song-data edits persist across reloads and navigation. Replace them only after a new playlist is explicitly started and successfully loaded.
 - Opening an imported playlist shows its name in the create-page top bar.
 - New playlists are started from the landing page; do not show a New Playlist button on the create page.
@@ -108,6 +113,9 @@ The grid gap between cards on screen is `16px`.
 ### 2.7 Motion-gated playback
 
 - The Settings page can require the phone to be turned face down before playback starts. Use device orientation events, and disable the setting when no accessible orientation sensor is available.
+- When the setting is on but the browser forgot the sensor permission (for example after a reload on an iPhone), ask for it again with a button on the card screen. Do not go back to the camera.
+- The play length is either the whole song or a custom whole number of seconds, starting at 1.
+- Play settings use the same bordered blocks as the export settings on the create page.
 
 ### 2.8 Language
 
@@ -277,7 +285,7 @@ Define these in `:root` in `assets/site.css`:
 - Text on pastel: title and selected data in `--bg`, artist in `--card-artist`. Check contrast against every pastel value.
 - The divider line has the same color and thickness in color and black-and-white modes. It must stay visible in grayscale.
 - The small square icon has no radius.
-- When multiple card-data values are shown, use Material Symbols Sharp icons: `calendar_today`, `schedule`, `search`, `play_arrow`, `album`, `leaderboard`, `lyrics`, and `attach_money`, in that order. Omit the data icon when exactly one value is shown. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels when icons are present.
+- When multiple card-data values are shown, use Material Symbols Sharp icons: `calendar_today`, `schedule`, `search`, `play_arrow`, `album`, `leaderboard`, `lyrics`, and `attach_money`, in that order. Custom datapoints follow in the order they were added, with an icon from `CUSTOM_DATA_ICONS` in `js/card-renderer.js`; every icon must also be in the sorted `icon_names` list of the Google Fonts links of the create and play pages. Omit the data icon when exactly one value is shown. Icons are unfilled, sharp, and 16x16px, with a consistent thin weight and muted slate-blue color. Do not use rounded corners or circular elements. Keep the data values visible and provide accessible icon labels when icons are present.
 - Grid gap between cards on screen: `16px`.
 
 ### 7.7 QR card (back)
@@ -298,6 +306,9 @@ Define these in `:root` in `assets/site.css`:
 ### 7.10 Landing page
 - Use a black background from the existing dark theme.
 - Show a modest CHRONO wordmark at the top.
+- Between the wordmark and Play, show a clean fan of three popular-song cards, drawn with the shared card renderer so they look identical to generated cards. The lower corners tuck behind Play; the cards never cover a control or text.
+- Songs and pastel colors of the fan are random without duplicates. They change on every reload of the landing page and stay the same when moving between pages. The songs are a fixed list in `landing-fan.js`.
+- The fan is decoration: hidden from screen readers, not focusable or clickable, without animation.
 - Show a Settings button at the top-left, followed by Play and Create New beneath the wordmark and the imported-playlist list.
 - The landing Settings button opens play settings (`play/#settings`). It uses the play page's `settings` icon and sits where the Back buttons sit on other pages. Back from play settings opened this way leads to the landing page; opened from the play page, it returns to play.
 - Landing action buttons use the same height as other app buttons.
@@ -421,3 +432,13 @@ Run this before reporting a change as done:
 - 2026-12-10: Redesign the landing page to match the create page, with full-width actions and playlist rows and hover borders on every button.
 - 2026-12-10: Add English and German interface languages with a language setting in play settings (issue #7).
 - 2026-12-12: Play on this device by default and search for devices only with Automatic; hide the playing indicator and show the play icon until the music starts.
+- 2026-12-20: When a working Spotify connection drops with This device selected, retry the same device silently for a few seconds before showing the error; never switch to another device (issue #38).
+- 2026-12-20: Explain accounts that are not on the Spotify allowlist and offer another account (issue #36).
+- 2026-12-20: Ask for motion sensor access again after a reload instead of returning to the camera (issue #37).
+- 2026-12-20: Play an error sound when playback fails while the phone lies face down (issue #38).
+- 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
+- 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
+- 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
+- 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
+- 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
+- 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).

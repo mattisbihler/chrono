@@ -54,7 +54,7 @@
         iconWeight: 300,
         iconGap: 3,                // icon to value
         cellPadding: 3,            // free space between the left and right column
-        minFontSize: pt(8)         // long values shrink down to this before being cut
+        minFontSize: pt(7)         // long values shrink down to this before being cut
       },
       singleStat: {                // exactly one value
         fontSize: pt(22),
@@ -109,6 +109,36 @@
     'word-count': 'lyrics',
     earnings: 'attach_money'
   };
+
+  // Material Symbols Sharp names a user can give to a custom datapoint. Every name must also be in
+  // the icon_names list of the Google Fonts link in create/index.html and play/index.html.
+  const CUSTOM_DATA_ICONS = [
+    'star', 'favorite', 'mood', 'thumb_up', 'person', 'group', 'public', 'translate',
+    'location_on', 'flag', 'music_note', 'piano', 'mic', 'headphones', 'radio', 'tv',
+    'movie', 'theater_comedy', 'celebration', 'emoji_events', 'speed', 'bolt', 'local_fire_department', 'category'
+  ];
+  const FALLBACK_DATA_ICON = 'category';
+  const CUSTOM_DATA_LIMITS = { name: 30, value: 60 }; // characters
+  const MAX_CARD_DATA = 8;                            // values that fit on a card front
+
+  // Custom datapoints from the database or browser storage: [{ key, name, icon, value }].
+  // Drops invalid and repeated entries and replaces icons that are not in the list above.
+  function readCustomData(entries) {
+    const text = (value, length) => (typeof value === 'string' ? Array.from(value.trim()).slice(0, length).join('') : '');
+    const seen = new Set();
+    return (Array.isArray(entries) ? entries : []).flatMap(entry => {
+      const key = entry?.key;
+      const name = text(entry?.name, CUSTOM_DATA_LIMITS.name);
+      if (typeof key !== 'string' || !/^custom-[a-z0-9]{1,32}$/.test(key) || !name || seen.has(key)) return [];
+      seen.add(key);
+      return [{
+        key,
+        name,
+        icon: CUSTOM_DATA_ICONS.includes(entry.icon) ? entry.icon : FALLBACK_DATA_ICON,
+        value: text(entry.value, CUSTOM_DATA_LIMITS.value)
+      }];
+    });
+  }
 
   const fits = (context, text, maxWidth) => context.measureText(text).width <= maxWidth;
 
@@ -181,8 +211,7 @@
     return centerY + (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2;
   }
 
-  function drawDataIcon(context, id, x, centerY, color) {
-    const symbol = CARD_DATA_SYMBOLS[id];
+  function drawDataIcon(context, symbol, x, centerY, color) {
     if (!symbol) return;
     context.save();
     const { iconSize, iconWeight } = CARD_STYLE.front.stats;
@@ -342,14 +371,17 @@
     const cellWidth = contentWidth / 2;
     const valueWidth = cellWidth - stats.cellPadding - stats.iconSize - stats.iconGap;
     context.textAlign = 'left';
-    entries.forEach(({ id, value }, index) => {
+    // Custom datapoints bring their own icon.
+    entries.forEach(({ id, icon = CARD_DATA_SYMBOLS[id], value }, index) => {
       const left = insetX + cellWidth * (index % 2);
       const cellTop = footerTop + stats.top + Math.floor(index / 2) * (statRowHeight + stats.rowGap);
-      const valueText = fitValue(context, value, valueWidth, stats, palette.font);
+      // A last value without a neighbour may use the whole row.
+      const alone = index % 2 === 0 && index === entries.length - 1;
+      const valueText = fitValue(context, value, valueWidth + (alone ? cellWidth : 0), stats, palette.font);
       // Measured on a digit, so commas or descenders in a value don't move its baseline.
       const valueBaselineOffset = centredBaseline(context, '0', 0);
       const rowCenter = cellTop + statRowHeight / 2;
-      drawDataIcon(context, id, left, rowCenter, iconColor);
+      drawDataIcon(context, icon, left, rowCenter, iconColor);
       context.fillText(valueText, left + stats.iconSize + stats.iconGap, rowCenter + valueBaselineOffset);
     });
   }
@@ -468,6 +500,10 @@
     drawCutMarks,
     printSpacing,
     PRINT_SPACING,
+    CUSTOM_DATA_ICONS,
+    CUSTOM_DATA_LIMITS,
+    MAX_CARD_DATA,
+    readCustomData,
     pixelsForMillimeters: millimeters => Math.round(millimeters * PDF_DPI / 25.4)
   };
 })();
