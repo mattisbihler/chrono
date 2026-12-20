@@ -142,6 +142,7 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | Play (scanner) | <http://localhost:8080/play/> |
 | Play (card loaded) | <http://localhost:8080/play/?id=MockCard01> |
 | Play settings | <http://localhost:8080/play/#settings> |
+| Game without cards | Open a saved playlist on the create page and press the play button next to Download |
 | Unknown card | <http://localhost:8080/play/?id=Unknown123> |
 
 ## Card renderer preview
