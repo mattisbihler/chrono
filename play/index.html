@@ -75,17 +75,16 @@
         </label>
         <p class="settings-help" data-role="motion-support" data-i18n="settings.motionChecking">Checking for a motion sensor…</p>
         <p class="status" data-role="motion-status" role="status" aria-live="polite"></p>
-        <div class="clip-picker">
-          <label for="clip-length" data-i18n="settings.playLength">Play length</label>
-          <select id="clip-length" data-role="clip-length">
-            <option value="0" data-i18n="settings.wholeSong">Whole song</option>
-            <option value="10" data-i18n="settings.first10">First 10 seconds</option>
-            <option value="15" data-i18n="settings.first15">First 15 seconds</option>
-            <option value="20" data-i18n="settings.first20">First 20 seconds</option>
-            <option value="30" data-i18n="settings.first30">First 30 seconds</option>
-            <option value="45" data-i18n="settings.first45">First 45 seconds</option>
-            <option value="60" data-i18n="settings.first60">First 60 seconds</option>
-          </select>
+        <div class="clip-picker" role="group" aria-labelledby="clip-title">
+          <h2 class="settings-title" id="clip-title" data-i18n="settings.playLength">Play length</h2>
+          <label class="settings-toggle">
+            <input data-role="whole-song" type="checkbox" checked>
+            <span data-i18n="settings.wholeSong">Whole song</span>
+          </label>
+          <div class="clip-length" data-role="clip-length-row" hidden>
+            <label for="clip-length" data-i18n="settings.clipSeconds">Seconds to play</label>
+            <input id="clip-length" data-role="clip-length" type="number" inputmode="numeric" min="1" max="3600" step="1" value="10">
+          </div>
           <p class="settings-help" data-i18n="settings.clipHelp">Stops the song after this time. Press play to hear the start again.</p>
           <p class="status" data-role="clip-status" role="status" aria-live="polite"></p>
         </div>

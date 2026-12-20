@@ -41,9 +41,12 @@ const RECONNECT_INTERVAL_MS = 750;
 const MISSING_PLAYER_RECHECK_MS = 1000;
 // This close to the end, a missing player means that the song is over.
 const SONG_END_MS = 5000;
+const MAX_CLIP_SECONDS = 3600;
+// Pausing takes effect about half a request after it is sent. Send it that much earlier, up to this limit.
+const MAX_PAUSE_LEAD_MS = 300;
 // Spotify sometimes accepts a play command without starting playback; check this often.
 // The first checks come early, so the playing indicator appears soon after the music starts.
-const PLAYBACK_CHECK_DELAYS_MS = [250, 750, 1000, 1000];
+const PLAYBACK_CHECK_DELAYS_MS = [250, 250, 500, 1000, 1000];
 const SPOTIFY_APP_URL = 'spotify://';
 const SPOTIFY_WEB_PLAYER_URL = 'https://open.spotify.com/';
 const DEVICE_ERRORS = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying'];
@@ -116,7 +119,9 @@ const ui = {
   settingsOpen: role('play-settings-open'),
   settingsBack: role('play-settings-back'),
   flipToPlay: role('flip-to-play'),
+  wholeSong: role('whole-song'),
   clipLength: role('clip-length'),
+  clipLengthRow: role('clip-length-row'),
   motionSetting: role('motion-setting'),
   motionSupport: role('motion-support'),
   language: role('language'),
@@ -144,6 +149,8 @@ const progress = { ms: 0, durationMs: 0, updatedAt: 0 };
 let progressFrame = null;
 // Play only the first seconds of each song: the timer pauses at the limit, then play starts over.
 let clipTimer = null;
+// How long the last play or pause request took.
+let commandMs = 0;
 let clipEnded = false;
 let clipStopFailed = false;
 // True while Spotify plays a track other than the scanned one, for example one started in the Spotify app.
@@ -601,7 +608,12 @@ async function transferPlayback(deviceId) {
 // Sends a command to one device. An inactive device often answers a play command with 404;
 // then playback is transferred to it and the command is sent again.
 async function sendToDevice(path, body, deviceId, transferFirst = false) {
-  const send = () => api('PUT', path + (deviceId ? '?device_id=' + encodeURIComponent(deviceId) : ''), body);
+  const send = async () => {
+    const started = performance.now();
+    const response = await api('PUT', path + (deviceId ? '?device_id=' + encodeURIComponent(deviceId) : ''), body);
+    commandMs = performance.now() - started;
+    return response;
+  };
   const isPlay = path === '/me/player/play';
   if (transferFirst && isPlay && deviceId) await transferPlayback(deviceId);
   let response = await send();
@@ -654,7 +666,15 @@ async function playbackStarted(session) {
     } catch {
       return true;
     }
-    if (state?.is_playing && isCurrentTrack(state.item)) return true;
+    if (state?.is_playing && isCurrentTrack(state.item)) {
+      // Count from the position Spotify reports, so short play lengths are as exact as possible.
+      if (session === trackSession && change === localChange && Number.isFinite(state.progress_ms)) {
+        progress.ms = state.progress_ms;
+        progress.durationMs = state.item.duration_ms ?? 0;
+        progress.updatedAt = performance.now();
+      }
+      return true;
+    }
   }
   return false;
 }
@@ -801,7 +821,7 @@ const flipToPlayEnabled = () => store.get(FLIP_TO_PLAY_KEY) === 'true';
 // Seconds of each song to play, or 0 for the whole song.
 function clipSeconds() {
   const seconds = Number(store.get(CLIP_SECONDS_KEY));
-  return Number.isInteger(seconds) && seconds > 0 ? seconds : 0;
+  return Number.isInteger(seconds) && seconds > 0 && seconds <= MAX_CLIP_SECONDS ? seconds : 0;
 }
 
 const elapsedMs = () => (paused ? progress.ms : progress.ms + (performance.now() - progress.updatedAt));
@@ -817,7 +837,7 @@ function updateClipTimer() {
   clipTimer = setTimeout(() => {
     clipTimer = null;
     if (session === trackSession && !paused) void stopClip();
-  }, Math.max(0, limitMs - elapsedMs()));
+  }, Math.max(0, limitMs - elapsedMs() - Math.min(commandMs / 2, MAX_PAUSE_LEAD_MS)));
 }
 
 async function stopClip() {
@@ -1256,7 +1276,16 @@ function saveFlipToPlay() {
 }
 
 function saveClipLength() {
-  if (store.set(CLIP_SECONDS_KEY, ui.clipLength.value)) {
+  const wholeSong = ui.wholeSong.checked;
+  ui.clipLengthRow.hidden = wholeSong;
+  const seconds = Number(ui.clipLength.value);
+  const valid = Number.isInteger(seconds) && seconds >= 1 && seconds <= MAX_CLIP_SECONDS;
+  ui.clipLength.setAttribute('aria-invalid', String(!wholeSong && !valid));
+  if (!wholeSong && !valid) {
+    setSettingsMessage(ui.clipStatus, t('settings.clipInvalid', { max: MAX_CLIP_SECONDS }));
+    return;
+  }
+  if (store.set(CLIP_SECONDS_KEY, wholeSong ? '0' : String(seconds))) {
     setSettingsMessage(ui.clipStatus, t('settings.saved'));
   } else {
     setSettingsMessage(ui.clipStatus, t('common.storageError'));
@@ -1266,13 +1295,10 @@ function saveClipLength() {
 }
 
 function initClipSetting() {
-  const value = String(clipSeconds());
-  if ([...ui.clipLength.options].some(option => option.value === value)) {
-    ui.clipLength.value = value;
-  } else {
-    ui.clipLength.value = '0';
-    store.del(CLIP_SECONDS_KEY);
-  }
+  const seconds = clipSeconds();
+  ui.wholeSong.checked = seconds === 0;
+  ui.clipLengthRow.hidden = seconds === 0;
+  if (seconds) ui.clipLength.value = String(seconds);
 }
 
 function setMotionSupport(key) {
@@ -1369,7 +1395,8 @@ function bindEvents() {
   ui.deviceSelect.addEventListener('change', changeDevice);
   ui.refreshDevicesButton.addEventListener('click', () => refreshDevices());
   ui.flipToPlay.addEventListener('change', changeFlipToPlay);
-  ui.clipLength.addEventListener('change', saveClipLength);
+  ui.wholeSong.addEventListener('change', saveClipLength);
+  ui.clipLength.addEventListener('input', saveClipLength);
   ui.language.addEventListener('change', changeLanguage);
   window.addEventListener('chrono:languagechange', relabelForLanguage);
   ui.settingsOpen.addEventListener('click', event => {
