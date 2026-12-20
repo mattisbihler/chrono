@@ -35,6 +35,7 @@
     sleepingdevice: 'No Spotify devices until the app tries to open Spotify; then the phone appears after 1.5 seconds',
     inactivedevice: 'Play commands to a device that is not active answer 404 until playback is transferred to it',
     silentplay: 'The first play command is accepted but nothing starts playing',
+    lateplayer: 'Spotify reports a song as playing only 2.5 seconds after it started',
     nomatch: 'MusicBrainz finds no recordings',
     mberror: 'MusicBrainz answers 503',
     lyricserror: 'LRCLIB answers 503',
@@ -324,9 +325,10 @@
       const device = activeDevice();
       if (!player.item || !device) return new Response(null, { status: 204 });
       const progressMs = progress();
+      const reported = !is('lateplayer') || Date.now() - player.startedAt >= 2500;
       return json(200, {
         device,
-        is_playing: player.isPlaying,
+        is_playing: player.isPlaying && reported,
         progress_ms: progressMs,
         timestamp: Date.now(),
         currently_playing_type: 'track',

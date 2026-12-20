@@ -48,7 +48,7 @@ const MAX_CLIP_SECONDS = 3600;
 // Pausing takes effect about half a request after it is sent. Send it that much earlier, up to this limit.
 const MAX_PAUSE_LEAD_MS = 300;
 // Spotify sometimes accepts a play command without starting playback; check this often.
-// The first checks come early, so the playing indicator appears soon after the music starts.
+// The playing indicator does not wait for these checks: Spotify can report the song seconds late.
 const PLAYBACK_CHECK_DELAYS_MS = [250, 250, 500, 1000, 1000];
 const SPOTIFY_APP_URL = 'spotify://';
 const SPOTIFY_WEB_PLAYER_URL = 'https://open.spotify.com/';
@@ -169,8 +169,10 @@ let playingOtherTrack = false;
 let restartNeeded = false;
 // Like restartNeeded, but only a tap on play starts the track, not coming back to the page.
 let restartOnPlay = false;
-// True while a play command is sent and checked. Until then the page does not show the song as playing.
+// True until Spotify accepted a play command. Until then the page does not show the song as playing.
 let playbackStarting = false;
+// True after that, until Spotify also reports the song as playing. The song counts as playing meanwhile.
+let playbackUnconfirmed = false;
 // True once Spotify has the song. The playing indicator is only shown then.
 let connected = false;
 
@@ -697,11 +699,22 @@ async function playbackStarted(session) {
 // moves playback to the device and tries once more. Returns false when a newer track took over.
 async function beginPlayback(session, positionMs = 0) {
   const body = { uris: [currentTrackUri], ...(positionMs > 0 ? { position_ms: Math.round(positionMs) } : {}) };
-  const play = transferFirst => queuePlayerCommand(async () => {
-    await sendPlayerCommand('/me/player/play', body, await targetDeviceId(), transferFirst);
-    progress.ms = positionMs;
-    progress.updatedAt = performance.now();
-  });
+  // The music starts about when Spotify accepts the command, so the song counts as playing from then on.
+  const play = async transferFirst => {
+    await queuePlayerCommand(async () => {
+      await sendPlayerCommand('/me/player/play', body, await targetDeviceId(), transferFirst);
+      progress.ms = positionMs;
+      progress.updatedAt = performance.now();
+    });
+    if (session !== trackSession) return;
+    playbackStarting = false;
+    playbackUnconfirmed = true;
+    restartNeeded = false;
+    restartOnPlay = false;
+    clipEnded = false;
+    connected = true;
+    setPauseUi();
+  };
   stopPlaybackSync();
   paused = false;
   progress.ms = positionMs;
@@ -713,6 +726,10 @@ async function beginPlayback(session, positionMs = 0) {
   try {
     await play(false);
     if (session === trackSession && !await playbackStarted(session)) {
+      playbackStarting = true;
+      playbackUnconfirmed = false;
+      connected = false;
+      setPauseUi();
       await play(true);
       if (session === trackSession && !await playbackStarted(session)) throw new Error('notplaying');
     }
@@ -720,18 +737,15 @@ async function beginPlayback(session, positionMs = 0) {
     if (session !== trackSession) return false;
     playbackStarting = false;
     paused = true;
+    connected = false;
     setPauseUi();
     if (isDeviceError(error) || error.message === 'unregistered') restartNeeded = true;
     else restartOnPlay = true;
     throw error;
   } finally {
-    if (session === trackSession) playbackStarting = false;
+    if (session === trackSession) playbackUnconfirmed = false;
   }
   if (session !== trackSession) return false;
-  restartNeeded = false;
-  restartOnPlay = false;
-  clipEnded = false;
-  connected = true;
   rememberWorkingDevice();
   setPauseUi();
   if (selectedDevice === 'auto') void refreshDevices(true);
@@ -849,7 +863,7 @@ function updateClipTimer() {
   if (clipTimer !== null) clearTimeout(clipTimer);
   clipTimer = null;
   const limitMs = clipSeconds() * 1000;
-  if (!limitMs || paused || playbackStarting || !currentTrackUri || playingOtherTrack || clipStopFailed) return;
+  if (!limitMs || paused || playbackStarting || playbackUnconfirmed || !currentTrackUri || playingOtherTrack || clipStopFailed) return;
   const session = trackSession;
   clipTimer = setTimeout(() => {
     clipTimer = null;
@@ -879,6 +893,7 @@ async function startTrack(trackId, card = null) {
   restartNeeded = false;
   restartOnPlay = false;
   playbackStarting = false;
+  playbackUnconfirmed = false;
   connected = false;
   paused = true;
   setPauseUi();
@@ -982,6 +997,7 @@ async function nextCard() {
   history.replaceState({}, '', REDIRECT);
   trackSession += 1;
   playbackStarting = false;
+  playbackUnconfirmed = false;
   if (cancelFaceDownWait) {
     cancelFaceDownWait();
     await startScan();
@@ -1322,6 +1338,7 @@ function signOut() {
   workingDevice = null;
   connected = false;
   playbackStarting = false;
+  playbackUnconfirmed = false;
   cardPreview.clear();
 }
 
