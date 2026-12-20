@@ -43,6 +43,7 @@ If a placeholder or URL the server rewrites is renamed in the app code, the serv
 
 - `GET /v1/playlists/{id}/items`: returns items in pages of at most 5, to exercise paging.
 - `GET /v1/playlists/{id}?fields=name`.
+- `GET /v1/tracks/{id}`: the test song with that ID, otherwise `404`.
 - `GET /v1/me/player/devices`: returns a laptop, a phone and a restricted TV.
 - `GET /v1/me/player`: returns `204` until something has played.
 - `PUT /v1/me/player`, `/v1/me/player/play` and `/v1/me/player/pause`: drive a fake player that tracks the current song, the active device and progress.
@@ -111,6 +112,7 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `429` | The first call to each Spotify endpoint answers 429 with `Retry-After: 2` |
 | `500` | Every Spotify API call answers 503 |
 | `unregistered` | Sign-in works, but every Spotify API call answers 403 because the account is not on the Spotify app's allowlist |
+| `trackgone` | Spotify no longer has the first song, *Neon Harbor*. Load a playlist on the create page first and open its card to fix it; `MockCard01` belongs to another browser and cannot be fixed. Link of another song: `https://open.spotify.com/track/MockTrack0000000000005` |
 | `connectiondrop` | The playing device disappears 5 seconds after playback starts and is back 4 seconds later |
 | `connectionlost` | The playing device disappears 5 seconds after playback starts, until **Open Spotify** is used |
 | `motion` | A motion sensor. Press **F** (or call `chronoMocks.turnOver()` in the console) to turn the phone over |

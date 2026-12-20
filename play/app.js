@@ -100,7 +100,7 @@ const CLIENT_ID = store.get(CLIENT_ID_OVERRIDE_KEY)?.trim() || DEFAULT_CLIENT_ID
 const ui = {
   main: document.querySelector('main'),
   header: role('play-header'),
-  views: { scan: $('scan'), play: $('play'), settings: $('play-settings') },
+  views: { scan: $('scan'), play: $('play'), settings: $('play-settings'), fix: $('fix-card') },
   message: $('message'),
   openSpotify: role('open-spotify'),
   messageAction: role('message-action'),
@@ -203,7 +203,7 @@ const currentView = () => ui.main.dataset.view;
 
 function show(view) {
   for (const [name, element] of Object.entries(ui.views)) element.hidden = name !== view;
-  ui.header.hidden = view === 'settings';
+  ui.header.hidden = view !== 'scan' && view !== 'play';
   ui.main.dataset.view = view;
   placePlayMessage(view);
   if (view === 'scan') stopPlaybackSync();
@@ -431,6 +431,28 @@ async function throwForPlayerResponse(response) {
   if (!response.ok) throw new Error('fail');
 }
 
+// The Spotify track, or null when Spotify does not have it or cannot play it in the user's country.
+async function fetchTrack(trackId) {
+  const response = await api('GET', `/tracks/${encodeURIComponent(trackId)}?market=from_token`);
+  if (response.status === 400 || response.status === 404) return null;
+  if (response.status === 401) throw new Error('auth');
+  if (response.status === 403) throw await forbiddenError(response);
+  if (response.status === 429) throw new Error('rate');
+  if (!response.ok) throw new Error('fail');
+  const track = await response.json();
+  return track.is_playable === false ? null : track;
+}
+
+// Spotify answers play commands for missing tracks in different ways, so ask for the track itself.
+// False when Spotify cannot tell: then the original error is shown.
+async function isTrackGone(trackUri) {
+  try {
+    return await fetchTrack(trackUri.split(':').pop()) === null;
+  } catch {
+    return false;
+  }
+}
+
 // ---------- Devices ----------
 
 async function listDevices() {
@@ -653,7 +675,7 @@ async function sendPlayerCommand(path, body, deviceId = lastDevice, transferFirs
 }
 
 // After a play command: true once Spotify reports the current track playing, or when it cannot tell.
-// False when Spotify keeps reporting that nothing plays.
+// False when Spotify keeps reporting that nothing plays. Fails when that is because the track is gone.
 async function playbackStarted(session) {
   const change = localChange;
   for (const wait of PLAYBACK_CHECK_DELAYS_MS) {
@@ -678,6 +700,7 @@ async function playbackStarted(session) {
       return true;
     }
   }
+  if (session === trackSession && await isTrackGone(currentTrackUri)) throw new Error('trackgone');
   return false;
 }
 
@@ -705,6 +728,8 @@ async function beginPlayback(session, positionMs = 0) {
       if (session === trackSession && !await playbackStarted(session)) throw new Error('notplaying');
     }
   } catch (error) {
+    if (session === trackSession && ['fail', 'premium', ...DEVICE_ERRORS].includes(error.message) &&
+        await isTrackGone(currentTrackUri)) error = new Error('trackgone');
     if (session !== trackSession) return false;
     playbackStarting = false;
     paused = true;
@@ -904,7 +929,7 @@ async function startTrack(trackId, card = null) {
       return false;
     }
     // Keep the card on screen; the message explains what to do, and play tries again.
-    if (isDeviceError(error) || error.message === 'unregistered') {
+    if (isDeviceError(error) || ['unregistered', 'trackgone'].includes(error.message)) {
       showError(error);
       return true;
     }
@@ -1217,7 +1242,7 @@ async function startScanWithMessage(text) {
 
 // ---------- Errors ----------
 
-const ERROR_CODES = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying', 'premium', 'unregistered', 'rate', 'auth', 'storage', 'network', 'fail'];
+const ERROR_CODES = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying', 'trackgone', 'premium', 'unregistered', 'rate', 'auth', 'storage', 'network', 'fail'];
 
 // Error messages are internal codes; this turns them into text for the user.
 function errorText(error) {
@@ -1234,6 +1259,10 @@ function soundAlarmIfFaceDown() {
 function showError(error) {
   console.error('Spotify playback request failed.', error);
   soundAlarmIfFaceDown();
+  if (error?.message === 'trackgone') {
+    showTrackGone();
+    return;
+  }
   if (error?.message !== 'auth') {
     message(errorText(error), {
       openSpotify: isDeviceError(error),
@@ -1244,6 +1273,38 @@ function showError(error) {
     return;
   }
   signInAgain();
+}
+
+// The form for cards whose song is gone (fix-card.js).
+const cardFix = window.chronoFixCard.create({
+  parseTrack,
+  fetchTrack,
+  describeError: errorText,
+  onFixed: cardId => void loadCardById(cardId),
+  onClose: card => {
+    show('play');
+    if (card && card === currentCard) showTrackGone();
+  }
+});
+
+// Spotify no longer has the song. The browser that created the card can fix it.
+function showTrackGone() {
+  const card = currentCard;
+  const text = errorText(new Error('trackgone'));
+  if (!card) message(text);
+  else if (!cardFix.canFix(card.id)) message(`${text} ${t('fix.notOwner')}`);
+  else {
+    message(text, {
+      action: {
+        label: 'fix.open',
+        run: () => {
+          message();
+          show('fix');
+          cardFix.open(card);
+        }
+      }
+    });
+  }
 }
 
 // Starts a new Spotify sign-in that returns to the current card or the settings.

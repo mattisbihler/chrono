@@ -62,6 +62,17 @@
     return shown.slice(0, renderer().MAX_CARD_DATA);
   }
 
+  // The datapoints shown on the card with their stored values, for editing: { id, column, label, value }.
+  // Custom datapoints have no column. Unlike statEntries, selected datapoints without a value are included.
+  function dataFields(card) {
+    const fields = STAT_FIELDS.map(([column, id, label]) => ({ id, column, label: t(label), value: card[column] }))
+      .concat(renderer().readCustomData(card.custom_data)
+        .map(({ key, name, value }) => ({ id: key, column: null, label: name, value })));
+    return Array.isArray(card.selected_data)
+      ? fields.filter(({ id }) => card.selected_data.includes(id))
+      : fields.filter(({ value }) => value !== null && value !== undefined && value !== '');
+  }
+
   function readPalette() {
     const style = getComputedStyle(document.documentElement);
     const value = name => style.getPropertyValue(name).trim();
@@ -170,6 +181,7 @@
 
   window.chronoCardPreview = {
     render,
+    dataFields,
     clear,
     hasMarker,
     drawFront,

@@ -102,6 +102,34 @@
         </div>
       </div>
     </section>
+    <section class="play-settings" id="fix-card" hidden aria-labelledby="fix-title">
+      <header class="app-header">
+        <a class="back" href="#play" data-role="fix-back" aria-label="Back to play" title="Back to play" data-i18n-aria-label="common.backPlay" data-i18n-title="common.backPlay">
+          <span class="material-symbols-sharp" aria-hidden="true">arrow_back</span>
+        </a>
+        <h1 class="play-settings-title" id="fix-title" data-i18n="fix.title">Fix card</h1>
+      </header>
+      <form class="page-content play-settings-content" data-role="fix-form" novalidate>
+        <div class="settings-group">
+          <p class="fix-card-name" data-role="fix-card-name"></p>
+          <p class="settings-help" data-i18n="fix.help">Spotify no longer has the song behind this card. Open the right song in Spotify, choose Share → Copy song link, and paste it here. The printed card keeps working.</p>
+          <label class="fix-field">
+            <span data-i18n="fix.link">Spotify link of the right song</span>
+            <input type="url" autocomplete="off" spellcheck="false" placeholder="https://open.spotify.com/track/…" data-role="fix-link">
+          </label>
+          <p class="status" data-role="fix-found" role="status" aria-live="polite"></p>
+        </div>
+        <div class="settings-group" data-role="fix-data-option">
+          <label class="settings-toggle">
+            <input data-role="fix-update-data" type="checkbox">
+            <span data-i18n="fix.updateData">Also update the datapoints</span>
+          </label>
+          <div class="fix-fields" data-role="fix-fields" hidden></div>
+        </div>
+        <button type="submit" data-role="fix-save" data-i18n="fix.save">Save and play</button>
+        <p class="status" data-role="fix-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
     <div class="play-message" data-role="play-message">
       <p class="status" id="message" role="status" aria-live="polite"></p>
       <a class="button open-spotify" data-role="open-spotify" href="https://open.spotify.com/" hidden data-i18n="play.openSpotify">Open Spotify</a>
@@ -113,6 +141,7 @@
   <script src="../js/i18n.js" defer></script>
   <script src="../js/supabase.js" defer></script>
   <script src="../js/card-renderer.js" defer></script>
+  <script src="fix-card.js" defer></script>
   <script src="motion.js" defer></script>
   <script src="error-sound.js" defer></script>
   <script src="scanner.js" defer></script>
