@@ -24,6 +24,13 @@
     '403': 'Spotify answers 403 (no access / no Premium)',
     '429': 'Spotify answers 429 with Retry-After: 2 to the first call of each endpoint',
     '500': 'Spotify answers 503 to every API call',
+    unregistered: 'Sign-in works, but Spotify answers 403 because the account is not on the app\'s allowlist',
+    connectiondrop: 'The playing device disappears 5 seconds after playback starts and is back 4 seconds later',
+    connectionlost: 'The playing device disappears 5 seconds after playback starts, until Spotify is opened again',
+    motion: 'A motion sensor: press F (or call chronoMocks.turnOver()) to turn the phone over',
+    motionpermission: 'Like motion, but asks for permission after every page load and only after a tap, like iPhones',
+    motiondenied: 'Like motionpermission, but the permission is always denied',
+    cameraresize: 'The camera starts with a portrait picture and switches to landscape shortly after, like iPhones',
     nodevices: 'No Spotify playback devices',
     sleepingdevice: 'No Spotify devices until the app tries to open Spotify; then the phone appears after 1.5 seconds',
     inactivedevice: 'Play commands to a device that is not active answer 404 until playback is transferred to it',
@@ -201,7 +208,19 @@
   const player = { item: null, isPlaying: false, progressMs: 0, startedAt: 0 };
   let spotifyOpened = false;
   let silentPlayUsed = false;
-  const visibleDevices = () => (is('nodevices') || (is('sleepingdevice') && !spotifyOpened) ? [] : devices);
+  // connectiondrop and connectionlost: the device goes away once, some time after the first playback.
+  let dropStartsAt = Infinity;
+  const isDropped = () => {
+    if (Date.now() < dropStartsAt) return false;
+    if (is('connectiondrop')) return Date.now() < dropStartsAt + 4000;
+    if (!is('connectionlost') || spotifyOpened) return false;
+    devices.forEach(device => { device.is_active = false; });
+    player.progressMs = progress();
+    player.isPlaying = false;
+    return true;
+  };
+  const visibleDevices = () =>
+    (is('nodevices') || (is('sleepingdevice') && !spotifyOpened) || isDropped() ? [] : devices);
 
   // "Opening" the Spotify app: the hidden spotify:// frame or the Open Spotify link.
   // The link is intercepted so it never leaves the page; returning to the page is simulated
@@ -250,6 +269,9 @@
     if (is('authfail')) return spotifyError(401, 'Mock: invalid access token');
     if (is('401') && !readJson(FRESH_TOKENS_KEY, []).includes(token)) {
       return spotifyError(401, 'Mock: the access token expired');
+    }
+    if (is('unregistered')) {
+      return new Response('Check settings on developer.spotify.com/dashboard, the user may not be registered.', { status: 403 });
     }
     if (is('403')) return spotifyError(403, 'Mock: forbidden');
     if (is('500')) return spotifyError(503, 'Mock: service unavailable');
@@ -330,7 +352,7 @@
           type: 'track', id, uri, name: `Unknown mock track ${id}`,
           artists: [{ name: 'Mock Artist' }], duration_ms: 180000, album: { release_date: '2000' }
         };
-        player.progressMs = 0;
+        player.progressMs = Number(body.position_ms) || 0;
       } else if (!player.item) {
         return spotifyError(404, 'Player command failed: Nothing to play');
       } else if (progress() >= player.item.duration_ms) {
@@ -338,6 +360,7 @@
       }
       player.isPlaying = true;
       player.startedAt = Date.now();
+      if (dropStartsAt === Infinity) dropStartsAt = Date.now() + 5000;
       return new Response(null, { status: 204 });
     }
     return spotifyError(404, `Mock: no handler for ${method} ${url.pathname}`);
@@ -538,6 +561,9 @@
     const context = canvas.getContext('2d');
     const started = Date.now();
     const draw = () => {
+      const portrait = is('cameraresize') && Date.now() - started < 600;
+      const [width, height] = portrait ? [480, 640] : [640, 480];
+      if (canvas.width !== width) Object.assign(canvas, { width, height });
       const fixed = sessionStorage.getItem(CAMERA_KEY);
       const ids = fixed ? [fixed] : readRows().map(row => row.id);
       const id = ids.length ? ids[Math.floor((Date.now() - started) / 5000) % ids.length] : 'NoCards000';
@@ -585,6 +611,38 @@
     };
   }
 
+  // ---------- Motion sensor ----------
+
+  const needsMotionPermission = is('motionpermission') || is('motiondenied');
+  let motionAllowed = !needsMotionPermission;
+  let faceDown = false;
+  const turnOver = (value = !faceDown) => {
+    faceDown = Boolean(value);
+    console.info(`[mock] Phone turned face ${faceDown ? 'down' : 'up'}`);
+  };
+  if (is('motion') || needsMotionPermission) {
+    if (needsMotionPermission) {
+      window.DeviceOrientationEvent.requestPermission = async () => {
+        if (motionAllowed) return 'granted';
+        if (!navigator.userActivation?.isActive) {
+          throw new DOMException('Mock: requesting motion access requires a user gesture', 'NotAllowedError');
+        }
+        if (is('motiondenied')) return 'denied';
+        motionAllowed = true;
+        return 'granted';
+      };
+    } else {
+      delete window.DeviceOrientationEvent.requestPermission;
+    }
+    setInterval(() => {
+      if (!motionAllowed) return;
+      window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: faceDown ? 180 : 10, gamma: 0 }));
+    }, 100);
+    document.addEventListener('keydown', event => {
+      if (event.key.toLowerCase() === 'f' && !event.target.closest?.('input, textarea, select')) turnOver();
+    });
+  }
+
   // ---------- Badge ----------
 
   const showBadge = () => {
@@ -598,6 +656,6 @@
   if (document.body) showBadge();
   else document.addEventListener('DOMContentLoaded', showBadge, { once: true });
 
-  window.chronoMocks = { scenarios: [...scenarios], available: SCENARIOS, tracks: TRACKS.map(publicTrack) };
+  window.chronoMocks = { turnOver, scenarios: [...scenarios], available: SCENARIOS, tracks: TRACKS.map(publicTrack) };
   console.info(`Chrono mocks active${scenarios.size ? ` (${[...scenarios].join(', ')})` : ''}.`);
 })();
