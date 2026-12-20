@@ -53,8 +53,9 @@ If a placeholder or URL the server rewrites is renamed in the app code, the serv
 
 - `from('cards').insert(rows).select(columns)`, with and without `.single()`. A duplicate `id` returns `23505`.
 - `from('cards').select(columns).eq(column, value).single()`. No row returns `PGRST116`.
+- An unknown column returns `42703` (select) or `PGRST204` (insert). `custom_data` and `selected_data` have the same size limits as in `supabase/schema.sql` (`23514`).
 - Selecting `session_id` or `*` (also a plain `from('cards')` without `.select()`) returns `42501`, like the real column grants.
-- `rpc('get_cards_for_session', { p_session_id })` and `rpc('update_card_if_owner', { p_id, p_session_id, ... })`.
+- `rpc('get_cards_for_session', { p_session_id })`, `rpc('update_card_if_owner', { p_id, p_session_id, ... })` and `rpc('set_card_data_for_session', { p_session_id, p_selected_data, p_custom_keys })`. An unknown function or argument returns `PGRST202`.
 
 **MusicBrainz:** `GET /ws/2/recording/` finds a song by ISRC or title. For each match it returns the original recording, a later reissue, and an earlier *live* recording that the app must ignore.
 
@@ -74,7 +75,7 @@ All test data is at the top of `dev/mocks.js`:
   - accented names;
   - *Glass Lanterns*, which has no MusicBrainz match.
 - `PLAYLIST_ITEMS`: the songs in playlist order, plus a local file that the app has to skip.
-- `SEED_CARDS`: cards `MockCard01` to `MockCard04`, which exist from the start so the play page works without creating a playlist first.
+- `SEED_CARDS`: cards `MockCard01` to `MockCard05`, which exist from the start so the play page works without creating a playlist first. `MockCard05` has two custom datapoints and stored streams that are not selected, so its turned-over card shows year, length, mood and country only. Browsers that opened the mocks before it was added need `?mock=reset`.
 
 Every playlist link loads the same playlist, whatever its ID, for example `https://open.spotify.com/playlist/MockPlaylist01`.
 
@@ -123,6 +124,7 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `nomatch` | MusicBrainz finds nothing |
 | `mberror` | MusicBrainz answers 503 |
 | `dberror` | Every Supabase call fails |
+| `oldschema` | Supabase has no `custom_data`, `selected_data` and `set_card_data_for_session`, like a live database on which the new `supabase/schema.sql` was not run yet |
 | `unknowncard` | Supabase finds no card for any ID |
 | `nocamera` | Camera permission is denied |
 | `slow` | Every mocked call takes 1.5 seconds instead of 120 ms; song previews take 2.5 seconds to load a track |
@@ -144,7 +146,7 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 
 ## Card renderer preview
 
-<http://localhost:8080/js/card-preview.html> draws a set of test cards (long titles, 0 to 8 card-data values, long values) with `js/card-renderer.js` and redraws them whenever that file is saved. Use it to check card layout changes. Its colours and print values are copies, so compare with the create page before relying on exact colours.
+<http://localhost:8080/js/card-preview.html> draws a set of test cards (long titles, 0 to 8 card-data values, long values, custom datapoints) with `js/card-renderer.js` and redraws them whenever that file is saved. Use it to check card layout changes. Its colours and print values are copies, so compare with the create page before relying on exact colours.
 
 ## Rules
 

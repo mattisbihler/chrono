@@ -8,7 +8,7 @@
   <title data-i18n="create.pageTitle">Create QR Codes · Chrono</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,arrow_back,attach_money,calendar_today,lyrics,close,download,filter_list,search,schedule,keyboard_arrow_right,leaderboard,pause,play_arrow,sell,settings,album&display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,album,arrow_back,attach_money,bolt,calendar_today,category,celebration,close,download,emoji_events,favorite,filter_list,flag,group,headphones,keyboard_arrow_right,leaderboard,local_fire_department,location_on,lyrics,mic,mood,movie,music_note,pause,person,piano,play_arrow,public,radio,schedule,search,sell,settings,speed,star,theater_comedy,thumb_up,translate,tv&display=block">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
@@ -23,7 +23,7 @@
       </div>
     </header>
     <section class="page-content">
-      <form class="playlist-form" id="playlist-form">
+      <form class="playlist-form" id="playlist-form" hidden>
         <input id="playlist-url" type="url" autocomplete="url" spellcheck="false"
           placeholder="Paste Spotify playlist link..." aria-label="Spotify playlist link"
           data-i18n-placeholder="create.playlistPlaceholder" data-i18n-aria-label="create.playlistLink" required>
@@ -44,16 +44,36 @@
             </div>
             <fieldset class="card-data-options">
               <legend data-i18n="create.showOnFronts">Show on card fronts</legend>
-              <div class="card-data-option-list">
-                <label class="card-data-option"><input type="checkbox" data-card-data value="release-date" checked><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">calendar_today</span><span data-i18n="create.option.releaseDate">Release year / date</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="duration"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">schedule</span><span data-i18n="create.option.songLength">Song length</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="shazam-tags"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">search</span><span data-i18n="create.option.shazam">Shazam searches*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="spotify-streams"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">play_arrow</span><span data-i18n="create.option.streams">Spotify streams*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">album</span><span data-i18n="create.option.unitsSold">Units sold*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">leaderboard</span><span data-i18n="create.option.peakChart">Peak chart position*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">lyrics</span><span data-i18n="create.option.wordCount">Song word count*</span></span></label>
-                <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">attach_money</span><span data-i18n="create.option.earnings">Estimated earnings*</span></span></label>
+              <div class="card-data-option-list" data-role="card-data-option-list">
+                <label class="card-data-option"><input type="checkbox" data-card-data value="release-date" checked><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">calendar_today</span><span data-option-name data-i18n="create.option.releaseDate">Release year / date</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="duration"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">schedule</span><span data-option-name data-i18n="create.option.songLength">Song length</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="shazam-tags"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">search</span><span data-option-name data-i18n="create.option.shazam">Shazam searches*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="spotify-streams"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">play_arrow</span><span data-option-name data-i18n="create.option.streams">Spotify streams*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">album</span><span data-option-name data-i18n="create.option.unitsSold">Units sold*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">leaderboard</span><span data-option-name data-i18n="create.option.peakChart">Peak chart position*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">lyrics</span><span data-option-name data-i18n="create.option.wordCount">Song word count*</span></span></label>
+                <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">attach_money</span><span data-option-name data-i18n="create.option.earnings">Estimated earnings*</span></span></label>
               </div>
+              <div class="custom-data-confirm" id="custom-data-confirm" role="group" aria-labelledby="custom-data-question" hidden>
+                <p id="custom-data-question"></p>
+                <button id="custom-data-keep" type="button" data-i18n="custom.keep">Keep</button>
+                <button id="custom-data-delete" type="button" data-i18n="custom.confirmDelete">Delete</button>
+              </div>
+              <button class="custom-data-add" id="add-custom-data" type="button" aria-expanded="false" aria-controls="custom-data-form" data-i18n="custom.add"><span class="material-symbols-sharp" aria-hidden="true">add</span>Add your own datapoint</button>
+              <form class="custom-data-form" id="custom-data-form" novalidate hidden>
+                <label class="custom-data-name" for="custom-data-name" data-i18n="custom.name">Name
+                  <input id="custom-data-name" type="text" maxlength="30" autocomplete="off" placeholder="e.g. Country or mood" data-i18n-placeholder="custom.namePlaceholder">
+                </label>
+                <fieldset class="custom-data-icon-picker">
+                  <legend data-i18n="custom.icon">Icon</legend>
+                  <div class="custom-data-icons" id="custom-data-icons"></div>
+                </fieldset>
+                <div class="custom-data-actions">
+                  <button id="custom-data-cancel" type="button" data-i18n="custom.cancel">Cancel</button>
+                  <button type="submit" data-i18n="custom.save">Add datapoint</button>
+                </div>
+                <p class="status" id="custom-data-status" role="status" aria-live="polite"></p>
+              </form>
             </fieldset>
             <p class="status" id="export-settings-status" role="status" aria-live="polite"></p>
             <p class="card-data-note" data-i18n="create.cardDataNote">* Not pulled automatically; use AI export to research these. Missing values show as —.</p>
@@ -129,6 +149,18 @@
         <p class="status song-row-status" id="song-row-status" role="status" aria-live="polite"></p>
         <div class="spotify-preview-players" id="spotify-preview-players" aria-hidden="true"></div>
       </section>
+      <template id="custom-data-option-template">
+        <div class="custom-data-option" data-role="custom-data-option">
+          <label class="card-data-option"><input type="checkbox" data-card-data><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" data-role="custom-data-icon" aria-hidden="true"></span><span class="custom-data-option-name" data-role="custom-data-name" data-option-name></span></span></label>
+          <button class="custom-data-remove" type="button" data-role="custom-data-delete"><span class="material-symbols-sharp" aria-hidden="true">close</span></button>
+        </div>
+      </template>
+      <template id="custom-data-icon-template">
+        <label class="custom-data-icon">
+          <input type="radio" name="custom-data-icon">
+          <span class="material-symbols-sharp" data-role="icon" aria-hidden="true"></span>
+        </label>
+      </template>
       <template id="song-row-template">
         <article class="song-row" data-role="song-row">
           <input type="checkbox" data-role="song-include">
@@ -136,6 +168,7 @@
           <button class="song-preview-button" type="button" data-role="song-preview" aria-pressed="false">
             <span class="material-symbols-sharp" data-role="song-preview-icon" aria-hidden="true">play_arrow</span>
           </button>
+          <div class="song-fields song-data-fields" data-role="song-data-fields"></div>
         </article>
       </template>
     </section>

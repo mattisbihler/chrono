@@ -82,6 +82,12 @@ export const state = {
     cardSpacing: false,
     yearOnly: true
   },
+  // The user's own datapoints: { key, name, icon }. Songs hold their values in customData[key].
+  customTypes: [],
+  // Selection last saved to the playlist's cards (cardDataSignature), and whether values of
+  // custom datapoints are still only in this browser.
+  savedCardData: null,
+  customDataUnsaved: false,
   // Active list filters: card-data type id -> value ("release-date" holds the year filter).
   filters: {},
   distributionTypeId: 'release-date',

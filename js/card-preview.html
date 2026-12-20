@@ -111,7 +111,10 @@ const CASES = [
     artist: 'Tyler, The Creator feat. Kali Uchis, Frank Ocean & Many Other Guests', entries: stats('release-date', 'duration', 'spotify-streams', 'peak-chart', 'word-count', 'earnings') },
   { name: 'Long values', title: 'Short', artist: 'Me',
     entries: [{ id: 'release-date', value: '07/2025' }, { id: 'earnings', value: '$123.4 million' },
-              { id: 'units-sold', value: '1,234,567,890' }, { id: 'duration', value: '10:42:07' }] }
+              { id: 'units-sold', value: '1,234,567,890' }, { id: 'duration', value: '10:42:07' }] },
+  { name: 'Custom datapoints', title: 'Neon Harbor', artist: 'The Velvet Static',
+    entries: [...stats('release-date'), { id: 'custom-1', icon: 'mood', value: 'Nostalgic' },
+              { id: 'custom-2', icon: 'public', value: 'Iceland' }] }
 ];
 /* ============================================================ */
 
@@ -144,7 +147,7 @@ async function render() {
   const id = ++renderId;
   if (!window.chronoCardRenderer) return;
   try {
-    await document.fonts.load('300 16px "Material Symbols Sharp"', 'calendar_today schedule search play_arrow album leaderboard lyrics attach_money');
+    await document.fonts.load('300 16px "Material Symbols Sharp"', 'calendar_today schedule search play_arrow album leaderboard lyrics attach_money mood public');
     if (id !== renderId) return;
 
     const r = window.chronoCardRenderer;
