@@ -345,10 +345,19 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   height: var(--full-size);
   object-fit: cover;
   object-position: center;
-  opacity: 0;
+}
+/* Covers the camera picture until its size is stable. The video itself stays visible below,
+   so the browser already lays it out as a square. */
+.viewfinder::before {
+  position: absolute;
+  inset: var(--space-0);
+  z-index: 1;
+  content: "";
+  background: var(--surface);
   transition: opacity var(--transition-fade) ease;
 }
-.viewfinder.is-ready video { opacity: 1; }
+.viewfinder.is-ready::before { opacity: 0; }
+.viewfinder .frame { z-index: 1; }
 .frame {
   position: absolute;
   inset: calc((100% - var(--qr-frame-size)) / 2);

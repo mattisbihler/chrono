@@ -5,6 +5,10 @@
 (function () {
   const SCAN_SIZE = 480;
   const SCAN_INTERVAL_MS = 100;
+  // iPhones change the picture size shortly after the camera starts. The preview stays
+  // covered until the size has been the same for this long, but never longer than the limit.
+  const STABLE_PICTURE_MS = 300;
+  const STABLE_PICTURE_LIMIT_MS = 2000;
   const JSQR_URL = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
   const DECODER_ERROR = 'QR scanner failed to load.';
   const CAMERA_ERROR = 'Camera access is unavailable.';
@@ -52,6 +56,26 @@
 
   const stopTracks = stream => stream.getTracks().forEach(track => track.stop());
 
+  // Resolves once the video shows frames of a size that no longer changes.
+  function pictureSettled(video) {
+    return new Promise(resolve => {
+      const started = performance.now();
+      let size = '';
+      let since = started;
+      const check = () => {
+        const now = performance.now();
+        const current = video.readyState >= video.HAVE_CURRENT_DATA ? `${video.videoWidth}x${video.videoHeight}` : '';
+        if (current !== size) {
+          size = current;
+          since = now;
+        }
+        if ((size && now - since >= STABLE_PICTURE_MS) || now - started >= STABLE_PICTURE_LIMIT_MS) resolve();
+        else requestAnimationFrame(check);
+      };
+      check();
+    });
+  }
+
   // onCode(text) is called for every decoded QR code while the scanner runs.
   // onError(message) receives a short user-facing message when scanning fails.
   function create({ video, canvas, onCode, onError }) {
@@ -92,13 +116,9 @@
         video.srcObject = activeStream;
         await video.play();
         if (id !== runId) return false;
-        if (video.readyState >= video.HAVE_CURRENT_DATA) {
-          viewfinder.classList.add('is-ready');
-        } else {
-          video.addEventListener('loadeddata', () => {
-            if (video.srcObject === activeStream) viewfinder.classList.add('is-ready');
-          }, { once: true });
-        }
+        void pictureSettled(video).then(() => {
+          if (id === runId) viewfinder.classList.add('is-ready');
+        });
         const state = { id, native: Boolean(nativeDetector), decoder: decoder.value, lastScan: 0 };
         requestAnimationFrame(() => tick(state));
         return true;
