@@ -127,13 +127,14 @@ The grid gap between cards on screen is `16px`.
 - The play button on the create page, left of Download, starts a game with the selected songs on one device. It is part of the play page (`play/#game-setup`, `play/#game`), so the Spotify redirect URIs stay as they are.
 - The setup asks for the number of players or teams (1 to 8), their names, the cards to win (10 by default) and one datapoint per game. Only datapoints selected in Export settings that can be sorted are offered; the user's own ones only when all their values are numbers.
 - Every team has its own timeline, which starts with one random card that counts towards the cards to win. Teams take turns; each song is played once.
-- The game looks like the play page with a timeline at the bottom. The middle of the timeline is where the new card goes. Cards grow near the middle, like in the Apple dock. A small square above the timeline stands for each placed card; tapping it enlarges that card.
-- There is no button for turning over the card. A confirm button replaces Next card. Confirming turns the card over: a correct card gets a green frame and moves into the timeline, a wrong one gets a red frame and is discarded. The next song then starts on its own.
+- The game looks like the play page with a timeline at the bottom. The middle of the timeline is where the new card goes. Cards grow near the middle, like in the Apple dock. There are no indicators above the timeline.
+- The timeline moves calmly: it follows a finger more slowly than one to one, and a flick moves it only a little further. With a mouse, buttons at both ends, the wheel and the arrow keys move it by one position. Phones that support it vibrate very briefly at each new position.
+- There is no button for turning over the card. A confirm button replaces Next card. Confirming turns the card over: a correct card gets a green frame and moves into the timeline, a wrong one gets a red frame and is discarded. The confirm button then becomes a Continue button, and the next song starts only when it is pressed.
 - Only the order counts. With equal values (as shown on the cards), both sides are correct.
 - The first team with enough cards wins. When all songs are played, the team with the most cards wins.
 - Turning the phone over before playback and the play length also apply to games.
-- Names, cards to win and the timeline layout can be changed in the play settings during a game.
-- On tablets, all timelines can be shown around the screen all the time: two teams opposite each other, up to four teams on four sides. The card faces the team whose turn it is.
+- Names, cards to win and the timeline layout can be changed in the play settings during a game. The setting for showing all timelines is always visible, and explains itself when it is not available.
+- On tablets, all timelines can be shown around the screen all the time: two teams opposite each other, up to four teams on four sides. The card is exactly in the middle of the screen and faces the team whose turn it is.
 
 ## 3. Working rules for the agent
 
@@ -457,10 +458,11 @@ Run this before reporting a change as done:
 - 2026-12-20: Give every selected datapoint its own filter row instead of one row with a datapoint selector; replaces the layout of issue #30 (issue #42).
 - 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
 - 2026-12-20: Show the playing indicator as soon as Spotify accepts the play command (issue #40).
+- 2026-12-20: In games, remove the indicators above the timeline, continue with a button, calm the timeline and add mouse controls and vibration, and center the card between all timelines (issue #54).
 - 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
 - 2026-12-20: Do not confirm saved play settings with a message (issue #46).
 - 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
 - 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
 - 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
 - 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).
-- 2026-12-20: Add a game without printed cards (section 2.9), with green and red for its card reveal and square indicators above the timeline (issue #44).
+- 2026-12-20: Add a game without printed cards (section 2.9), with green and red for its card reveal (issue #44).
