@@ -167,6 +167,8 @@ let scanStarted = false;
 let cardLookupInProgress = false;
 const recentScans = new Map();
 let cancelFaceDownWait = null;
+// Whether the motion sensor permission was granted since the page loaded.
+let motionGranted = false;
 // The button shown with the current message, see message().
 let messageAction = null;
 let viewBeforeSettings = 'scan';
@@ -688,9 +690,42 @@ async function requestPaused(requested) {
   }
 }
 
+// Browsers such as Safari forget the motion sensor permission on every page load and only ask
+// for it after a tap, so this shows a button when asking right away is not possible.
+// Resolves true once granted, or null when cancelled.
+function requestMotionAccess() {
+  return new Promise(resolve => {
+    const finish = result => {
+      if (cancelFaceDownWait === cancel) cancelFaceDownWait = null;
+      resolve(result);
+    };
+    const cancel = () => finish(null);
+    const ask = async () => {
+      let key = 'play.motionPermission';
+      try {
+        if (await motion.requestPermission() === 'granted') {
+          motionGranted = true;
+          finish(true);
+          return;
+        }
+        key = 'play.motionDenied';
+      } catch {
+        // No tap yet: the button below provides one.
+      }
+      if (cancelFaceDownWait === cancel) message(t(key), { action: { label: 'play.allowMotion', run: ask } });
+    };
+    cancelFaceDownWait = cancel;
+    void ask();
+  });
+}
+
 // Waits for the face-down gesture. Resolves true, false (no sensor) or null (cancelled).
 async function waitForTurnOver() {
   ui.pauseButton.disabled = true;
+  if (motion.needsPermission() && !motionGranted && await requestMotionAccess() !== true) {
+    ui.pauseButton.disabled = false;
+    return null;
+  }
   message(t('play.faceDown'));
   const wait = motion.waitForFaceDown(FACE_DOWN_SENSOR_TIMEOUT_MS);
   cancelFaceDownWait = wait.cancel;
@@ -768,7 +803,13 @@ async function startTrack(trackId, card = null) {
     if (flipToPlayEnabled()) {
       show('play');
       const turnedOver = await waitForTurnOver();
-      if (session !== trackSession || turnedOver === null) return false;
+      if (session !== trackSession) return false;
+      if (turnedOver === null) {
+        // The setting was turned off while waiting. Keep the card; play starts it.
+        restartNeeded = true;
+        message();
+        return true;
+      }
       if (!turnedOver) {
         await startScanWithMessage(t('play.motionUnavailable'));
         return false;
@@ -1160,6 +1201,8 @@ function setMotionAvailable(available) {
 
 async function changeFlipToPlay() {
   const input = ui.flipToPlay;
+  // A song waiting for the phone to be turned over no longer has to.
+  if (!input.checked && cancelFaceDownWait) cancelFaceDownWait();
   if (input.checked && motion.needsPermission()) {
     try {
       if (await motion.requestPermission() !== 'granted') {
@@ -1168,6 +1211,7 @@ async function changeFlipToPlay() {
         saveFlipToPlay();
         return;
       }
+      motionGranted = true;
       if (!await motion.hasReading(MOTION_CHECK_MS)) {
         setMotionAvailable(false);
         saveFlipToPlay();
