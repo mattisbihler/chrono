@@ -36,6 +36,7 @@ Each item below is a decision the user made. Do not reverse it.
 - The back button on the create page uses the same component and styling as the back button on the play page. The play page is the reference.
 - Playback goes to this device by default. The app never searches for or switches to other devices then. If Spotify is missing from the start, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings. Only when a connection that already worked drops, it first retries the same device silently for a few seconds.
 - If playback fails while the phone lies face down, play a short error sound. Browsers only allow this after the page was tapped once.
+- If Spotify no longer has the song of a scanned card, say so and keep the card on screen with a Fix card button. The form takes the Spotify link of the right song, optionally new values for the card's selected datapoints, and updates the card in Supabase; the printed title, artists and QR code stay. Only the browser that created the playlist can fix its cards, because `session_id` is the edit secret; elsewhere the message says so.
 - Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
 - While a song loads, the button shows the play icon. The playing indicator is hidden while loading or without a Spotify connection, expands from nothing when the music starts, and shows small grey bars when paused. The music counts as started when Spotify accepts the play command, because Spotify can report the song as playing seconds later. If it turns out that nothing plays, the indicator is hidden again.
 
@@ -448,6 +449,7 @@ Run this before reporting a change as done:
 - 2026-12-10: Redesign the landing page to match the create page, with full-width actions and playlist rows and hover borders on every button.
 - 2026-12-10: Add English and German interface languages with a language setting in play settings (issue #7).
 - 2026-12-12: Play on this device by default and search for devices only with Automatic; hide the playing indicator and show the play icon until the music starts.
+- 2026-12-20: Let the browser that created a card fix its Spotify song and datapoints when the song is gone (issue #45).
 - 2026-12-20: When a working Spotify connection drops with This device selected, retry the same device silently for a few seconds before showing the error; never switch to another device (issue #38).
 - 2026-12-20: Explain accounts that are not on the Spotify allowlist and offer another account (issue #36).
 - 2026-12-20: Rename the create-page sections to Card design, AI research and Song statistics (issue #43).

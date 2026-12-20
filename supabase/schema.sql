@@ -138,12 +138,17 @@ revoke all on function public.get_cards_for_session(text) from public, authentic
 grant execute on function public.get_cards_for_session(text) to anon;
 
 -- Updates one card if p_session_id matches. Returns false when no card matched.
--- p_custom_data and p_selected_data are optional, so an older version of the site can still call
--- it; null keeps the stored value (send an empty array to remove all custom data).
--- The version without them is dropped, because two versions would make API calls ambiguous.
+-- p_custom_data, p_selected_data and p_spotify_id (a new track for a card whose song is gone) are
+-- optional, so an older version of the site can still call it; null keeps the stored value (send an
+-- empty array to remove all custom data).
+-- The versions without them are dropped, because two versions would make API calls ambiguous.
 drop function if exists public.update_card_if_owner(
   text, text, text, text[], text, boolean, boolean, text, text,
   bigint, bigint, bigint, integer, integer, numeric
+);
+drop function if exists public.update_card_if_owner(
+  text, text, text, text[], text, boolean, boolean, text, text,
+  bigint, bigint, bigint, integer, integer, numeric, jsonb, text[]
 );
 create or replace function public.update_card_if_owner(
   p_id text,
@@ -162,7 +167,8 @@ create or replace function public.update_card_if_owner(
   p_song_word_count integer,
   p_estimated_earnings numeric,
   p_custom_data jsonb default null,
-  p_selected_data text[] default null
+  p_selected_data text[] default null,
+  p_spotify_id text default null
 )
 returns boolean
 language plpgsql
@@ -185,7 +191,8 @@ begin
       song_word_count = p_song_word_count,
       estimated_earnings = p_estimated_earnings,
       custom_data = coalesce(p_custom_data, custom_data),
-      selected_data = coalesce(p_selected_data, selected_data)
+      selected_data = coalesce(p_selected_data, selected_data),
+      spotify_id = coalesce(p_spotify_id, spotify_id)
   where id = p_id
     and session_id = p_session_id;
   return found;
@@ -194,11 +201,11 @@ $$;
 
 revoke all on function public.update_card_if_owner(
   text, text, text, text[], text, boolean, boolean, text, text,
-  bigint, bigint, bigint, integer, integer, numeric, jsonb, text[]
+  bigint, bigint, bigint, integer, integer, numeric, jsonb, text[], text
 ) from public, authenticated;
 grant execute on function public.update_card_if_owner(
   text, text, text, text[], text, boolean, boolean, text, text,
-  bigint, bigint, bigint, integer, integer, numeric, jsonb, text[]
+  bigint, bigint, bigint, integer, integer, numeric, jsonb, text[], text
 ) to anon;
 
 -- Sets the shown datapoints of every card of a session (one playlist) at once, and removes custom

@@ -89,7 +89,7 @@ Error cases are switched with `?mock=` on any page and stay on for the browser t
 Because Spotify apps in **Development Mode** are limited to 5 explicitly allowlisted accounts, any public GitHub Pages preview is view-only for external visitors. To play with your own account, deploy your own instance:
 
 1. **Database (Supabase)**
-   - Create a free Supabase project and run `supabase/schema.sql` in the SQL Editor. The script can be run again after it changes: it upgrades the existing table and keeps all cards. Until then the site still works, but custom datapoints and the selection of shown datapoints are not saved to the database.
+   - Create a free Supabase project and run `supabase/schema.sql` in the SQL Editor. The script can be run again after it changes: it upgrades the existing table and keeps all cards. Until then the site still works, but custom datapoints and the selection of shown datapoints are not saved to the database, and cards whose song is gone from Spotify cannot be fixed.
    - Note your project URL and **publishable (anon) key** *(never use a `service_role` or secret key)*.
 2. **Spotify Developer App**
    - Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) *(requires Spotify Premium)* with the **Web API** enabled.

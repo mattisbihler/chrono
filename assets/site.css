@@ -559,6 +559,25 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .equalizer.playing span:nth-child(3n) { animation-delay: var(--animation-delay-long); }
 @keyframes equalize { to { height: var(--space-8); } }
 
+/* Fix card form. */
+.fix-card-name { margin: var(--space-0); font-weight: var(--font-weight-bold); overflow-wrap: anywhere; }
+.fix-fields { display: grid; gap: var(--space-3); }
+.fix-field { display: grid; gap: var(--space-2); color: var(--text-muted); font-size: var(--font-size-small); }
+.fix-field input {
+  width: var(--full-size);
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: var(--space-3);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-body);
+}
+.fix-field input:hover { border-color: var(--border-hover); }
+.fix-field input::placeholder { color: var(--text-muted); }
+.fix-field input[aria-invalid="true"] { border-color: var(--text); }
+
 /* Playback message and its Open Spotify link: below the camera square, or below the card controls.
    The scanner, card and message are absolute, not fixed: on short screens the page scrolls to the link. */
 .play-message {

@@ -25,6 +25,7 @@
     '429': 'Spotify answers 429 with Retry-After: 2 to the first call of each endpoint',
     '500': 'Spotify answers 503 to every API call',
     unregistered: 'Sign-in works, but Spotify answers 403 because the account is not on the app\'s allowlist',
+    trackgone: 'Spotify no longer has the first song, Neon Harbor',
     connectiondrop: 'The playing device disappears 5 seconds after playback starts and is back 4 seconds later',
     connectionlost: 'The playing device disappears 5 seconds after playback starts, until Spotify is opened again',
     motion: 'A motion sensor: press F (or call chronoMocks.turnOver()) to turn the phone over',
@@ -122,6 +123,7 @@
   };
   const PLAYLIST_ITEMS = [...TRACKS.slice(0, 4), LOCAL_FILE, ...TRACKS.slice(4)];
   const findTrack = id => TRACKS.find(item => item.id === id);
+  const isGone = id => is('trackgone') && id === TRACKS[0].id;
   const publicTrack = item => {
     if (!item) return item;
     const { musicBrainzDate, ...rest } = item;
@@ -318,6 +320,10 @@
     if (method === 'GET' && /^\/playlists\/[^/]+$/.test(path)) {
       return json(200, { name: PLAYLIST_NAME });
     }
+    if (method === 'GET' && (match = path.match(/^\/tracks\/([^/]+)$/))) {
+      const item = isGone(match[1]) ? null : findTrack(match[1]);
+      return item ? json(200, { ...publicTrack(item), is_playable: true }) : spotifyError(404, 'Resource not found');
+    }
     if (method === 'GET' && path === '/me/player/devices') {
       return json(200, { devices: visibleDevices() });
     }
@@ -361,6 +367,8 @@
         return new Response(null, { status: 204 });
       }
       const uri = body?.uris?.[0];
+      // Spotify accepts the command, but nothing plays.
+      if (uri && isGone(uri.split(':').pop())) return new Response(null, { status: 204 });
       if (uri) {
         const id = uri.split(':').pop();
         player.item = findTrack(id) || {
@@ -577,7 +585,7 @@
       return { data: owned.length, error: null };
     }
     if (name === 'update_card_if_owner') {
-      const known = is('oldschema') ? UPDATE_ARGS : [...UPDATE_ARGS, 'p_custom_data', 'p_selected_data'];
+      const known = is('oldschema') ? UPDATE_ARGS : [...UPDATE_ARGS, 'p_custom_data', 'p_selected_data', 'p_spotify_id'];
       if (UPDATE_ARGS.some(arg => !(arg in args)) || Object.keys(args).some(arg => !known.includes(arg))) return noFunction();
       if (!validCardData({ custom_data: args.p_custom_data, selected_data: args.p_selected_data })) {
         return dbError('23514', 'violates check constraint');
@@ -588,7 +596,7 @@
       Object.entries(args).forEach(([key, value]) => {
         const column = key.replace(/^p_/, '');
         // Optional arguments: null keeps the stored value.
-        if (['custom_data', 'selected_data'].includes(column) && value === null) return;
+        if (['custom_data', 'selected_data', 'spotify_id'].includes(column) && value === null) return;
         if (!['id', 'session_id'].includes(column)) row[column] = value;
       });
       writeRows(rows);
