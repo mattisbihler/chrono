@@ -179,16 +179,16 @@
 
     async function save() {
       const target = card;
+      const spotifyId = parseTrack(ui.link.value.trim());
       const track = await lookUpLink();
       ui.link.setAttribute('aria-invalid', String(!track));
       if (!track) {
-        say(t(parseTrack(ui.link.value.trim()) ? 'fix.notFound' : 'fix.invalidLink'));
+        say(t(spotifyId ? 'fix.notFound' : 'fix.invalidLink'));
         ui.link.focus();
         return;
       }
       const changes = readFields();
       if (!changes) return;
-      const spotifyId = parseTrack(ui.link.value.trim());
       const sessionId = sessionIdOf(target.id);
       const row = { ...target, ...changes.values };
       const { data, error } = sessionId
