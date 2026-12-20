@@ -1,15 +1,10 @@
 // Original release dates from MusicBrainz (first release of the matched recording).
 // Requests run one at a time, at most about one per second, and results are cached.
 
-import { saveCard } from './cards-db.js';
-import { formatReleaseDate, normalizeText } from './format.js';
-import { renderDataViews, renderSongRows } from './song-list.js';
-import { $, say, state, t } from './state.js';
-import { savePlaylistState } from './storage.js';
+import { normalizeText } from './format.js';
 
 const SEARCH_URL = 'https://musicbrainz.org/ws/2/recording/';
 const REQUEST_INTERVAL = 1100;
-const PROGRESS_EVERY = 5;
 
 let lastRequestAt = 0;
 let requestQueue = Promise.resolve();
@@ -69,8 +64,9 @@ async function searchOriginalDate(song) {
   return dates[0] || '';
 }
 
-// Cached or looked-up date; undefined when isCancelled() turned true while waiting.
-function lookupOriginalDate(song, isCancelled) {
+// Cached or looked-up date ('' = no match, null = MusicBrainz could not be reached);
+// undefined when isCancelled() turned true while waiting.
+export function lookupOriginalDate(song, isCancelled) {
   const cached = cachedDate(song);
   if (cached !== null) return Promise.resolve(cached);
   const lookup = requestQueue.then(async () => {
@@ -84,60 +80,4 @@ function lookupOriginalDate(song, isCancelled) {
   });
   requestQueue = lookup.catch(() => {});
   return lookup;
-}
-
-function showDate(index, date) {
-  const input = $('song-rows')
-    .querySelector(`[data-role="song-row"][data-song-index="${index}"] [data-role="song-date"]`);
-  if (input) input.value = date;
-}
-
-const listHasFocus = () => $('song-rows').contains(document.activeElement);
-
-// Replaces Spotify album dates of songs that were not edited with MusicBrainz dates.
-// Stops when another playlist becomes active.
-export async function enrichOriginalReleaseDates() {
-  const revision = state.loadRevision;
-  const songs = state.songs;
-  const isCancelled = () => revision !== state.loadRevision;
-  let checked = 0;
-  let updated = 0;
-  let unavailable = 0;
-  let saveFailed = false;
-
-  for (const [index, song] of songs.entries()) {
-    if (isCancelled()) return;
-    // Edited dates (including dates already stored with the card) are never replaced.
-    if (!song.primaryArtist || !song.title || song.dateEdited) continue;
-    const spotifyDate = song.releaseDate;
-    const date = await lookupOriginalDate(song, isCancelled);
-    if (date === undefined || isCancelled()) return;
-    if (date === null) unavailable += 1;
-    checked += 1;
-    if (date && !song.dateEdited && song.releaseDate === spotifyDate) {
-      song.releaseDate = formatReleaseDate(date);
-      const saved = await saveCard(song);
-      if (isCancelled()) return;
-      if (saved) updated += 1;
-      else saveFailed = true;
-      showDate(index, song.releaseDate);
-      renderDataViews();
-      if (!listHasFocus()) renderSongRows();
-    }
-    if (checked % PROGRESS_EVERY === 0 || index === songs.length - 1) {
-      say(t('mb.progress', { checked, total: songs.length }));
-    }
-  }
-  if (saveFailed) return;
-  if (updated && unavailable) {
-    say(t('mb.updatedUnavailable', { updated, unavailable }));
-  } else if (updated) {
-    say(t('mb.updated', { updated }));
-  } else if (unavailable) {
-    say(t('mb.unavailable', { unavailable }));
-  } else {
-    say(t('mb.noMatches'));
-  }
-  if (!listHasFocus()) renderSongRows();
-  savePlaylistState();
 }

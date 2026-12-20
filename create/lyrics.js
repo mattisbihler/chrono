@@ -1,16 +1,11 @@
 // Song lyric word counts from LRCLIB (free, no API key required).
 // Requests run one at a time and results are cached in localStorage.
 
-import { saveCard } from './cards-db.js';
 import { normalizeText } from './format.js';
-import { renderDataViews, renderSongRows } from './song-list.js';
-import { $, say, state, t } from './state.js';
-import { savePlaylistState } from './storage.js';
 
 const GET_URL = 'https://lrclib.net/api/get';
 const SEARCH_URL = 'https://lrclib.net/api/search';
 const REQUEST_INTERVAL = 300;
-const PROGRESS_EVERY = 5;
 
 let lastRequestAt = 0;
 let requestQueue = Promise.resolve();
@@ -117,8 +112,9 @@ async function searchWordCount(song) {
   return match ? wordCountFromRecord(match) : '';
 }
 
-// Cached or looked-up word count; undefined when isCancelled() turned true while waiting.
-function lookupWordCount(song, isCancelled) {
+// Cached or looked-up word count ('' = no lyrics, null = LRCLIB could not be reached);
+// undefined when isCancelled() turned true while waiting.
+export function lookupWordCount(song, isCancelled) {
   const cached = cachedWordCount(song);
   if (cached !== null) return Promise.resolve(cached);
   const lookup = requestQueue.then(async () => {
@@ -132,63 +128,4 @@ function lookupWordCount(song, isCancelled) {
   });
   requestQueue = lookup.catch(() => {});
   return lookup;
-}
-
-function showWordCount(index, count) {
-  const input = $('song-rows')
-    .querySelector(`[data-role="song-row"][data-song-index="${index}"] [data-field="word-count"]`);
-  if (input) {
-    input.value = String(count);
-    input.defaultValue = String(count);
-  }
-}
-
-const listHasFocus = () => $('song-rows').contains(document.activeElement);
-
-// Fills empty song word counts from LRCLIB without overwriting existing or edited values.
-// Stops when another playlist becomes active.
-export async function enrichWordCounts() {
-  const revision = state.loadRevision;
-  const songs = state.songs;
-  const isCancelled = () => revision !== state.loadRevision;
-  let checked = 0;
-  let updated = 0;
-  let unavailable = 0;
-  let saveFailed = false;
-
-  say(t('lyrics.checking'));
-
-  for (const [index, song] of songs.entries()) {
-    if (isCancelled()) return;
-    if (!song.primaryArtist || !song.title || song.wordCount != null) continue;
-    const count = await lookupWordCount(song, isCancelled);
-    if (count === undefined || isCancelled()) return;
-    if (count === null) unavailable += 1;
-    checked += 1;
-    if (typeof count === 'number' && song.wordCount == null) {
-      song.wordCount = count;
-      const saved = await saveCard(song);
-      if (isCancelled()) return;
-      if (saved) updated += 1;
-      else saveFailed = true;
-      showWordCount(index, song.wordCount);
-      renderDataViews();
-      if (!listHasFocus()) renderSongRows();
-    }
-    if (checked % PROGRESS_EVERY === 0 || index === songs.length - 1) {
-      say(t('lyrics.progress', { checked, total: songs.length }));
-    }
-  }
-  if (saveFailed) return;
-  if (updated && unavailable) {
-    say(t('lyrics.updatedUnavailable', { updated, unavailable }));
-  } else if (updated) {
-    say(t('lyrics.updated', { updated }));
-  } else if (unavailable) {
-    say(t('lyrics.unavailable', { unavailable }));
-  } else {
-    say(t('lyrics.noMatches'));
-  }
-  if (!listHasFocus()) renderSongRows();
-  savePlaylistState();
 }

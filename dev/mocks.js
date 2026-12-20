@@ -1,4 +1,4 @@
-// Local mocks for Spotify, Supabase, MusicBrainz and the camera.
+// Local mocks for Spotify, Supabase, MusicBrainz, LRCLIB and the camera.
 // Loaded only by dev/server.mjs, which injects it into every page. Never deployed.
 //
 // Error cases are switched with ?mock=<name>[,<name>...] on any page. The choice is kept
@@ -37,6 +37,7 @@
     silentplay: 'The first play command is accepted but nothing starts playing',
     nomatch: 'MusicBrainz finds no recordings',
     mberror: 'MusicBrainz answers 503',
+    lyricserror: 'LRCLIB answers 503',
     dberror: 'Every Supabase call fails',
     oldschema: 'The Supabase database has no custom_data and selected_data (schema.sql was not run again)',
     unknowncard: 'Supabase finds no card for any ID',
@@ -404,6 +405,21 @@
     });
   }
 
+  // Lyrics of 101 words for the first song, 102 for the second, and so on. Glass Lanterns has none.
+  function lrclib(url) {
+    if (is('lyricserror')) return json(503, { message: 'Mock: LRCLIB is unavailable' });
+    const title = normalize(url.searchParams.get('track_name'));
+    const index = TRACKS.findIndex(item => normalize(item.name) === title && item.musicBrainzDate);
+    const found = index < 0 ? null : {
+      trackName: TRACKS[index].name,
+      artistName: TRACKS[index].artists[0].name,
+      instrumental: false,
+      plainLyrics: Array(101 + index).fill('la').join(' ')
+    };
+    if (url.pathname === '/api/search') return json(200, found ? [found] : []);
+    return found ? json(200, found) : json(404, { message: 'Failed to find specified track', name: 'TrackNotFound' });
+  }
+
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
     const isRequest = input instanceof Request;
@@ -426,7 +442,7 @@
     }
     if (url.hostname === 'lrclib.net') {
       await latency();
-      return { plainLyrics: 'Sample lyrics for testing word count' };
+      return lrclib(url);
     }
     return realFetch(input, init);
   };

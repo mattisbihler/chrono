@@ -11,7 +11,7 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 
 ## Features
 
-- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, resolves earliest release dates via MusicBrainz and Spotify, and lays out cards with optional card data (song length, stats you research with the built-in AI prompt, and datapoints of your own with a name and icon) as a printable A4 PDF.
+- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, looks up earliest release dates via MusicBrainz and word counts via LRCLIB when you ask for it, and lays out cards with optional card data (song length, stats you research with the built-in AI prompt, and datapoints of your own with a name and icon) as a printable A4 PDF.
 - **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and triggers playback on this device (another one can be chosen in the play settings) without revealing song details on screen.
 - **Zero Backend Server**: Runs entirely as a static site backed by Supabase and Spotify's PKCE OAuth flow.
 

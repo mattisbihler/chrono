@@ -228,7 +228,6 @@
       'create.invalidLink': 'Enter a valid Spotify playlist link.',
       'create.loading': 'Loading playlist…',
       'create.noTracks': 'No playable tracks found.',
-      'create.checkingDates': 'Checking original release dates…',
       'create.restoreFailed': 'The saved playlist could not be restored. Load the playlist again.',
       'create.savedNotFound': 'This saved playlist could not be found in this browser.',
       'create.dateFormatChanged': 'Date format changed. Copy a new batch prompt before importing.',
@@ -306,11 +305,16 @@
       'db.selectionFailed': 'Could not save the selected datapoints to Supabase: {details}',
       'db.customNotSaved': 'Not saved to the database: your own datapoints are only kept in this browser, because the database needs an update (supabase/schema.sql). They still appear on the PDF, but not when a scanned card is turned over.',
 
-      'mb.progress': 'Checking original release dates… {checked}/{total}',
-      'mb.updatedUnavailable': p => `Updated ${p.updated} original release ${plural(p.updated, 'date', 'dates')} with MusicBrainz metadata; ${p.unavailable} lookup${plural(p.unavailable, '', 's')} unavailable.`,
-      'mb.updated': p => `Updated ${p.updated} original release ${plural(p.updated, 'date', 'dates')} with MusicBrainz metadata.`,
-      'mb.unavailable': p => `MusicBrainz was unavailable for ${p.unavailable} lookup${plural(p.unavailable, '', 's')}; Spotify album dates remain as fallback.`,
-      'mb.noMatches': 'No exact MusicBrainz matches found; Spotify dates are used as fallback.',
+      'pull.releaseDate': 'Look up release years',
+      'pull.wordCount': 'Look up word counts',
+      'pull.start': 'Replace data',
+      'pull.question.release-date': p => `This looks up the original release date of ${plural(p.count, 'the song', `all ${p.count} songs`)} on MusicBrainz and replaces the dates in the list, including ones you entered yourself. Songs without a match keep their date. It takes about a second per song; keep this page open.`,
+      'pull.question.word-count': p => `This looks up the lyrics of ${plural(p.count, 'the song', `all ${p.count} songs`)} on LRCLIB, counts their words and replaces the word counts in the list, including ones you entered yourself. Songs without a match keep their word count. Keep this page open until it is done.`,
+      'pull.progress.release-date': 'Looking up release dates… {checked}/{total}',
+      'pull.progress.word-count': 'Looking up word counts… {checked}/{total}',
+      'pull.done': p => `Done: ${p.updated} ${plural(p.updated, 'song', 'songs')} updated` +
+        (p.noMatch ? `, ${p.noMatch} without a match` : '') +
+        (p.unavailable ? `, ${p.unavailable} could not be looked up. Try again later.` : '.'),
 
       'preview.startFailed': 'The Spotify preview did not start. Tap play to try again.',
       'preview.play': 'Play preview of {title}',
@@ -318,13 +322,6 @@
       'preview.playFailed': 'The Spotify preview could not be played.',
       'preview.initFailed': 'Spotify previews could not be initialized.',
       'preview.loadFailed': 'Spotify previews could not be loaded.',
-
-      'lyrics.checking': 'Checking song word counts…',
-      'lyrics.progress': 'Checking song word counts… {checked}/{total}',
-      'lyrics.updatedUnavailable': p => `Updated ${p.updated} song word ${plural(p.updated, 'count', 'counts')} from lyrics; ${p.unavailable} lookup${plural(p.unavailable, '', 's')} unavailable.`,
-      'lyrics.updated': p => `Updated ${p.updated} song word ${plural(p.updated, 'count', 'counts')} from lyrics.`,
-      'lyrics.unavailable': p => `Lyrics lookup was unavailable for ${p.unavailable} song${plural(p.unavailable, '', 's')}.`,
-      'lyrics.noMatches': 'No matching lyrics found for word counts.',
     },
 
     de: {
@@ -542,7 +539,6 @@
       'create.invalidLink': 'Gib einen gültigen Spotify-Playlist-Link ein.',
       'create.loading': 'Playlist wird geladen…',
       'create.noTracks': 'Keine abspielbaren Songs gefunden.',
-      'create.checkingDates': 'Originale Erscheinungsdaten werden geprüft…',
       'create.restoreFailed': 'Die gespeicherte Playlist konnte nicht wiederhergestellt werden. Lade die Playlist erneut.',
       'create.savedNotFound': 'Diese gespeicherte Playlist wurde in diesem Browser nicht gefunden.',
       'create.dateFormatChanged': 'Datumsformat geändert. Kopiere vor dem Import einen neuen Batch-Prompt.',
@@ -620,11 +616,16 @@
       'db.selectionFailed': 'Die ausgewählten Datenpunkte konnten nicht in Supabase gespeichert werden: {details}',
       'db.customNotSaved': 'Nicht in der Datenbank gespeichert: Deine eigenen Datenpunkte bleiben nur in diesem Browser, weil die Datenbank ein Update braucht (supabase/schema.sql). Sie erscheinen im PDF, aber nicht beim Umdrehen einer gescannten Karte.',
 
-      'mb.progress': 'Originale Erscheinungsdaten werden geprüft… {checked}/{total}',
-      'mb.updatedUnavailable': p => `${p.updated} ${plural(p.updated, 'originales Erscheinungsdatum', 'originale Erscheinungsdaten')} mit MusicBrainz-Daten aktualisiert; ${p.unavailable} ${plural(p.unavailable, 'Abfrage', 'Abfragen')} nicht verfügbar.`,
-      'mb.updated': p => `${p.updated} ${plural(p.updated, 'originales Erscheinungsdatum', 'originale Erscheinungsdaten')} mit MusicBrainz-Daten aktualisiert.`,
-      'mb.unavailable': p => `MusicBrainz war für ${p.unavailable} ${plural(p.unavailable, 'Abfrage', 'Abfragen')} nicht verfügbar; die Albumdaten von Spotify bleiben als Ersatz.`,
-      'mb.noMatches': 'Keine exakten Treffer bei MusicBrainz; die Daten von Spotify werden als Ersatz verwendet.',
+      'pull.releaseDate': 'Erscheinungsjahre abrufen',
+      'pull.wordCount': 'Wortanzahlen abrufen',
+      'pull.start': 'Daten ersetzen',
+      'pull.question.release-date': p => `Das originale Erscheinungsdatum ${plural(p.count, 'des Songs', `aller ${p.count} Songs`)} wird bei MusicBrainz abgerufen und ersetzt die Daten in der Liste, auch selbst eingetragene. Songs ohne Treffer behalten ihr Datum. Das dauert etwa eine Sekunde pro Song; lass diese Seite geöffnet.`,
+      'pull.question.word-count': p => `Die Songtexte ${plural(p.count, 'des Songs', `aller ${p.count} Songs`)} werden bei LRCLIB abgerufen und ihre Wörter gezählt. Das ersetzt die Wortanzahlen in der Liste, auch selbst eingetragene. Songs ohne Treffer behalten ihre Wortanzahl. Lass diese Seite geöffnet, bis alles fertig ist.`,
+      'pull.progress.release-date': 'Erscheinungsdaten werden abgerufen… {checked}/{total}',
+      'pull.progress.word-count': 'Wortanzahlen werden abgerufen… {checked}/{total}',
+      'pull.done': p => `Fertig: ${p.updated} ${plural(p.updated, 'Song', 'Songs')} aktualisiert` +
+        (p.noMatch ? `, ${p.noMatch} ohne Treffer` : '') +
+        (p.unavailable ? `, ${p.unavailable} nicht abrufbar. Versuche es später noch einmal.` : '.'),
 
       'preview.startFailed': 'Die Spotify-Vorschau ist nicht gestartet. Tippe auf Abspielen, um es erneut zu versuchen.',
       'preview.play': 'Vorschau von {title} abspielen',
@@ -632,13 +633,6 @@
       'preview.playFailed': 'Die Spotify-Vorschau konnte nicht abgespielt werden.',
       'preview.initFailed': 'Spotify-Vorschauen konnten nicht gestartet werden.',
       'preview.loadFailed': 'Spotify-Vorschauen konnten nicht geladen werden.',
-
-      'lyrics.checking': 'Wortanzahlen der Songs werden geprüft…',
-      'lyrics.progress': 'Wortanzahlen der Songs werden geprüft… {checked}/{total}',
-      'lyrics.updatedUnavailable': p => `${p.updated} ${plural(p.updated, 'Wortanzahl', 'Wortanzahlen')} aus Songtexten aktualisiert; ${p.unavailable} ${plural(p.unavailable, 'Abfrage', 'Abfragen')} nicht verfügbar.`,
-      'lyrics.updated': p => `${p.updated} ${plural(p.updated, 'Wortanzahl', 'Wortanzahlen')} aus Songtexten aktualisiert.`,
-      'lyrics.unavailable': p => `Die Songtext-Abfrage war für ${p.unavailable} ${plural(p.unavailable, 'Song', 'Songs')} nicht verfügbar.`,
-      'lyrics.noMatches': 'Keine passenden Songtexte für die Wortanzahl gefunden.',
     }
   };
 
