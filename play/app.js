@@ -1329,7 +1329,7 @@ function signOut() {
 
 function saveFlipToPlay() {
   if (store.set(FLIP_TO_PLAY_KEY, String(ui.flipToPlay.checked))) {
-    setSettingsMessage(ui.motionStatus, t('settings.saved'));
+    setSettingsMessage(ui.motionStatus);
   } else {
     setSettingsMessage(ui.motionStatus, t('common.storageError'));
     console.error('Unable to save the playback setting.');
@@ -1347,7 +1347,7 @@ function saveClipLength() {
     return;
   }
   if (store.set(CLIP_SECONDS_KEY, wholeSong ? '0' : String(seconds))) {
-    setSettingsMessage(ui.clipStatus, t('settings.saved'));
+    setSettingsMessage(ui.clipStatus);
   } else {
     setSettingsMessage(ui.clipStatus, t('common.storageError'));
     console.error('Unable to save the clip length setting.');
@@ -1421,7 +1421,7 @@ function initMotionSetting() {
 
 function changeLanguage() {
   const saved = window.chronoI18n.setLanguage(ui.language.value);
-  setSettingsMessage(ui.languageStatus, t(saved ? 'settings.languageSaved' : 'common.storageError'));
+  setSettingsMessage(ui.languageStatus, saved ? '' : t('common.storageError'));
 }
 
 // Static text is translated by js/i18n.js; this redraws the text set by this file.

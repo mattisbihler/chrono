@@ -116,6 +116,7 @@ The grid gap between cards on screen is `16px`.
 - When the setting is on but the browser forgot the sensor permission (for example after a reload on an iPhone), ask for it again with a button on the card screen. Do not go back to the camera.
 - The play length is either the whole song or a custom whole number of seconds, starting at 1.
 - Play settings use the same bordered blocks as the export settings on the create page.
+- Play settings do not confirm that a change was saved. Show a message only when something went wrong.
 
 ### 2.8 Language
 
@@ -453,6 +454,7 @@ Run this before reporting a change as done:
 - 2026-12-20: Play an error sound when playback fails while the phone lies face down (issue #38).
 - 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
 - 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
+- 2026-12-20: Do not confirm saved play settings with a message (issue #46).
 - 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
 - 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
 - 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).

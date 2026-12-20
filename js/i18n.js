@@ -112,9 +112,7 @@
       'settings.clipSeconds': 'Seconds to play',
       'settings.clipInvalid': 'Not saved: enter a whole number from 1 to {max}.',
       'settings.clipHelp': 'Stops the song after this time. Press play to hear the start again.',
-      'settings.saved': 'Saved: Playback settings are updated.',
       'settings.language': 'Language',
-      'settings.languageSaved': 'Saved: Language is updated.',
 
       'create.play': 'Play without cards',
       'create.selectSongToPlay': 'Select at least one song to play.',
@@ -468,9 +466,7 @@
       'settings.clipSeconds': 'Sekunden abspielen',
       'settings.clipInvalid': 'Nicht gespeichert: Gib eine ganze Zahl von 1 bis {max} ein.',
       'settings.clipHelp': 'Stoppt den Song nach dieser Zeit. Drück auf Abspielen, um den Anfang noch einmal zu hören.',
-      'settings.saved': 'Gespeichert: Die Wiedergabeeinstellungen sind aktualisiert.',
       'settings.language': 'Sprache',
-      'settings.languageSaved': 'Gespeichert: Die Sprache ist aktualisiert.',
 
       'create.play': 'Ohne Karten spielen',
       'create.selectSongToPlay': 'Wähle mindestens einen Song zum Spielen aus.',
