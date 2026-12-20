@@ -8,9 +8,8 @@ import {
   cardRowFromSong, linkCards, persistSongs, playlistSessionId, rememberSessionId, saveCard, savesSettled, scheduleCardDataSync, syncCardData
 } from './cards-db.js';
 import { initCardDataOptions, setCardDataTypes } from './custom-data.js';
+import { initDataPull } from './data-pull.js';
 import { formatReleaseDate, spotifyPlaylistId, spotifyTrackIdFromUrl, splitArtists } from './format.js';
-import { enrichOriginalReleaseDates } from './musicbrainz.js';
-import { enrichWordCounts } from './lyrics.js';
 import { createCardsPdf, shareOrDownloadPdf } from './pdf.js';
 import { loadPreviewApi } from './preview-player.js';
 import { initSongList, refreshSongList, renderSongList, sanitizeFilters } from './song-list.js';
@@ -257,9 +256,8 @@ async function loadPlaylist() {
     renderAiBatches();
     showSongList();
     savePlaylistState();
-    say(t('create.checkingDates'));
-    await enrichOriginalReleaseDates();
-    await enrichWordCounts();
+    // persistSongs may have left a message about the database.
+    if ($('status').textContent === t('create.loading')) say('');
     await syncCardData();
   } catch (error) {
     if (!(error instanceof SignInRequired)) throw error;
@@ -527,6 +525,7 @@ async function init() {
   initSongList();
   initAiExport();
   initExportSettings();
+  initDataPull();
   // Every edit inside the list section is saved (debounced); Download saves on its own.
   ['input', 'change', 'click'].forEach(type => $('song-list').addEventListener(type, scheduleSave));
   window.addEventListener('pagehide', savePlaylistState);

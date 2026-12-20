@@ -1063,6 +1063,34 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   content: "";
   transform: rotate(45deg);
 }
+/* A datapoint that can be looked up: its checkbox and the lookup button. */
+.card-data-option-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+.data-pull-button {
+  flex: none;
+  width: var(--space-8);
+  min-height: var(--space-8);
+  padding: var(--space-0);
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--text);
+}
+.data-pull-progress { display: grid; gap: var(--space-2); }
+.data-pull-label { margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); }
+.data-pull-track { height: var(--space-2); background: var(--border); }
+.data-pull-track::before {
+  display: block;
+  width: var(--pct);
+  height: 100%;
+  background: var(--text);
+  content: "";
+}
 /* The user's own datapoints: a full row each, with a delete button, and a form to add one. */
 .custom-data-option {
   grid-column: 1 / -1;

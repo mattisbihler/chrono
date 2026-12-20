@@ -76,7 +76,7 @@ Behavior:
 - The active playlist and song-data edits persist across reloads and navigation. Replace them only after a new playlist is explicitly started and successfully loaded.
 - Opening an imported playlist shows its name in the create-page top bar.
 - New playlists are started from the landing page; do not show a New Playlist button on the create page.
-- Date source order: MusicBrainz first-release date for the matched recording, then the Spotify album release date as fallback.
+- Loading a playlist uses the Spotify album release dates. Original release dates (MusicBrainz first-release date of the matched recording) and song word counts (LRCLIB) are never looked up automatically: a button beside the datapoint in "Show on card fronts" explains that existing values are replaced, asks for confirmation, and then shows a progress bar. Songs without a match keep their value.
 - "Copy batch research prompt" copies the prompt with the current batch and selected data types, except song length, which is provided by Spotify and must never be included in an AI prompt. The AI receives only each song's original one-based playlist ID, name, and artist. For batches larger than 20 songs, the prompt tells the AI not to search and to answer only from its existing knowledge. For year-only prompts in this no-search mode, the year is the earliest known year the underlying musical work was composed or first released, not the year of a specific performance, recording, cover, or arrangement. The field for pasting JSON appears only after a prompt is copied. Merged JSON is limited to the copied batch and matches songs by their original playlist IDs.
 - Imported JSON is validated against the copied batch's playlist IDs, names, artists, and selected field types. Mismatches are reported to the user. They are not applied silently.
 - The AI prompt wording changes depending on whether Month or Year-only is selected.
@@ -452,6 +452,7 @@ Run this before reporting a change as done:
 - 2026-12-20: Explain accounts that are not on the Spotify allowlist and offer another account (issue #36).
 - 2026-12-20: Rename the create-page sections to Card design, AI research and Song statistics (issue #43).
 - 2026-12-20: Ask for motion sensor access again after a reload instead of returning to the camera (issue #37).
+- 2026-12-20: Look up release dates and word counts only with a button, a confirmation and a progress bar (issue #41).
 - 2026-12-20: Play an error sound when playback fails while the phone lies face down (issue #38).
 - 2026-12-20: Give every selected datapoint its own filter row instead of one row with a datapoint selector; replaces the layout of issue #30 (issue #42).
 - 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
