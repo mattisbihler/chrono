@@ -80,7 +80,8 @@ export const state = {
     duplex: false,
     singleArtist: false,
     cardSpacing: false,
-    yearOnly: true
+    yearOnly: true,
+    coverCard: false
   },
   // The user's own datapoints: { key, name, icon }. Songs hold their values in customData[key].
   customTypes: [],

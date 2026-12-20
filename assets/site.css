@@ -922,7 +922,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .create-toolbar-options {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-1);
 }
 .create-toolbar-options button {

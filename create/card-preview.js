@@ -1,6 +1,8 @@
-// The turnable card preview in Card design.
+// The turnable previews in Card design: a song card and, when turned on, the cover card.
 
-import { cardDrawingContext, cardPixelSize, drawCardBack, drawCardFront, loadCardIconFont } from './pdf.js';
+import {
+  cardDrawingContext, cardPixelSize, drawCardBack, drawCardFront, drawCoverBack, drawCoverFront, loadCardIconFont
+} from './pdf.js';
 import { sayAt, state, t } from './state.js';
 
 const KEYBOARD_STEP_DEGREES = 30;
@@ -22,7 +24,10 @@ function makeFace(className, size, label) {
 async function renderCardPreview() {
   const scene = document.querySelector('[data-role="card-preview-scene"]');
   const song = state.songs.find(item => item.selected) || state.songs[0];
+  const coverPreview = document.querySelector('[data-role="cover-preview"]');
+  const coverScene = document.querySelector('[data-role="cover-preview-scene"]');
   const currentRender = ++renderId;
+  coverPreview.hidden = !song || !state.settings.coverCard;
   if (!song) {
     scene.replaceChildren();
     return;
@@ -39,6 +44,15 @@ async function renderCardPreview() {
     const back = makeFace('card-preview-back', size, t('create.previewBack', { title: song.title, artist: song.artist }));
     drawCardBack(back.getContext('2d', { alpha: false }), song, 0, 0, size, drawing);
     scene.replaceChildren(front, back);
+    if (coverPreview.hidden) {
+      coverScene.replaceChildren();
+      return;
+    }
+    const coverFront = makeFace('card-preview-front', size, t('create.coverFront', { playlist: playlistName }));
+    drawCoverFront(coverFront.getContext('2d', { alpha: false }), 0, 0, size, drawing);
+    const coverBack = makeFace('card-preview-back', size, t('create.coverBack'));
+    drawCoverBack(coverBack.getContext('2d', { alpha: false }), 0, 0, size, drawing);
+    coverScene.replaceChildren(coverFront, coverBack);
   } catch (error) {
     console.error('Could not render the card preview.', error);
     sayAt('card-preview-status', t('common.error', { message: error.message }));
@@ -56,8 +70,13 @@ export function scheduleCardPreview() {
 
 // Drag horizontally (or hold an arrow key) to turn the card; release to return to the front.
 export function initCardPreviewInteraction() {
-  const preview = document.querySelector('[data-role="card-preview"]');
-  const scene = document.querySelector('[data-role="card-preview-scene"]');
+  ['card-preview', 'cover-preview'].forEach(name => makeTurnable(
+    document.querySelector(`[data-role="${name}"]`),
+    document.querySelector(`[data-role="${name}-scene"]`)
+  ));
+}
+
+function makeTurnable(preview, scene) {
   let pointerId = null;
   let pointerStartX = 0;
   let keyboardAngle = 0;

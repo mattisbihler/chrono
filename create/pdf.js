@@ -12,6 +12,16 @@ const CARDS_PER_ROW = 4;
 const QR_SIZE = 0.43;                     // share of the card covered by the QR code
 const QR_MODULE_OVERLAP = 0.5;            // px, hides hairlines between modules
 
+// How to play, on the back of the cover card: Material Symbols icon and translation key.
+const COVER_STEPS = [
+  ['qr_code_scanner', 'cover.scan'],
+  ['swap_horiz', 'cover.place'],
+  ['flip', 'cover.check'],
+  ['emoji_events', 'cover.win']
+];
+// Stands for the cover card in the list of cards to print.
+const COVER = Symbol('cover');
+
 const PIXELS_PER_MM = PDF_DPI / 25.4;
 const mmToPixels = millimeters => millimeters * PIXELS_PER_MM;
 
@@ -35,7 +45,10 @@ export function cardPixelSize() {
 
 // Waits for the icon font so canvas drawing does not fall back to plain text.
 export async function loadCardIconFont(errorMessage = t('common.materialSymbols')) {
-  const symbols = selectedCardDataTypes().map(type => type.symbol).join(' ');
+  const symbols = [
+    ...selectedCardDataTypes().map(type => type.symbol),
+    ...(state.settings.coverCard ? COVER_STEPS.map(([icon]) => icon) : [])
+  ].join(' ');
   const fonts = await document.fonts.load('300 16px "Material Symbols Sharp"', symbols);
   if (!fonts.length) throw new Error(errorMessage);
 }
@@ -110,6 +123,28 @@ export function drawCardBack(context, song, x, y, size, { palette }) {
   }
 }
 
+// The cover card has the first card color.
+const coverColors = palette => cardColors({}, palette);
+
+export function drawCoverFront(context, x, y, size, { palette }) {
+  window.chronoCardRenderer.drawCoverFront(context, {
+    x, y, size, palette, colors: coverColors(palette), title: state.playlist.name || 'CHRONO'
+  });
+}
+
+export function drawCoverBack(context, x, y, size, { palette, iconColor }) {
+  window.chronoCardRenderer.drawCoverBack(context, {
+    x,
+    y,
+    size,
+    palette,
+    iconColor,
+    colors: coverColors(palette),
+    heading: t('cover.heading'),
+    steps: COVER_STEPS.map(([icon, key]) => ({ icon, text: t(key) }))
+  });
+}
+
 // RGB rows with a PNG "none" filter byte each, deflated: the format /Predictor 15 expects.
 async function compressPage(canvas) {
   if (typeof CompressionStream === 'undefined') {
@@ -182,11 +217,12 @@ function assemblePdf(images, width, height) {
 
 // Double-sided: a page of fronts, then a page of QR backs with every row mirrored.
 // Single-sided: [front][QR][front][QR] per row.
+// The cover card comes first when it is turned on.
 export async function createCardsPdf(songs) {
   await loadCardIconFont(t('create.iconsExport'));
   const { duplex } = state.settings;
   const { margin, gap, cardSize, rowsPerPage, cardsPerRow } = printLayout();
-  const songsPerPage = duplex ? rowsPerPage * cardsPerRow : rowsPerPage * 2;
+  const cardsPerPage = duplex ? rowsPerPage * cardsPerRow : rowsPerPage * 2;
   const width = Math.round(PAGE_WIDTH_MM * PDF_DPI / 25.4);
   const height = Math.round(PAGE_HEIGHT_MM * PDF_DPI / 25.4);
   const size = mmToPixels(cardSize);
@@ -201,22 +237,29 @@ export async function createCardsPdf(songs) {
     context.fillStyle = drawing.palette.printBackground;
     context.fillRect(0, 0, width, height);
   };
+  const drawFront = (card, x, y) => (card === COVER
+    ? drawCoverFront(context, x, y, size, drawing)
+    : drawCardFront(context, card, x, y, size, drawing));
+  const drawBack = (card, x, y) => (card === COVER
+    ? drawCoverBack(context, x, y, size, drawing)
+    : drawCardBack(context, card, x, y, size, drawing));
+  const cards = state.settings.coverCard ? [COVER, ...songs] : songs;
   const images = [];
 
-  for (let start = 0; start < songs.length; start += songsPerPage) {
-    const batch = songs.slice(start, start + songsPerPage);
+  for (let start = 0; start < cards.length; start += cardsPerPage) {
+    const batch = cards.slice(start, start + cardsPerPage);
     clearPage();
-    batch.forEach((song, index) => {
+    batch.forEach((card, index) => {
       if (duplex) {
         const row = Math.floor(index / cardsPerRow);
-        drawCardFront(context, song, slotX(index % cardsPerRow), slotY(row), size, drawing);
+        drawFront(card, slotX(index % cardsPerRow), slotY(row));
         drawCardFrontFrame(context, slotX(index % cardsPerRow), slotY(row), size);
       } else {
         const row = Math.floor(index / 2);
         const column = (index % 2) * 2;
-        drawCardFront(context, song, slotX(column), slotY(row), size, drawing);
+        drawFront(card, slotX(column), slotY(row));
         drawCardFrontFrame(context, slotX(column), slotY(row), size, 'right');
-        drawCardBack(context, song, slotX(column + 1), slotY(row), size, drawing);
+        drawBack(card, slotX(column + 1), slotY(row));
       }
     });
     if (margin > 0) {
@@ -231,10 +274,10 @@ export async function createCardsPdf(songs) {
 
     if (duplex) {
       clearPage();
-      batch.forEach((song, index) => {
+      batch.forEach((card, index) => {
         const row = Math.floor(index / cardsPerRow);
         const mirroredColumn = cardsPerRow - 1 - index % cardsPerRow;
-        drawCardBack(context, song, slotX(mirroredColumn), slotY(row), size, drawing);
+        drawBack(card, slotX(mirroredColumn), slotY(row));
       });
       images.push(await compressPage(canvas));
     }
