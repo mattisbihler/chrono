@@ -91,6 +91,7 @@ const ui = {
   views: { scan: $('scan'), play: $('play'), settings: $('play-settings') },
   message: $('message'),
   openSpotify: role('open-spotify'),
+  messageAction: role('message-action'),
   playMessage: role('play-message'),
   settingsMessageSlot: role('settings-message-slot'),
   deviceStatus: role('device-status'),
@@ -166,6 +167,8 @@ let scanStarted = false;
 let cardLookupInProgress = false;
 const recentScans = new Map();
 let cancelFaceDownWait = null;
+// The button shown with the current message, see message().
+let messageAction = null;
 let viewBeforeSettings = 'scan';
 // Translation key of the motion sensor help text, kept so a language change can redraw it.
 let motionSupportKey = null;
@@ -184,9 +187,13 @@ function show(view) {
 }
 
 // openSpotify: also show the Open Spotify link, for errors about missing Spotify devices.
-function message(text = '', { openSpotify = false } = {}) {
+// action: also show a button, as { label: translation key, run: click handler }.
+function message(text = '', { openSpotify = false, action = null } = {}) {
   ui.message.textContent = text;
   ui.openSpotify.hidden = !(text && openSpotify);
+  messageAction = text ? action : null;
+  ui.messageAction.hidden = !messageAction;
+  ui.messageAction.textContent = messageAction ? t(messageAction.label) : '';
 }
 
 // The playback message (with its Open Spotify link) sits below the camera or the card controls.
@@ -250,8 +257,9 @@ function forgetTokensOfOtherClient() {
   store.set(CLIENT_ID_USED_KEY, CLIENT_ID);
 }
 
-// Redirects to Spotify. pending says what to reopen after signing in.
-async function login({ cardId, trackId, view } = {}) {
+// Redirects to Spotify. The first three options say what to reopen after signing in.
+// chooseAccount: let the user switch accounts instead of signing in again right away.
+async function login({ cardId, trackId, view, chooseAccount = false } = {}) {
   if (loginRedirecting) return;
   loginRedirecting = true;
   setTimeout(() => { loginRedirecting = false; }, 5000);
@@ -279,7 +287,8 @@ async function login({ cardId, trackId, view } = {}) {
       code_challenge_method: 'S256',
       code_challenge: challenge,
       scope: SCOPE,
-      state
+      state,
+      ...(chooseAccount ? { show_dialog: 'true' } : {})
     });
   } catch (error) {
     loginRedirecting = false;
@@ -380,9 +389,16 @@ async function api(method, path, body) {
   return response;
 }
 
-function throwForPlayerResponse(response) {
+// Spotify answers 403 both without Premium and for accounts that are not on the allowlist of
+// the Spotify app. Only the text of the answer tells them apart.
+async function forbiddenError(response) {
+  const text = await response.text().catch(() => '');
+  return new Error(/not\s+(be\s+)?registered|developer\.spotify\.com/i.test(text) ? 'unregistered' : 'premium');
+}
+
+async function throwForPlayerResponse(response) {
   if (response.status === 401) throw new Error('auth');
-  if (response.status === 403) throw new Error('premium');
+  if (response.status === 403) throw await forbiddenError(response);
   if (response.status === 429) throw new Error('rate');
   if (response.status === 404) {
     if (selectedDevice === 'own') throw new Error('noowndevice');
@@ -396,7 +412,7 @@ function throwForPlayerResponse(response) {
 async function listDevices() {
   const response = await api('GET', '/me/player/devices');
   if (response.status === 401) throw new Error('auth');
-  if (response.status === 403) throw new Error('premium');
+  if (response.status === 403) throw await forbiddenError(response);
   if (!response.ok) throw new Error('fail');
   spotifyDevices = (await response.json()).devices || [];
   return spotifyDevices;
@@ -484,7 +500,7 @@ async function refreshDevices(silent = false) {
     }
     if (!restartNeeded) message();
   } catch (error) {
-    if (!silent || error.message === 'auth') showError(error);
+    if (!silent || ['auth', 'unregistered'].includes(error.message)) showError(error);
   }
 }
 
@@ -502,7 +518,7 @@ async function changeDevice() {
   const device = selectedDevice;
   try {
     await queuePlayerCommand(async () => {
-      throwForPlayerResponse(await api('PUT', '/me/player', { device_ids: [device], play: !paused }));
+      await throwForPlayerResponse(await api('PUT', '/me/player', { device_ids: [device], play: !paused }));
     });
     lastDevice = device;
     store.set(PLAY_DEVICE_KEY, device);
@@ -563,7 +579,7 @@ async function sendPlayerCommand(path, body, deviceId = lastDevice, transferFirs
     }
     if (response.ok) lastDevice = device.id;
   }
-  throwForPlayerResponse(response);
+  await throwForPlayerResponse(response);
 }
 
 // After a play command: true once Spotify reports the current track playing, or when it cannot tell.
@@ -615,7 +631,7 @@ async function beginPlayback(session, positionMs = 0) {
     playbackStarting = false;
     paused = true;
     setPauseUi();
-    if (isDeviceError(error)) restartNeeded = true;
+    if (isDeviceError(error) || error.message === 'unregistered') restartNeeded = true;
     throw error;
   } finally {
     if (session === trackSession) playbackStarting = false;
@@ -766,8 +782,8 @@ async function startTrack(trackId, card = null) {
       showError(error);
       return false;
     }
-    // Keep the card on screen; the message explains how to open Spotify, and play tries again.
-    if (isDeviceError(error)) {
+    // Keep the card on screen; the message explains what to do, and play tries again.
+    if (isDeviceError(error) || error.message === 'unregistered') {
       showError(error);
       return true;
     }
@@ -1040,7 +1056,7 @@ async function startScanWithMessage(text) {
 
 // ---------- Errors ----------
 
-const ERROR_CODES = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying', 'premium', 'rate', 'auth', 'storage', 'network', 'fail'];
+const ERROR_CODES = ['nodevice', 'noowndevice', 'deviceunavailable', 'notplaying', 'premium', 'unregistered', 'rate', 'auth', 'storage', 'network', 'fail'];
 
 // Error messages are internal codes; this turns them into text for the user.
 function errorText(error) {
@@ -1052,16 +1068,27 @@ function errorText(error) {
 function showError(error) {
   console.error('Spotify playback request failed.', error);
   if (error?.message !== 'auth') {
-    message(errorText(error), { openSpotify: isDeviceError(error) });
+    message(errorText(error), {
+      openSpotify: isDeviceError(error),
+      action: error?.message === 'unregistered'
+        ? { label: 'play.switchAccount', run: () => signInAgain(true) }
+        : null
+    });
     return;
   }
+  signInAgain();
+}
+
+// Starts a new Spotify sign-in that returns to the current card or the settings.
+function signInAgain(chooseAccount = false) {
   const trackId = currentTrackUri ? currentTrackUri.split(':').pop() : null;
   ['access', 'refresh', 'exp'].forEach(store.del);
   scanner.stop();
   login({
     cardId: currentCard?.id,
     trackId: currentCard?.id ? null : trackId,
-    view: currentView() === 'settings' ? 'settings' : null
+    view: currentView() === 'settings' ? 'settings' : null,
+    chooseAccount
   }).catch(async loginError => {
     signOut();
     await startScan();
@@ -1197,6 +1224,7 @@ function initOpenSpotifyLink() {
 function bindEvents() {
   ui.pauseButton.addEventListener('click', togglePause);
   ui.nextButton.addEventListener('click', nextCard);
+  ui.messageAction.addEventListener('click', () => messageAction?.run());
   ui.flipButton.addEventListener('click', () => setCardFlipped(!cardPreview.isFlipped()));
   ui.deviceSelect.addEventListener('change', changeDevice);
   ui.refreshDevicesButton.addEventListener('click', () => refreshDevices());
@@ -1280,6 +1308,16 @@ async function finishLogin(params) {
     openPlaySettings();
   } else {
     await startScan();
+    await checkAccount();
+  }
+}
+
+// After signing in: tell right away when the account cannot be used, not only after a scan.
+async function checkAccount() {
+  try {
+    await listDevices();
+  } catch (error) {
+    if (error.message === 'unregistered') showError(error);
   }
 }
 
