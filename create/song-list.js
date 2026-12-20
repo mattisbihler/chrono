@@ -87,30 +87,15 @@ function makeFilterButton(typeId, value, label, count, active) {
   return button;
 }
 
-// The datapoint whose filter row is open, besides the release year.
-let filterTypeId = null;
-
-function makeFilterTypeSelect(types) {
-  const select = document.createElement('select');
-  select.className = 'data-filter-type';
-  select.setAttribute('aria-label', t('list.filterType'));
-  select.append(...types.map(type => {
-    const option = document.createElement('option');
-    option.value = type.id;
-    option.textContent = type.uiLabel(state.settings.yearOnly);
-    return option;
-  }));
-  select.value = filterTypeId;
-  select.addEventListener('change', () => {
-    filterTypeId = select.value;
-    renderDataViews();
-    document.querySelector('.data-filter-type').focus();
-  });
-  return select;
+function makeFilterName(type) {
+  const name = document.createElement('span');
+  name.className = 'data-filter-name';
+  name.textContent = type.uiLabel(state.settings.yearOnly);
+  return name;
 }
 
-// One filter row: heading (the datapoint's name or the datapoint selector) and its values.
-function makeFilterGroup(type, heading, selectedCount) {
+// One filter row: the datapoint's name and its values.
+function makeFilterGroup(type, selectedCount) {
   const group = document.createElement('div');
   group.className = 'data-filter-group';
   group.setAttribute('role', 'group');
@@ -127,37 +112,17 @@ function makeFilterGroup(type, heading, selectedCount) {
   values.forEach(value => choices.append(
     makeFilterButton(type.id, value, valueLabel(value), counts.get(value) || 0, active === value)
   ));
-  group.append(heading, choices);
+  group.append(makeFilterName(type), choices);
   return group;
 }
 
-function makeFilterName(type) {
-  const name = document.createElement('span');
-  name.className = 'data-filter-name';
-  name.textContent = type.uiLabel(state.settings.yearOnly);
-  return name;
-}
-
-// Keeps the area low with many datapoints: the year row, one row with a datapoint selector,
-// and a row for every other datapoint that is filtering the list right now.
+// One row per selected datapoint, the release year first.
 function renderFilterGroups(types) {
   const container = $('year-distribution');
   const selectedCount = state.songs.filter(song => song.selected).length;
-  const others = types.filter(type => type !== RELEASE_DATE_TYPE);
-  if (!others.some(type => type.id === filterTypeId)) {
-    filterTypeId = (others.find(type => state.filters[type.id] !== undefined) || others[0])?.id ?? null;
-  }
   const scrolled = new Map([...container.querySelectorAll('[data-filter-choices]')]
     .map(choices => [choices.dataset.filterChoices, choices.scrollLeft]));
-  container.replaceChildren(
-    makeFilterGroup(RELEASE_DATE_TYPE, makeFilterName(RELEASE_DATE_TYPE), selectedCount),
-    ...others.filter(type => type.id !== filterTypeId && state.filters[type.id] !== undefined)
-      .map(type => makeFilterGroup(type, makeFilterName(type), selectedCount)),
-    ...others.filter(type => type.id === filterTypeId)
-      .map(type => makeFilterGroup(
-        type, others.length > 1 ? makeFilterTypeSelect(others) : makeFilterName(type), selectedCount
-      ))
-  );
+  container.replaceChildren(...types.map(type => makeFilterGroup(type, selectedCount)));
   container.querySelectorAll('[data-filter-choices]').forEach(choices => {
     choices.scrollLeft = scrolled.get(choices.dataset.filterChoices) || 0;
   });
@@ -192,13 +157,30 @@ function renderDistributionChart(type) {
     return row;
   });
   const chart = $('data-chart');
+  const noSongs = t('list.noDistribution', { label: title });
+  if (!rows.length) {
+    const empty = document.createElement('p');
+    empty.className = 'year-chart-empty';
+    empty.textContent = noSongs;
+    rows.push(empty);
+  }
   chart.replaceChildren(...rows);
   chart.setAttribute('aria-label', values.length
     ? t('list.distribution', {
         label: title,
         values: values.map(value => `${valueLabel(value)}: ${counts.get(value)}`).join(', ')
       })
-    : t('list.noDistribution', { label: title }));
+    : noSongs);
+}
+
+// Rebuilt only when the options change: card data arriving in the background re-renders the
+// views, and replacing the options would close a selector the user has just opened.
+function renderDistributionSelector(types) {
+  const selector = $('distribution-type');
+  const options = types.map(type => new Option(type.uiLabel(state.settings.yearOnly), type.id));
+  const signature = list => JSON.stringify([...list].map(option => [option.value, option.text]));
+  if (signature(selector.options) !== signature(options)) selector.replaceChildren(...options);
+  selector.value = state.distributionTypeId;
 }
 
 // Distribution selector, chart and filter groups. The release year is always filterable.
@@ -212,14 +194,7 @@ export function renderDataViews() {
   if (!selectedTypes.some(type => type.id === state.distributionTypeId)) {
     state.distributionTypeId = selectedTypes[0].id;
   }
-  const selector = $('distribution-type');
-  selector.replaceChildren(...selectedTypes.map(type => {
-    const option = document.createElement('option');
-    option.value = type.id;
-    option.textContent = type.uiLabel(state.settings.yearOnly);
-    return option;
-  }));
-  selector.value = state.distributionTypeId;
+  renderDistributionSelector(selectedTypes);
   renderDistributionChart(findCardDataType(state.distributionTypeId));
   renderFilterGroups(filterTypes);
 }

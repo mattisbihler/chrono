@@ -1015,6 +1015,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--text);
 }
 .year-chart-count { text-align: right; }
+.year-chart-empty { margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); }
 .year-chart-row[aria-pressed="true"] { color: var(--text); }
 .year-chart-row[aria-pressed="true"] .year-chart-bar { background: var(--chart-active-color); }
 .ai-tools { display: grid; gap: var(--space-3); }
@@ -1110,7 +1111,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: grid;
   gap: var(--space-1);
 }
-/* Name (or datapoint selector) on the left, its values in one scrollable row on the right. */
+/* Name on the left, its values in one scrollable row on the right. */
 .data-filter-group {
   display: grid;
   grid-template-columns: var(--filter-name-width) minmax(0, 1fr);
@@ -1125,18 +1126,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   hyphens: auto;
   overflow-wrap: anywhere;
 }
-.data-filter-type {
-  width: var(--full-size);
-  min-width: 0;
-  min-height: var(--space-8);
-  padding: var(--space-1);
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--font-size-small);
-}
-.data-filter-type:hover { border-color: var(--border-hover); }
 .year-filter {
   flex: 0 0 auto;
   display: inline-flex;

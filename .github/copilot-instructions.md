@@ -72,7 +72,7 @@ Behavior:
 - The site must keep working with a database on which the current `supabase/schema.sql` was not run yet. Custom datapoints then stay in the browser and the user is told so.
 - Songs can be filtered by year and searched by song title or artist.
 - Selected card-data fields are editable in place in the list, with their corresponding icons. Two data fields sit next to each other; title and artist each keep a full row. Placeholders say what to enter.
-- The filter area stays low however many datapoints are selected: the year row, one row with a datapoint selector, and one row for each other datapoint that is currently filtering.
+- The filter area shows one horizontally scrollable row for every selected datapoint, all like the release-year row, which comes first and is always there. There is no datapoint selector.
 - The active playlist and song-data edits persist across reloads and navigation. Replace them only after a new playlist is explicitly started and successfully loaded.
 - Opening an imported playlist shows its name in the create-page top bar.
 - New playlists are started from the landing page; do not show a New Playlist button on the create page.
@@ -436,6 +436,7 @@ Run this before reporting a change as done:
 - 2026-12-20: Explain accounts that are not on the Spotify allowlist and offer another account (issue #36).
 - 2026-12-20: Ask for motion sensor access again after a reload instead of returning to the camera (issue #37).
 - 2026-12-20: Play an error sound when playback fails while the phone lies face down (issue #38).
+- 2026-12-20: Give every selected datapoint its own filter row instead of one row with a datapoint selector; replaces the layout of issue #30 (issue #42).
 - 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
 - 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
 - 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
