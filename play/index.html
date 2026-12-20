@@ -8,7 +8,7 @@
   <title data-i18n="play.pageTitle">Play · Chrono</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,album,arrow_back,attach_money,bolt,calendar_today,category,celebration,check,close,download,emoji_events,favorite,flag,flip,group,headphones,leaderboard,local_fire_department,location_on,lyrics,mic,mood,movie,music_note,pause,person,piano,play_arrow,public,radio,schedule,search,settings,skip_next,speed,star,theater_comedy,thumb_up,translate,tv&display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,album,arrow_back,attach_money,bolt,calendar_today,category,celebration,check,close,download,emoji_events,favorite,flag,flip,group,headphones,keyboard_arrow_left,keyboard_arrow_right,leaderboard,local_fire_department,location_on,lyrics,mic,mood,movie,music_note,pause,person,piano,play_arrow,public,radio,schedule,search,settings,skip_next,speed,star,theater_comedy,thumb_up,translate,tv&display=block">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
@@ -55,7 +55,7 @@
           <span class="material-symbols-sharp" aria-hidden="true">skip_next</span>
         </button>
         <button class="play-action" id="btn-confirm" type="button" aria-label="Confirm position" title="Confirm position" data-i18n-aria-label="game.confirm" data-i18n-title="game.confirm" hidden>
-          <span class="material-symbols-sharp" aria-hidden="true">check</span>
+          <span class="material-symbols-sharp" data-role="confirm-icon" aria-hidden="true">check</span>
         </button>
       </div>
       <div class="game-message-slot" data-role="game-message-slot"></div>
@@ -65,13 +65,17 @@
       <section class="timeline">
         <div class="timeline-top">
           <p class="timeline-label"><strong class="timeline-name" data-role="timeline-name"></strong> <span data-role="timeline-count"></span></p>
-          <div class="timeline-dots" data-role="timeline-dots"></div>
         </div>
         <div class="timeline-strip">
+          <button class="timeline-step" type="button" data-role="timeline-previous" aria-label="One position to the left" title="One position to the left" data-i18n-aria-label="game.moveLeft" data-i18n-title="game.moveLeft">
+            <span class="material-symbols-sharp" aria-hidden="true">keyboard_arrow_left</span>
+          </button>
           <div class="timeline-track" data-role="timeline-track" role="slider" aria-label="Position of the new card" data-i18n-aria-label="game.position" aria-valuemin="0"></div>
+          <button class="timeline-step" type="button" data-role="timeline-next" aria-label="One position to the right" title="One position to the right" data-i18n-aria-label="game.moveRight" data-i18n-title="game.moveRight">
+            <span class="material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span>
+          </button>
           <span class="timeline-marker" aria-hidden="true"></span>
         </div>
-        <canvas class="timeline-preview" data-role="timeline-preview" role="img" hidden></canvas>
       </section>
     </template>
     <section class="play-settings" id="game-setup-view" hidden aria-label="New game" data-i18n-aria-label="game.setup">
@@ -104,14 +108,14 @@
               <label for="game-target" data-i18n="game.target">Cards to win</label>
               <input id="game-target" data-role="game-target" type="number" inputmode="numeric" min="2" max="100" step="1" value="10">
               <p class="settings-help" data-i18n="game.targetHelp">The first card in each timeline counts.</p>
-              <div class="game-sides" data-role="game-sides-setting" hidden>
-                <label class="settings-toggle">
-                  <input data-role="game-all-sides" type="checkbox">
-                  <span data-i18n="game.allSides">Show all timelines around the screen</span>
-                </label>
-                <p class="settings-help" data-role="game-sides-help"></p>
-              </div>
               <p class="status" data-role="game-options-status" role="status" aria-live="polite"></p>
+            </div>
+            <div class="settings-group">
+              <label class="settings-toggle">
+                <input data-role="game-all-sides" type="checkbox">
+                <span data-i18n="game.allSides">Show all timelines around the screen</span>
+              </label>
+              <p class="settings-help" data-role="game-sides-help"></p>
             </div>
           </div>
         </div>

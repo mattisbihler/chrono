@@ -10,9 +10,8 @@
   const GAME_HASH = '#game';
   const MIN_SORTABLE_SONGS = 2;
 
-  // After confirming: the card turns over, then it lands in the timeline, then it stays readable.
+  // After confirming: the card turns over, then it lands in the timeline. It stays until Continue is pressed.
   const PLACE_DELAY_MS = 700;
-  const READ_DELAY_MS = 4000;
   const LEAVE_MS = 400;
 
   // Sides of the table by number of teams, for the view that shows all timelines. Clockwise.
@@ -38,6 +37,7 @@
       flipButton: document.getElementById('btn-flip'),
       nextButton: document.getElementById('btn-next'),
       confirmButton: document.getElementById('btn-confirm'),
+      confirmIcon: role('confirm-icon'),
       turn: role('game-turn'),
       turnName: role('game-turn-name'),
       turnScores: role('game-turn-scores'),
@@ -49,7 +49,6 @@
       names: role('game-names'),
       nameTemplate: role('game-name-template'),
       target: role('game-target'),
-      sidesSetting: role('game-sides-setting'),
       allSides: role('game-all-sides'),
       sidesHelp: role('game-sides-help'),
       optionsStatus: role('game-options-status'),
@@ -73,6 +72,10 @@
     let timelines = [];
     // The card was confirmed and is shown. Nothing can be placed meanwhile.
     let revealing = false;
+    // The shown card reached the timeline (or was discarded), so the next turn can start.
+    let canContinue = false;
+    // Position of the card that was just placed, or null.
+    let placed = null;
     // Playback waits for the phone to be turned over.
     let waiting = false;
     // Runs once the play view is shown again, see whenPlayVisible().
@@ -152,14 +155,18 @@
     function renderSidesSetting() {
       const teamCount = nameInputs().length;
       const possible = teamCount in SIDES;
-      ui.sidesSetting.hidden = !tabletScreen.matches;
-      ui.allSides.disabled = !possible;
-      ui.allSides.parentElement.classList.toggle('is-disabled', !possible);
-      ui.sidesHelp.textContent = t(possible ? 'game.allSidesHelp' : 'game.allSidesUnavailable');
+      const available = possible && tabletScreen.matches;
+      ui.allSides.disabled = !available;
+      ui.allSides.parentElement.classList.toggle('is-disabled', !available);
+      if (!possible) ui.sidesHelp.textContent = t('game.allSidesUnavailable');
+      else ui.sidesHelp.textContent = t(available ? 'game.allSidesHelp' : 'game.allSidesTooSmall');
     }
 
-    // While playing, the target has to stay above the cards a team already has.
-    const lowestTarget = () => (isRunning() ? Math.max(logic.MIN_TARGET, logic.mostCards(game) + 1) : logic.MIN_TARGET);
+    // While playing, the target has to stay above the cards a team already has. The current target is
+    // always fine, also while the card that wins the game is still shown.
+    const lowestTarget = () => (isRunning()
+      ? Math.max(logic.MIN_TARGET, Math.min(game.target, logic.mostCards(game) + 1))
+      : logic.MIN_TARGET);
 
     // The entered target, or null with a message when it cannot be used.
     function readTarget() {
@@ -358,9 +365,8 @@
     }
 
     // One timeline for the team whose turn it is, or one per team around the screen.
-    // placed: position of the card that was just placed. newTurn: start in the middle of the timeline,
-    // otherwise the chosen position stays.
-    function renderLayout({ placed = null, newTurn = false } = {}) {
+    // newTurn: start in the middle of the timeline, otherwise the chosen position stays.
+    function renderLayout({ newTurn = false } = {}) {
       if (!isActive()) return;
       const allSides = showsAllSides();
       const teams = allSides ? game.teams : [logic.activeTeam(game)];
@@ -401,8 +407,15 @@
         : t('game.cardCount', { count: logic.activeTeam(game).timeline.length, target: game.target });
     }
 
+    // The same button confirms the position and then continues with the next turn.
     function updateConfirm() {
-      ui.confirmButton.disabled = revealing || waiting;
+      const label = revealing ? 'game.next' : 'game.confirm';
+      ui.confirmButton.disabled = waiting || (revealing && !canContinue);
+      ui.confirmButton.dataset.i18nAriaLabel = label;
+      ui.confirmButton.dataset.i18nTitle = label;
+      ui.confirmButton.setAttribute('aria-label', t(label));
+      ui.confirmButton.title = t(label);
+      ui.confirmIcon.textContent = revealing ? 'skip_next' : 'check';
     }
 
     // The settings can be open when the next turn is due. It then starts once they are closed.
@@ -424,6 +437,8 @@
       flipCard(false);
       ui.card.classList.remove('is-correct', 'is-wrong', 'is-leaving');
       revealing = false;
+      canContinue = false;
+      placed = null;
       renderLayout({ newTurn: true });
       renderTurn();
       updateConfirm();
@@ -437,13 +452,15 @@
 
     async function confirmPosition() {
       if (!isActive() || revealing || waiting) return;
+      const confirmedGame = game;
+      // Disabling the button takes the keyboard focus away.
+      const hadFocus = document.activeElement === ui.confirmButton;
       revealing = true;
       updateConfirm();
-      const timeline = activeTimeline();
-      timeline.closePreview();
-      const slot = timeline.slot();
+      const slot = activeTimeline().slot();
       const name = currentTeamName();
       const correct = logic.placeCard(game, slot);
+      placed = correct ? slot : null;
       save();
       flipCard(true);
       ui.card.classList.add(correct ? 'is-correct' : 'is-wrong');
@@ -453,12 +470,22 @@
         target: game.target
       }));
       await delay(PLACE_DELAY_MS);
-      renderLayout({ placed: correct ? slot : null });
+      if (game !== confirmedGame) return;
+      renderLayout();
       renderTurn();
-      await delay(READ_DELAY_MS);
-      await whenPlayVisible();
+      canContinue = true;
+      updateConfirm();
+      if (hadFocus) ui.confirmButton.focus();
+    }
+
+    async function continueGame() {
+      if (!isActive() || !canContinue || waiting) return;
+      const continuedGame = game;
+      canContinue = false;
+      updateConfirm();
       ui.card.classList.add('is-leaving');
       await delay(LEAVE_MS);
+      if (game !== continuedGame) return;
       logic.nextTurn(game);
       save();
       if (game.finished) {
@@ -466,6 +493,14 @@
         return;
       }
       await startTurn();
+    }
+
+    // The left and right arrow keys move the timeline, wherever the focus is.
+    function handleKey(event) {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!by || event.altKey || event.ctrlKey || event.metaKey || !isActive() || currentView() !== 'play') return;
+      event.preventDefault();
+      activeTimeline()?.step(by);
     }
 
     // ---------- Result ----------
@@ -519,11 +554,11 @@
       }
       if (game?.finished) renderResult();
       renderTurn();
-      if (!revealing) renderLayout();
+      renderLayout();
     }
 
     ui.teamCount.append(...Array.from({ length: logic.MAX_TEAMS }, (_, index) => new Option(String(index + 1))));
-    ui.confirmButton.addEventListener('click', confirmPosition);
+    ui.confirmButton.addEventListener('click', () => (revealing ? continueGame() : confirmPosition()));
     ui.startButton.addEventListener('click', startGame);
     ui.continueButton.addEventListener('click', resume);
     ui.againButton.addEventListener('click', () => openSetup());
@@ -534,13 +569,9 @@
     window.addEventListener('chrono:languagechange', relabel);
     tabletScreen.addEventListener('change', () => {
       renderSidesSetting();
-      if (!revealing) renderLayout();
+      renderLayout();
     });
-    // A tap anywhere else closes the enlarged card.
-    document.addEventListener('pointerdown', event => {
-      const dot = event.target.closest?.('[data-role="timeline-dots"] button');
-      timelines.filter(({ element }) => !dot || !element.contains(dot)).forEach(timeline => timeline.closePreview());
-    });
+    document.addEventListener('keydown', handleKey);
 
     return {
       isActive,

@@ -1,5 +1,7 @@
-// One team's timeline in a game without printed cards: a strip of placed cards that is scrolled
-// sideways. The gap in its middle is where the new card goes. Cards near the middle grow, like in a dock.
+// One team's timeline in a game without printed cards: a strip of placed cards that is moved sideways
+// by dragging, with the buttons at its ends, the mouse wheel or the arrow keys. The gap in its middle is
+// where the new card goes. Cards near the middle grow, like in a dock.
+// The strip never scrolls on its own, so it moves at the same calm speed in every browser.
 "use strict";
 
 (function () {
@@ -8,7 +10,17 @@
   const GROW_RADIUS = 160;
   // Extra space on each side of the middle gap.
   const GAP = 12;
-  const DRAG_SETTLE_MS = 400;
+  // How far the strip follows a finger (1 = exactly). Below 1, positions are easier to hit.
+  const TOUCH_SPEED = 0.7;
+  // After a flick, the strip moves on as far as it would in this time.
+  const FLICK_MS = 120;
+  const GLIDE_MS = 250;
+  // The wheel moves one position per this many pixels, and not faster than the interval.
+  const WHEEL_STEP = 80;
+  const WHEEL_LINE = 40;
+  const WHEEL_INTERVAL_MS = 90;
+  const VIBRATE_MS = 8;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const { t } = window.chronoI18n;
 
   const growth = x => (Math.abs(x) < GROW_RADIUS ? (Math.cos(Math.PI * x / GROW_RADIUS) + 1) / 2 : 0);
@@ -25,11 +37,8 @@
   function create({ element, draw, describe }) {
     const part = name => element.querySelector(`[data-role="${name}"]`);
     const track = part('timeline-track');
-    const dots = part('timeline-dots');
-    const preview = part('timeline-preview');
-    const caret = document.createElement('span');
-    caret.className = 'timeline-caret';
-    caret.setAttribute('aria-hidden', 'true');
+    const previousButton = part('timeline-previous');
+    const nextButton = part('timeline-next');
 
     let cards = [];
     let cardElements = [];
@@ -37,9 +46,11 @@
     let slot = 0;
     let open = false;
     let angle = 0;
-    let previewIndex = null;
     let frame = null;
-    let dragEndTimer = 0;
+    let glideFrame = null;
+    let dragging = false;
+    let wheelDistance = 0;
+    let wheelMovedAt = 0;
 
     const middleOf = item => item.offsetLeft + item.offsetWidth / 2;
     const scrollFor = item => middleOf(item) - track.clientWidth / 2;
@@ -58,9 +69,9 @@
 
     const scheduleLayout = () => { frame ??= requestAnimationFrame(layout); };
 
-    function placeCaret() {
-      caret.hidden = !open;
-      dots.insertBefore(caret, dots.querySelectorAll('button')[slot] || null);
+    function showSlot() {
+      previousButton.disabled = !open || slot === 0;
+      nextButton.disabled = !open || slot === cards.length;
       track.setAttribute('aria-valuenow', String(slot));
       track.setAttribute('aria-valuetext', positionText());
     }
@@ -74,65 +85,56 @@
       return t('game.positionBetween', { before, after });
     }
 
-    function onScroll() {
-      if (!track.clientWidth) return;
-      scheduleLayout();
-      if (!open) return;
-      const middle = track.scrollLeft + track.clientWidth / 2;
-      const next = cardElements.filter(card => middleOf(card) < middle).length;
-      if (next === slot) return;
+    // The position in the middle when the strip is scrolled to left.
+    function slotAt(left) {
+      const middle = left + track.clientWidth / 2;
+      return cardElements.filter(card => middleOf(card) < middle).length;
+    }
+
+    // Chooses a position, with a short vibration on phones that support it.
+    function choose(next) {
+      if (!open || next === slot) return;
       slot = next;
-      placeCaret();
+      showSlot();
+      navigator.vibrate?.(VIBRATE_MS);
     }
 
-    function moveTo(next, smooth = true) {
-      slot = Math.max(0, Math.min(cards.length, next));
-      track.scrollTo({ left: scrollFor(slotElements[slot]), behavior: smooth ? 'smooth' : 'instant' });
-      placeCaret();
-      scheduleLayout();
+    function stopGlide() {
+      if (glideFrame !== null) cancelAnimationFrame(glideFrame);
+      glideFrame = null;
     }
 
-    function closePreview() {
-      if (previewIndex === null) return;
-      dots.querySelectorAll('button')[previewIndex]?.setAttribute('aria-expanded', 'false');
-      previewIndex = null;
-      preview.hidden = true;
+    function glideTo(left) {
+      stopGlide();
+      if (reducedMotion.matches) {
+        track.scrollLeft = left;
+        return;
+      }
+      const from = track.scrollLeft;
+      const startedAt = performance.now();
+      const step = now => {
+        const done = Math.min(1, Math.max(0, now - startedAt) / GLIDE_MS);
+        track.scrollLeft = from + (left - from) * (1 - (1 - done) ** 3);
+        glideFrame = done < 1 ? requestAnimationFrame(step) : null;
+      };
+      glideFrame = requestAnimationFrame(step);
     }
 
-    // Shows one placed card large above its indicator.
-    function togglePreview(index) {
-      const wasOpen = previewIndex === index;
-      closePreview();
-      if (wasOpen) return;
-      const dot = dots.querySelectorAll('button')[index];
-      previewIndex = index;
-      dot.setAttribute('aria-expanded', 'true');
-      preview.hidden = false;
-      const size = preview.offsetWidth;
-      const dotMiddle = dots.offsetLeft + dot.offsetLeft + dot.offsetWidth / 2;
-      const left = Math.max(0, Math.min(element.clientWidth - size, dotMiddle - size / 2));
-      preview.style.setProperty('--preview-left', `${left}px`);
-      preview.style.setProperty('--preview-origin', `${dotMiddle - left}px`);
-      preview.setAttribute('aria-label', describe(cards[index].card));
-      draw(preview, cards[index].card, size);
+    // The position counts right away, even while the strip still moves there.
+    function moveTo(next) {
+      const target = Math.max(0, Math.min(cards.length, next));
+      choose(target);
+      glideTo(scrollFor(slotElements[target]));
     }
 
-    function renderDots() {
-      dots.replaceChildren(...cards.map(({ card }, index) => {
-        const dot = document.createElement('button');
-        dot.type = 'button';
-        dot.className = 'timeline-dot';
-        dot.dataset.index = String(index);
-        dot.setAttribute('aria-expanded', 'false');
-        dot.setAttribute('aria-label', t('game.showCard', { card: describe(card) }));
-        return dot;
-      }));
+    // Moves by one or more positions, when a card can be placed here.
+    function step(by) {
+      if (open && !dragging) moveTo(slot + by);
     }
 
     // cards: [{ card, value }] in timeline order. isOpen: a card can be placed here now.
     // placed: index of the card that was just placed; it is shown in the middle and marked.
     function render(nextCards, { isOpen, startSlot = 0, placed = null }) {
-      closePreview();
       cards = nextCards;
       open = isOpen;
       element.classList.toggle('is-open', open);
@@ -155,10 +157,9 @@
         return canvas;
       });
       track.replaceChildren(slotElements[0], ...cardElements.flatMap((card, index) => [card, slotElements[index + 1]]));
-      renderDots();
       slot = Math.max(0, Math.min(cards.length, startSlot));
       redraw();
-      placeCaret();
+      showSlot();
       settle(placed);
     }
 
@@ -168,63 +169,90 @@
     // Scrolls to the current position without animation, for example after the size changed.
     function settle(placed = cardElements.findIndex(card => card.classList.contains('is-new'))) {
       if (!track.clientWidth || !slotElements.length) return;
+      stopGlide();
       const target = placed !== null && placed >= 0 ? cardElements[placed] : slotElements[slot];
-      track.scrollTo({ left: scrollFor(target), behavior: 'instant' });
+      track.scrollLeft = scrollFor(target);
       layout();
     }
 
-    // Touch and trackpads scroll on their own. With a mouse, the strip can be dragged.
+    // The strip can be dragged with a finger or the mouse.
     function startDrag(event) {
-      if (event.pointerType !== 'mouse' || event.button !== 0 || element.classList.contains('is-placing')) return;
+      if (dragging || event.button !== 0 || element.classList.contains('is-placing')) return;
       const radians = angle * Math.PI / 180;
       const along = pointer => pointer.clientX * Math.cos(radians) + pointer.clientY * Math.sin(radians);
-      const startX = along(event);
-      const startScroll = track.scrollLeft;
-      clearTimeout(dragEndTimer);
+      const speed = event.pointerType === 'mouse' ? 1 : TOUCH_SPEED;
+      const { pointerId } = event;
+      let last = { x: along(event), time: event.timeStamp };
+      let velocity = 0;
+      let moved = false;
+      // Kept apart from scrollLeft, which some browsers round.
+      let left = track.scrollLeft;
+      dragging = true;
+      stopGlide();
       const move = pointer => {
+        if (pointer.pointerId !== pointerId) return;
+        const x = along(pointer);
+        const distance = (last.x - x) * speed;
+        velocity = (velocity + distance / Math.max(1, pointer.timeStamp - last.time)) / 2;
+        last = { x, time: pointer.timeStamp };
+        left = Math.max(0, Math.min(track.scrollWidth - track.clientWidth, left + distance));
+        moved = true;
         track.classList.add('is-dragging');
-        track.scrollLeft = startScroll + startX - along(pointer);
+        track.scrollLeft = left;
+        choose(slotAt(left));
       };
-      const end = () => {
+      const end = pointer => {
+        if (pointer.pointerId !== pointerId) return;
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', end);
         window.removeEventListener('pointercancel', end);
-        if (!track.classList.contains('is-dragging')) return;
-        onScroll();
-        if (open) moveTo(slot);
-        // Snapping would cut the smooth scroll short.
-        dragEndTimer = setTimeout(() => track.classList.remove('is-dragging'), DRAG_SETTLE_MS);
+        dragging = false;
+        track.classList.remove('is-dragging');
+        // The timeline was drawn anew meanwhile.
+        if (element.classList.contains('is-placing')) return;
+        // Holding still before letting go is not a flick.
+        const flick = moved && pointer.timeStamp - last.time < FLICK_MS ? velocity * FLICK_MS : 0;
+        moveTo(slotAt(left + flick));
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', end);
       window.addEventListener('pointercancel', end);
     }
 
-    function handleKey(event) {
-      const steps = { ArrowLeft: slot - 1, ArrowRight: slot + 1, Home: 0, End: cards.length };
-      if (!open || !(event.key in steps)) return;
+    function handleWheel(event) {
+      if (!open || event.ctrlKey) return;
       event.preventDefault();
-      moveTo(steps[event.key]);
+      const delta = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) *
+        (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : WHEEL_LINE);
+      if (event.timeStamp - wheelMovedAt < WHEEL_INTERVAL_MS) return;
+      if (Math.sign(delta) !== Math.sign(wheelDistance)) wheelDistance = 0;
+      wheelDistance += delta;
+      if (Math.abs(wheelDistance) < WHEEL_STEP) return;
+      step(Math.sign(wheelDistance));
+      wheelDistance = 0;
+      wheelMovedAt = event.timeStamp;
     }
 
-    track.addEventListener('scroll', onScroll, { passive: true });
-    track.addEventListener('scroll', closePreview, { passive: true });
+    function handleKey(event) {
+      const targets = { Home: 0, End: cards.length };
+      if (!open || !(event.key in targets)) return;
+      event.preventDefault();
+      moveTo(targets[event.key]);
+    }
+
+    track.addEventListener('scroll', scheduleLayout, { passive: true });
     track.addEventListener('pointerdown', startDrag);
+    track.addEventListener('wheel', handleWheel, { passive: false });
     track.addEventListener('keydown', handleKey);
-    dots.addEventListener('click', event => {
-      const dot = event.target.closest('button');
-      if (dot) togglePreview(Number(dot.dataset.index));
-    });
-    const observer = new ResizeObserver(() => {
-      closePreview();
-      settle();
-    });
+    previousButton.addEventListener('click', () => step(-1));
+    nextButton.addEventListener('click', () => step(1));
+    const observer = new ResizeObserver(() => settle());
     observer.observe(track);
 
     return {
       element,
       render,
-      closePreview,
+      step,
       slot: () => slot,
       setAngle: value => { angle = value; },
       setLabel(name, count) {
@@ -234,6 +262,7 @@
       },
       destroy() {
         observer.disconnect();
+        stopGlide();
         if (frame !== null) cancelAnimationFrame(frame);
         element.remove();
       }

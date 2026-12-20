@@ -103,14 +103,13 @@
   --card-preview-perspective: 900px;
 
   /* Game without printed cards (play page). The card leaves room for the top bar, controls and timeline. */
-  --game-card-size: clamp(150px, calc(var(--viewport-height) - 440px), min(80vw, 360px));
-  --game-table-card-size: clamp(140px, calc(100vmin - 2 * var(--timeline-height) - 130px), 300px);
-  --timeline-height: 160px;
+  --game-card-size: clamp(150px, calc(var(--viewport-height) - 400px), min(80vw, 360px));
+  /* Around the screen, the card is exactly in the middle, with the message above and the controls below. */
+  --game-table-card-size: clamp(120px, calc(100vmin - 2 * var(--timeline-table-height) - 150px), 300px);
+  --timeline-height: 120px;
+  --timeline-table-height: 152px; /* with the team name */
   --timeline-card-size: 64px;   /* cards in the middle grow to 1.75 times this, see play/timeline.js */
   --timeline-strip-height: 116px;
-  --timeline-dot-size: 10px;
-  --timeline-dot-target: 28px;
-  --timeline-preview-size: 200px;
   --result-frame-width: 6px;
 
   /* Song cards (on screen and in print) */
@@ -720,8 +719,12 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 @keyframes result-pop { from { transform: scale(0); } }
 
-/* Timeline: indicators for all placed cards above a strip of cards that grow in the middle. */
+/* Timeline: a strip of cards that grow in the middle. */
 .timelines { flex: none; margin: var(--space-0) calc(-1 * var(--space-page)); }
+/* Wider than the page column, so more of the timeline is visible in a large window. */
+@media (min-width: 700px) {
+  .timelines { margin: var(--space-0) calc(50% - min(50vw, var(--container-max))); }
+}
 .timeline {
   position: relative;
   height: var(--timeline-height);
@@ -729,61 +732,27 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   grid-template-columns: minmax(0, 1fr);
   align-content: space-between;
 }
-.timeline-top { display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
-.timeline-label { display: none; }
-.timeline-dots {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.timeline-dot {
-  width: var(--timeline-dot-target);
-  min-width: 0;
-  height: var(--timeline-dot-target);
-  min-height: 0;
-  flex: 0 1 auto;
-  display: grid;
-  place-items: center;
-  padding: var(--space-0);
-  border: 0;
-  background: transparent;
-}
-.timeline-dot::before {
-  width: min(var(--timeline-dot-size), 70%);
-  aspect-ratio: var(--aspect-square);
-  content: "";
-  background: var(--text-muted);
-  transition: transform var(--transition-short) ease, background var(--transition-short) ease;
-}
-.timeline-dot:hover::before, .timeline-dot[aria-expanded="true"]::before { background: var(--text); transform: scale(1.4); }
-.timeline-dot:focus-visible { outline-offset: calc(-1 * var(--focus-outline-width)); }
-/* Where the new card would go. */
-.timeline-caret {
-  width: var(--frame-width);
-  height: var(--space-5);
-  flex: none;
-  background: var(--text);
-}
-.timeline-strip { position: relative; height: var(--timeline-strip-height); }
+.timeline-top { display: none; }
+.timeline-strip { position: relative; height: var(--timeline-strip-height); display: flex; align-items: center; }
 .timeline-track {
   position: relative;
+  min-width: 0;
   height: var(--full-size);
+  flex: 1;
   display: flex;
   align-items: flex-end;
   gap: var(--space-1);
-  overflow: auto hidden;
-  overscroll-behavior: contain;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
+  overflow: hidden; /* moved by play/timeline.js */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
   cursor: grab;
 }
-.timeline-track::-webkit-scrollbar { display: none; }
 /* Lets the first and the last position reach the middle. */
 .timeline-track::before, .timeline-track::after { flex: 0 0 50%; content: ""; }
 .timeline-track:focus-visible { outline-offset: calc(-1 * var(--focus-outline-width)); }
-.timeline-track.is-dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
-.timeline-slot { width: var(--space-0); flex: none; align-self: stretch; scroll-snap-align: center; }
+.timeline-track.is-dragging { cursor: grabbing; }
+.timeline-slot { width: var(--space-0); flex: none; align-self: stretch; }
 .timeline-card {
   width: var(--timeline-card-size);
   height: var(--timeline-card-size);
@@ -799,26 +768,33 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   pointer-events: none;
 }
 .timeline:not(.is-open) .timeline-marker { display: none; }
-.timeline.is-placing .timeline-track { overflow: hidden; scroll-snap-type: none; cursor: default; }
+.timeline.is-placing .timeline-track { cursor: default; }
 .timeline-card.is-new {
   z-index: var(--overlay-layer);
   outline: var(--focus-outline-width) solid var(--result-correct);
   animation: timeline-pop var(--animation-result) ease-out;
 }
 @keyframes timeline-pop { from { scale: 0; } }
-/* A placed card, enlarged above its indicator. */
-.timeline-preview {
-  position: absolute;
-  bottom: calc(var(--timeline-height) + var(--space-1));
-  left: var(--preview-left, 0);
-  z-index: calc(var(--overlay-layer) + 1);
-  width: var(--timeline-preview-size);
-  height: var(--timeline-preview-size);
-  outline: var(--frame-width) solid var(--bg);
-  transform-origin: var(--preview-origin, 50%) 100%;
-  animation: preview-grow var(--transition-short) ease-out;
+/* The buttons are for the mouse; fingers drag the strip. */
+.timeline-step { display: none; }
+@media (any-hover: hover) and (any-pointer: fine) {
+  .timeline-step {
+    width: var(--control-height);
+    height: var(--control-height);
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: var(--space-0);
+    background: var(--surface);
+    color: var(--text);
+  }
+  .timeline-step .material-symbols-sharp {
+    width: var(--icon-size);
+    height: var(--icon-size);
+    font-size: var(--icon-size);
+  }
+  .timeline:not(.is-open) .timeline-step { visibility: hidden; }
 }
-@keyframes preview-grow { from { transform: scale(0.15); } }
 
 /* Tablet on the table: one timeline on every side, and the card faces the team whose turn it is. */
 .is-all-sides {
@@ -829,24 +805,36 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .is-all-sides .game-turn { display: none; }
 .is-all-sides .play-content {
   position: absolute;
-  gap: var(--space-3);
   transition: transform var(--transition-fade) ease;
 }
 .is-all-sides .play-card { width: var(--game-table-card-size); }
-.is-all-sides .game-message-slot { width: var(--viewfinder-size); min-height: var(--space-10); }
+/* Out of the flow, so only the card decides what is centered. */
+.is-all-sides .play-actions, .is-all-sides .game-message-slot {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.is-all-sides .play-actions { top: calc(50% + var(--game-table-card-size) / 2 + var(--space-3)); }
+.is-all-sides .game-message-slot {
+  bottom: calc(50% + var(--game-table-card-size) / 2 + var(--space-3));
+  width: var(--viewfinder-size);
+  min-height: 0;
+}
 .is-all-sides .play-content[data-side="left"] { transform: rotate(90deg); }
 .is-all-sides .play-content[data-side="top"] { transform: rotate(180deg); }
 .is-all-sides .play-content[data-side="right"] { transform: rotate(-90deg); }
 .is-all-sides .timelines { margin: var(--space-0); }
 .is-all-sides .timeline {
   position: absolute;
-  width: calc(100vw - 2 * var(--timeline-height) - 2 * var(--space-2));
+  height: var(--timeline-table-height);
+  width: calc(100vw - 2 * var(--timeline-table-height) - 2 * var(--space-2));
   padding: var(--space-1) var(--space-0);
   border-top: var(--line-width) solid var(--border);
   transform: translate(-50%, -50%) rotate(var(--timeline-angle));
 }
 .is-all-sides .timeline.is-open, .is-all-sides .timeline.is-placing { border-top-color: var(--text); }
-.is-all-sides .timeline-top { justify-content: space-between; }
+.is-all-sides .timeline-top { display: block; }
+.is-all-sides .timeline-track { touch-action: none; }
 .is-all-sides .timeline-label {
   min-width: 0;
   display: flex;
@@ -857,18 +845,18 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   white-space: nowrap;
 }
 .timeline-name { overflow: hidden; color: var(--text); text-overflow: ellipsis; }
-.is-all-sides .timeline[data-side="bottom"] { --timeline-angle: 0deg; left: 50%; top: calc(100% - var(--timeline-height) / 2); }
-.is-all-sides .timeline[data-side="top"] { --timeline-angle: 180deg; left: 50%; top: calc(var(--timeline-height) / 2); }
-.is-all-sides .timeline[data-side="left"] { --timeline-angle: 90deg; left: calc(var(--timeline-height) / 2); top: 50%; }
-.is-all-sides .timeline[data-side="right"] { --timeline-angle: -90deg; left: calc(100% - var(--timeline-height) / 2); top: 50%; }
+.is-all-sides .timeline[data-side="bottom"] { --timeline-angle: 0deg; left: 50%; top: calc(100% - var(--timeline-table-height) / 2); }
+.is-all-sides .timeline[data-side="top"] { --timeline-angle: 180deg; left: 50%; top: calc(var(--timeline-table-height) / 2); }
+.is-all-sides .timeline[data-side="left"] { --timeline-angle: 90deg; left: calc(var(--timeline-table-height) / 2); top: 50%; }
+.is-all-sides .timeline[data-side="right"] { --timeline-angle: -90deg; left: calc(100% - var(--timeline-table-height) / 2); top: 50%; }
 .is-all-sides .timeline[data-side="left"], .is-all-sides .timeline[data-side="right"] {
-  width: calc(var(--viewport-height) - 2 * var(--timeline-height) - 2 * var(--space-2));
+  width: calc(var(--viewport-height) - 2 * var(--timeline-table-height) - 2 * var(--space-2));
 }
 
 /* Game setup, options and result */
 .game-playlist { margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); overflow-wrap: anywhere; }
 .game-playlist:empty { display: none; }
-.game-options, .game-names, .game-sides { display: grid; gap: var(--space-3); }
+.game-options, .game-names { display: grid; gap: var(--space-3); }
 .game-names { gap: var(--space-2); }
 .game-name { display: grid; }
 .game-field > label { font-weight: var(--font-weight-bold); }
