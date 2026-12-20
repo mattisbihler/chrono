@@ -211,14 +211,17 @@
     return centerY + (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2;
   }
 
+  // An icon fills a square of its font size that stands on the baseline. The text is not measured,
+  // because Safari measures the letters of the icon's name instead of the icon.
   function drawDataIcon(context, symbol, x, centerY, color) {
     if (!symbol) return;
     context.save();
     const { iconSize, iconWeight } = CARD_STYLE.front.stats;
     context.font = `${iconWeight} ${iconSize}px "Material Symbols Sharp"`;
     context.textAlign = 'center';
+    context.textBaseline = 'alphabetic';
     context.fillStyle = color;
-    context.fillText(symbol, x + iconSize / 2, centredBaseline(context, symbol, centerY));
+    context.fillText(symbol, x + iconSize / 2, centerY + iconSize / 2);
     context.restore();
   }
 
