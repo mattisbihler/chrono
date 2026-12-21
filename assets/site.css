@@ -964,10 +964,15 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   }
   .is-game .game-message-slot {
     position: absolute;
-    right: var(--space-0);
-    bottom: var(--space-0);
-    width: calc(50% - var(--game-card-size) / 2 - var(--control-height) - 2 * var(--space-4));
+    top: calc(var(--control-height) + var(--space-2));
+    left: var(--space-0);
+    z-index: var(--overlay-layer);
+    width: calc(50% - var(--game-card-size) / 2 - var(--space-4));
+    min-height: 0;
+    background: var(--bg); /* a long message reaches over the timeline */
   }
+  /* A message takes the place of the teams. */
+  .is-game:has(.game-message-slot .status:not(:empty)) .game-turn { visibility: hidden; }
   .scanner-shell.is-game .game-message-slot .play-message { position: static; width: var(--full-size); }
 }
 
