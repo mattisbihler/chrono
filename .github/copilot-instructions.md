@@ -335,6 +335,11 @@ Define these in `:root` in `assets/site.css`:
 - The landing page uses the create page's column and look: Play, Create New and the imported-playlist rows are full-width `--surface` blocks with a 1px `--border`, all the same width. Every landing button and playlist link shows the hover border.
 - Keep the layout simple and consistent with the rest of the app.
 
+### 7.11 Screen sizes
+
+- The site must be usable on all common screens: phones (from 320 px wide, upright and sideways), tablets and computers. Nothing is cut off, overlaps or scrolls sideways, except rows that are meant to scroll.
+- The song list has as many columns as fit. The order of the create page stays the same on every screen.
+
 ## 8. Data, APIs, and security
 
 - Spotify: use the Web API with the public client ID. When Spotify returns HTTP 429, respect the `Retry-After` header.
@@ -471,3 +476,4 @@ Run this before reporting a change as done:
 - 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
 - 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).
 - 2026-12-20: Add a game without printed cards (section 2.9), with green and red for its card reveal (issue #44).
+- 2026-12-21: Make the site usable on all common phones, tablets and computers (section 7.11).
