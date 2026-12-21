@@ -19,10 +19,8 @@
         <span class="material-symbols-sharp" aria-hidden="true">settings</span>
       </a>
     </header>
-    <div class="game-turn" data-role="game-turn" aria-live="polite" hidden>
-      <p class="game-turn-name" data-role="game-turn-name"></p>
-      <p class="game-turn-scores" data-role="game-turn-scores"></p>
-    </div>
+    <ul class="game-turn" data-role="game-turn" aria-label="Teams" data-i18n-aria-label="game.teams" hidden></ul>
+    <p class="visually-hidden" data-role="game-announcement" role="status" aria-live="polite"></p>
     <section class="scanner-content" id="scan" hidden aria-label="QR scanner" data-i18n-aria-label="play.scanner">
       <div class="viewfinder">
         <video id="video" playsinline muted></video>
@@ -182,6 +180,13 @@
           <p class="settings-help" data-i18n="settings.clipHelp">Stops the song after this time. Press play to hear the start again.</p>
           <p class="status" data-role="clip-status" role="status" aria-live="polite"></p>
         </div>
+        <div class="settings-group" data-role="fullscreen-setting" hidden>
+          <label class="settings-toggle">
+            <input data-role="fullscreen" type="checkbox">
+            <span data-i18n="settings.fullscreen">Full screen</span>
+          </label>
+          <p class="settings-help" data-i18n="settings.fullscreenHelp">Hides the address bar while you play.</p>
+        </div>
         <div class="settings-group language-picker">
           <label for="language-select" data-i18n="settings.language">Language</label>
           <select id="language-select" data-role="language">
@@ -234,6 +239,7 @@
   <script src="fix-card.js" defer></script>
   <script src="motion.js" defer></script>
   <script src="error-sound.js" defer></script>
+  <script src="fullscreen.js" defer></script>
   <script src="scanner.js" defer></script>
   <script src="card-preview.js" defer></script>
   <script src="game-logic.js" defer></script>
