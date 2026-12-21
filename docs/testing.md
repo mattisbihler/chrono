@@ -35,10 +35,10 @@ Environment variables for the browser tests:
 
 - `CHROME_PATH`: the browser to use, if Chrome is not found.
 - `CHRONO_ROOT`: another copy of the repository to test, for example an old version to compare with. It needs its own `dev/server.mjs`.
-- `CHRONO_SCREENSHOTS`: an existing folder for pictures of failed tests.
+- `CHRONO_SCREENSHOTS`: a folder for pictures of failed tests.
 
 ```bash
-mkdir -p /tmp/chrono-failed && CHRONO_SCREENSHOTS=/tmp/chrono-failed node --test dev/tests/app.test.mjs
+CHRONO_SCREENSHOTS=/tmp/chrono-failed node --test dev/tests/app.test.mjs
 ```
 
 ## Adding a test

@@ -118,10 +118,6 @@
   --timeline-strip-height: 120px; /* the largest card and the frame around a new one */
   --result-frame-width: 6px;
 
-  /* Song cards (on screen and in print) */
-
-  /* Print. JavaScript overrides these on the print container. */
-
   /* Motion */
   --transition-short: 150ms;
   --transition-fade: 400ms;
@@ -151,7 +147,6 @@
 /* Phones held sideways: everything has to fit into the small height. */
 @media (orientation: landscape) and (max-height: 500px) {
   :root {
-    --landing-logo-size: 1.75rem;
     --fan-card-size: calc(var(--viewport-height) * 0.34);
     /* The square and the controls below it are centered together. */
     --viewfinder-shift: calc((var(--control-height) + var(--space-4)) / 2);
@@ -223,15 +218,108 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   font-size: var(--icon-card-data-size);
   font-style: normal;
   font-weight: 300;
-  line-height: 1;
+  line-height: var(--line-height-tight);
   text-align: center;
   white-space: nowrap;
   font-feature-settings: "liga";
   font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 20;
 }
 
-/* Page shell, header and back button (shared by play and create) */
-.app-shell {
+/* Icons of buttons and rows that are larger than the ones beside card data. */
+.back .material-symbols-sharp,
+.landing-action-icon.material-symbols-sharp,
+.play-action .material-symbols-sharp,
+.timeline-step .material-symbols-sharp,
+.toolbar-download-icon.material-symbols-sharp,
+.export-settings-icon.material-symbols-sharp,
+.song-filter-toggle .material-symbols-sharp,
+.song-search-clear .material-symbols-sharp,
+.song-preview-button .material-symbols-sharp {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  font-size: var(--icon-size);
+}
+
+/* Form fields. Each component adds its own size and spacing. */
+.playlist-form input,
+.device-picker select,
+.language-picker select,
+.clip-length input,
+.fix-field input,
+.game-field select,
+.game-field input:not([type="checkbox"]),
+.custom-data-name input,
+.song-search,
+.ai-batch-picker select,
+.ai-tools textarea {
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.device-picker select,
+.language-picker select,
+.clip-length input,
+.fix-field input,
+.game-field select,
+.game-field input:not([type="checkbox"]) {
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: var(--space-3);
+}
+.fix-field input, .game-field select, .game-field input:not([type="checkbox"]) { width: var(--full-size); }
+.playlist-form input:hover,
+.device-picker select:hover,
+.language-picker select:hover,
+.clip-length input:hover,
+.fix-field input:hover,
+.game-field select:hover,
+.game-field input:hover,
+.custom-data-name input:hover,
+.song-search:hover,
+.song-fields input:hover { border-color: var(--border-hover); }
+.clip-length input[aria-invalid="true"],
+.fix-field input[aria-invalid="true"],
+.game-field input[aria-invalid="true"] { border-color: var(--text); }
+.playlist-form input::placeholder,
+.fix-field input::placeholder,
+.game-field input::placeholder,
+.custom-data-name input::placeholder,
+.song-search::placeholder,
+.song-fields input::placeholder,
+.ai-tools textarea::placeholder { color: var(--text-muted); }
+
+/* Checkboxes of datapoints and songs (the switches of the play settings look different). */
+.card-data-option input,
+.song-row > input[type="checkbox"] {
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  margin: var(--space-0);
+  appearance: none;
+  display: grid;
+  place-content: center;
+  border: var(--line-width) solid var(--border-hover);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+.card-data-option input:checked,
+.song-row > input[type="checkbox"]:checked {
+  border-color: var(--text);
+  background: var(--text);
+}
+.card-data-option input:checked::after,
+.song-row > input[type="checkbox"]:checked::after {
+  width: var(--checkmark-width);
+  height: var(--checkmark-height);
+  border: solid var(--bg);
+  border-width: 0 var(--checkmark-stroke) var(--checkmark-stroke) 0;
+  content: "";
+  transform: rotate(45deg);
+}
+
+/* Page shell (all pages), header and back button (play and create) */
+.app-shell, .landing {
   width: var(--full-size);
   max-width: var(--container-max);
   min-height: var(--viewport-height);
@@ -260,11 +348,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-decoration: none;
 }
 .back:hover { border-color: var(--border-hover); }
-.back .material-symbols-sharp {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  font-size: var(--icon-size);
-}
 
 .page-content {
   flex: 1;
@@ -275,21 +358,39 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   padding-bottom: var(--space-8);
 }
 
+/* Secondary text: labels, hints and messages. */
+.playlist-library h2,
+.playlist-library-empty,
+.playlist-library-status,
+.playlist-hint,
+.settings-help,
+.game-playlist,
+.card-data-note,
+.data-pull-label,
+.ai-batch-help,
+.year-chart-empty {
+  margin: var(--space-0);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+.settings-help, .game-playlist { overflow-wrap: anywhere; }
+
+/* For screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: var(--line-width);
+  height: var(--line-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .status { min-height: var(--status-height); margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); }
 .page-content > .status { margin-top: var(--space-2); }
 .status:empty { display: none; }
 
 /* Landing page: same column, top bar and full-width controls as the create page. */
-.landing {
-  width: var(--full-size);
-  max-width: var(--container-max);
-  min-height: var(--viewport-height);
-  margin: var(--space-0) auto;
-  padding: max(var(--space-page), env(safe-area-inset-top)) var(--page-right) max(var(--space-page), env(safe-area-inset-bottom)) var(--page-left);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
+.landing { gap: var(--space-8); }
 
 .landing-wordmark {
   margin: var(--space-0);
@@ -340,20 +441,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-decoration: none;
 }
 .landing-action:hover, .playlist-library-open:hover, .playlist-library-remove:hover { border-color: var(--border-hover); }
-.landing-action-icon.material-symbols-sharp {
-  flex: none;
-  width: var(--icon-size);
-  height: var(--icon-size);
-  font-size: var(--icon-size);
-}
+.landing-action-icon { flex: none; }
 .playlist-library {
   display: grid;
   gap: var(--space-2);
-}
-.playlist-library h2 {
-  margin: var(--space-0);
-  color: var(--text-muted);
-  font-size: var(--font-size-small);
 }
 .playlist-library-list {
   display: grid;
@@ -375,11 +466,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   padding: var(--space-0) var(--space-4);
   background: transparent;
   color: var(--text);
-  font-size: var(--font-size-small);
-}
-.playlist-library-empty, .playlist-library-status {
-  margin: var(--space-0);
-  color: var(--text-muted);
   font-size: var(--font-size-small);
 }
 /* The question before removing, and the message of a failed Remove, are below that playlist. */
@@ -424,15 +510,15 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .viewfinder::before {
   position: absolute;
   inset: var(--space-0);
-  z-index: 1;
+  z-index: var(--overlay-layer);
   content: "";
   background: var(--surface);
   transition: opacity var(--transition-fade) ease;
 }
 .viewfinder.is-ready::before { opacity: 0; }
-.viewfinder .frame { z-index: 1; }
 .frame {
   position: absolute;
+  z-index: var(--overlay-layer);
   inset: calc((100% - var(--qr-frame-size)) / 2);
   pointer-events: none;
 }
@@ -508,11 +594,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
   color: var(--text);
 }
-.play-action .material-symbols-sharp {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  font-size: var(--icon-size);
-}
 .device-picker {
   width: var(--full-size);
   display: grid;
@@ -552,17 +633,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .clip-length label { color: var(--text-muted); font-size: var(--font-size-small); }
 .settings-title { margin: var(--space-0); font-size: inherit; font-weight: var(--font-weight-bold); }
 .clip-length { display: grid; gap: var(--space-2); }
-.clip-length input[aria-invalid="true"] { border-color: var(--text); }
-.device-picker select, .clip-length input, .language-picker select {
-  min-width: 0;
-  min-height: var(--control-height);
-  padding: var(--space-3);
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-}
-.device-picker select:hover, .clip-length input:hover, .language-picker select:hover { border-color: var(--border-hover); }
 .device-refresh {
   padding: var(--space-2) var(--space-3);
   border-color: var(--border);
@@ -598,20 +668,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .fix-card-name { margin: var(--space-0); font-weight: var(--font-weight-bold); overflow-wrap: anywhere; }
 .fix-fields { display: grid; gap: var(--space-3); }
 .fix-field { display: grid; gap: var(--space-2); color: var(--text-muted); font-size: var(--font-size-small); }
-.fix-field input {
-  width: var(--full-size);
-  min-width: 0;
-  min-height: var(--control-height);
-  padding: var(--space-3);
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--font-size-body);
-}
-.fix-field input:hover { border-color: var(--border-hover); }
-.fix-field input::placeholder { color: var(--text-muted); }
-.fix-field input[aria-invalid="true"] { border-color: var(--text); }
+.fix-field input { font-size: var(--font-size-body); }
 
 /* Playback message and its Open Spotify link: below the camera square, or below the card controls.
    The scanner, card and message are absolute, not fixed: on short screens the page scrolls to the link. */
@@ -660,7 +717,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   flex: none;
   display: grid;
   place-content: center;
-  margin: 0;
+  margin: var(--space-0);
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -683,12 +740,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .settings-toggle.is-disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .settings-toggle input:disabled { cursor: not-allowed; }
 .settings-toggle span { font-weight: var(--font-weight-bold); }
-.settings-help {
-  margin: var(--space-0);
-  color: var(--text-muted);
-  font-size: var(--font-size-small);
-  overflow-wrap: anywhere;
-}
 
 /* Game without printed cards: the card and its controls, with a timeline below. */
 .game-turn { text-align: center; }
@@ -826,11 +877,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
     background: var(--surface);
     color: var(--text);
   }
-  .timeline-step .material-symbols-sharp {
-    width: var(--icon-size);
-    height: var(--icon-size);
-    font-size: var(--icon-size);
-  }
   .timeline:not(.is-open) .timeline-step { visibility: hidden; }
 }
 /* Keeps the buttons away from the edges of the window. */
@@ -896,25 +942,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 
 /* Game setup, options and result */
-.game-playlist { margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); overflow-wrap: anywhere; }
 .game-playlist:empty { display: none; }
 .game-options, .game-names { display: grid; gap: var(--space-3); }
 .game-names { gap: var(--space-2); }
 .game-name { display: grid; }
 .game-field > label { font-weight: var(--font-weight-bold); }
-.game-field select, .game-field input:not([type="checkbox"]) {
-  width: var(--full-size);
-  min-width: 0;
-  min-height: var(--control-height);
-  padding: var(--space-3);
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-}
-.game-field select:hover, .game-field input:hover { border-color: var(--border-hover); }
-.game-field input[aria-invalid="true"] { border-color: var(--text); }
-.game-field input::placeholder { color: var(--text-muted); }
 .game-secondary { background: var(--surface); color: var(--text); }
 .game-winner { margin: var(--space-0); font-size: var(--font-size-body); font-weight: var(--font-weight-bold); overflow-wrap: anywhere; }
 .game-scores { display: grid; margin: var(--space-0); padding: var(--space-0); list-style: none; }
@@ -1040,11 +1072,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: transparent;
   color: var(--text);
 }
-.toolbar-download-icon.material-symbols-sharp {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  font-size: var(--icon-size);
-}
 /* Play and Download sit together; the padding keeps the title centered against the Back button. */
 .create-toolbar-primary .toolbar-download + .toolbar-download { margin-left: var(--space-0); }
 .create-toolbar-primary .create-playlist-title { padding-left: calc(var(--control-height) + var(--space-2)); }
@@ -1059,19 +1086,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   width: var(--full-size);
   min-height: var(--control-height);
   padding: var(--space-3) var(--space-4);
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
 }
-.playlist-form input:hover, .song-search:hover, .song-fields input:hover { border-color: var(--border-hover); }
-.playlist-form input::placeholder { color: var(--text-muted); }
 .playlist-form button { width: var(--full-size); }
-.playlist-hint {
-  margin: var(--space-0);
-  color: var(--text-muted);
-  font-size: var(--font-size-small);
-}
 .app-shell[data-view="list"] { max-width: var(--container-wide); }
 .app-shell[data-view="list"] .page-content { justify-content: flex-start; gap: var(--space-3); }
 .app-shell[data-view="list"] .page-content > .status { margin-top: var(--space-3); }
@@ -1081,7 +1097,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: grid;
   gap: var(--space-3);
   padding-bottom: var(--space-8);
-  border-radius: var(--radius);
 }
 .export-settings {
   border: var(--line-width) solid var(--border);
@@ -1100,11 +1115,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .export-settings summary::-webkit-details-marker { display: none; }
 .export-settings summary::marker { content: ""; }
 .export-settings[open] .export-settings-icon { transform: rotate(90deg); }
-.export-settings-icon.material-symbols-sharp {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  font-size: var(--icon-size);
-}
 .export-settings-content {
   display: grid;
   gap: var(--space-4);
@@ -1125,7 +1135,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   min-width: 0;
   display: grid;
   gap: var(--space-2);
-  margin: 0;
+  margin: var(--space-0);
   padding: var(--space-3);
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
@@ -1167,76 +1177,37 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--card-stat-icon-color);
   text-align: center;
 }
-.card-data-option input {
-  width: var(--checkbox-size);
-  height: var(--checkbox-size);
-  flex: 0 0 var(--checkbox-size);
-  margin: 0;
-  appearance: none;
-  display: grid;
-  place-content: center;
-  border: var(--line-width) solid var(--border-hover);
-  border-radius: var(--radius);
-  background: var(--surface);
-  cursor: pointer;
-}
-.card-data-option input:checked {
-  border-color: var(--text);
-  background: var(--text);
-}
-.card-data-option input:checked::after {
-  width: var(--checkmark-width);
-  height: var(--checkmark-height);
-  border: solid var(--bg);
-  border-width: 0 var(--checkmark-stroke) var(--checkmark-stroke) 0;
-  content: "";
-  transform: rotate(45deg);
-}
-/* A datapoint that can be looked up: its checkbox and the lookup button. */
-.card-data-option-row {
+.card-data-option input { flex: 0 0 var(--checkbox-size); }
+/* A datapoint with a button: the lookup of a built-in one, or the delete button of the user's own. */
+.card-data-option-row, .custom-data-option {
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-1);
 }
-.data-pull-button {
+.data-pull-button, .custom-data-remove {
   flex: none;
   width: var(--control-size-inline);
   min-height: var(--control-size-inline);
   padding: var(--space-0);
   display: grid;
   place-items: center;
-  background: var(--surface);
-  color: var(--text);
 }
+.data-pull-button { background: var(--surface); color: var(--text); }
 .data-pull-progress { display: grid; gap: var(--space-2); }
-.data-pull-label { margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); }
 .data-pull-track { height: var(--space-2); background: var(--border); }
 .data-pull-track::before {
   display: block;
   width: var(--pct);
-  height: 100%;
+  height: var(--full-size);
   background: var(--text);
   content: "";
 }
-/* The user's own datapoints: a full row each, with a delete button, and a form to add one. */
-.custom-data-option {
-  grid-column: 1 / -1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-}
+/* The user's own datapoints: a full row each, and a form to add one. */
+.custom-data-option { grid-column: 1 / -1; }
 .custom-data-option-name { min-width: 0; overflow-wrap: anywhere; }
 .custom-data-remove {
-  flex: none;
-  width: var(--control-size-inline);
-  min-height: var(--control-size-inline);
-  padding: var(--space-0);
-  display: grid;
-  place-items: center;
   border-color: transparent;
   background: transparent;
   color: var(--text-muted);
@@ -1256,7 +1227,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   gap: var(--space-1);
 }
 .custom-data-form { display: grid; gap: var(--space-3); }
-.custom-data-name {
+.custom-data-name, .ai-batch-picker {
   display: grid;
   gap: var(--space-1);
   color: var(--text-muted);
@@ -1267,14 +1238,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   min-width: 0;
   min-height: var(--space-10);
   padding: var(--space-1) var(--space-3);
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
   font-size: var(--font-size-body);
 }
-.custom-data-name input:hover { border-color: var(--border-hover); }
-.custom-data-name input::placeholder { color: var(--text-muted); }
 .custom-data-icon-picker { min-width: 0; margin: var(--space-0); padding: var(--space-0); border: 0; }
 .custom-data-icon-picker legend {
   padding: var(--space-0) var(--space-0) var(--space-1);
@@ -1319,11 +1284,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
-.card-data-note {
-  margin: var(--space-0);
-  color: var(--text-muted);
-  font-size: var(--font-size-small);
-}
 .card-preview-panel {
   display: grid;
   justify-items: center;
@@ -1366,15 +1326,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   width: var(--full-size);
   min-height: var(--control-height);
   padding: var(--space-3) var(--space-12) var(--space-3) var(--space-4);
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
   appearance: none;
 }
 .song-search:placeholder-shown { padding-right: var(--space-1); } /* no Clear button yet */
-.song-search:focus { border-color: var(--border-hover); }
-.song-search::placeholder { color: var(--text-muted); }
 .song-search-wrap { min-width: 0; position: relative; }
 .song-list-controls .song-search-clear {
   position: absolute;
@@ -1393,15 +1347,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text-muted);
 }
 .song-search-clear:hover { color: var(--text); }
-.song-search-clear .material-symbols-sharp {
-  width: var(--space-6);
-  height: var(--space-6);
-  font-size: var(--space-6);
-}
-.year-chart {
-  display: grid;
-  gap: var(--space-0);
-}
+.year-chart { display: grid; }
 .year-chart-row {
   width: var(--full-size);
   min-height: var(--space-0);
@@ -1430,19 +1376,13 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .year-chart-bar {
   display: block;
   width: var(--pct);
-  height: 100%;
+  height: var(--full-size);
   background: var(--text);
 }
 .year-chart-count { text-align: right; }
-.year-chart-empty { margin: var(--space-0); color: var(--text-muted); font-size: var(--font-size-small); }
 .year-chart-row[aria-pressed="true"] { color: var(--text); }
 .year-chart-row[aria-pressed="true"] .year-chart-bar { background: var(--chart-active-color); }
 .ai-tools { display: grid; gap: var(--space-3); }
-.ai-batch-help {
-  margin: var(--space-0);
-  color: var(--text-muted);
-  font-size: var(--font-size-small);
-}
 .ai-tools button {
   min-height: var(--space-10);
   padding: var(--space-2);
@@ -1453,20 +1393,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
 }
-.ai-batch-picker {
-  display: grid;
-  gap: var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--font-size-small);
-}
 .ai-batch-picker select {
   width: var(--full-size);
   min-height: var(--space-10);
   padding: var(--space-1) var(--space-6) var(--space-1) var(--space-3);
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
 }
 .ai-response { display: grid; gap: var(--space-2); }
 .ai-tools textarea {
@@ -1474,38 +1404,23 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   min-height: var(--textarea-min-height);
   padding: var(--space-3);
   resize: vertical;
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
   font: var(--font-size-small)/var(--line-height-body) var(--font-sans);
 }
-.ai-tools textarea::placeholder { color: var(--text-muted); }
 .song-list-controls {
   display: grid;
   grid-template-columns: var(--control-height) minmax(0, 1fr) auto;
   gap: var(--space-2);
   padding-top: var(--space-2);
 }
+/* Its border, colors and height are those of the other song list buttons below. */
 .song-filter-toggle {
   width: var(--control-height);
   height: var(--control-height);
-  min-height: var(--control-height);
   display: grid;
   place-items: center;
-  padding: var(--space-0);
-  border: var(--line-width) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
 }
 .song-filter-toggle:hover { border-color: var(--border-hover); }
 .song-filter-toggle[aria-expanded="true"] { border-color: var(--text); }
-.song-filter-toggle .material-symbols-sharp {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  font-size: var(--icon-size);
-}
 .song-list-controls button {
   min-height: var(--control-height);
   padding: var(--space-2) var(--space-3);
@@ -1596,40 +1511,11 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: transparent;
   color: var(--text);
 }
-.song-preview-button .material-symbols-sharp {
-  width: var(--space-6);
-  height: var(--space-6);
-  font-size: var(--space-6);
-}
 /* Play was pressed, but the preview has not started yet. */
 .song-preview-button.is-loading .material-symbols-sharp {
   animation: preview-loading var(--animation-duration) ease-in-out infinite alternate;
 }
 @keyframes preview-loading { to { opacity: var(--disabled-opacity); } }
-.song-row > input[type="checkbox"] {
-  width: var(--checkbox-size);
-  height: var(--checkbox-size);
-  margin: 0;
-  appearance: none;
-  display: grid;
-  place-content: center;
-  border: var(--line-width) solid var(--border-hover);
-  border-radius: var(--radius);
-  background: var(--surface);
-  cursor: pointer;
-}
-.song-row > input[type="checkbox"]:checked {
-  border-color: var(--text);
-  background: var(--text);
-}
-.song-row > input[type="checkbox"]:checked::after {
-  width: var(--checkmark-width);
-  height: var(--checkmark-height);
-  border: solid var(--bg);
-  border-width: 0 var(--checkmark-stroke) var(--checkmark-stroke) 0;
-  content: "";
-  transform: rotate(45deg);
-}
 /* Fingers: a larger touch area for the small checkbox, and 16px text, because iOS zooms into smaller fields. */
 @media (pointer: coarse) {
   .song-row > input[type="checkbox"] { position: relative; }
@@ -1662,8 +1548,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text);
   line-height: var(--line-height-compact);
 }
-.song-fields input:focus { border-color: var(--border-hover); }
-.song-fields input::placeholder { color: var(--text-muted); }
+.song-search:focus, .song-fields input:focus { border-color: var(--border-hover); }
 /* Two datapoints next to each other, using the full width of the row. */
 .song-data-fields {
   grid-column: 1 / -1;
@@ -1702,5 +1587,5 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 @media print {
   @page { size: A4; margin: 0; }
   :root { color-scheme: light; }
-  html, body { margin: 0; background: var(--print-bg); color: var(--print-fg); }
+  html, body { background: var(--print-bg); color: var(--print-fg); }
 }

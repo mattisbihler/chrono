@@ -2,7 +2,7 @@
 // CHRONO_ROOT: copy of the app to test. CHROME_PATH: browser to use. CHRONO_SCREENSHOTS: folder for pictures of failed tests.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -302,7 +302,10 @@ export function runTests() {
         page.checkErrors();
       } catch (error) {
         const folder = process.env.CHRONO_SCREENSHOTS;
-        if (folder) await page.screenshot(join(folder, `${name.replace(/\W+/g, '-')}.png`)).catch(() => {});
+        if (folder) {
+          mkdirSync(folder, { recursive: true });
+          await page.screenshot(join(folder, `${name.replace(/\W+/g, '-')}.png`)).catch(() => {});
+        }
         throw error;
       } finally {
         await page.close();
