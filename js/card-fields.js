@@ -81,7 +81,7 @@ const DATE = {
   problemKey: 'fix.problemDate',
   format: formatReleaseDate,
   isValid: value => parseReleaseDate(value) !== null,
-  toText: value => value ?? '',
+  toText: value => formatReleaseDate(value),
   parse: text => (!text.trim() || parseReleaseDate(text) ? formatReleaseDate(text) : undefined),
   fromColumn: value => value ?? '',
   toColumn: value => String(value ?? '').trim() || null

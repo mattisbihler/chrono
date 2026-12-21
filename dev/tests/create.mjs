@@ -66,7 +66,7 @@ test('Create: loads a playlist by link and keeps it', async page => {
   assert.deepEqual([names.length, names[0], names[7]], [SONGS, 'Neon Harbor', 'Saltwater Radio']); // two pages, no local file
   assert.match(await page.get('@Song 3 artist', 'value'), /^Luna Ortiz, DJ Kestrel, The Hollow Pines, Featuring/);
   // The dates of the Spotify albums; nothing is looked up without a click.
-  assert.deepEqual(await dates(page), ['6/1984', '2/2001', '3/2019', '1967', '10/1991', '4/2003', '5/1975', '8/2012']);
+  assert.deepEqual(await dates(page), ['06/1984', '02/2001', '03/2019', '1967', '10/1991', '04/2003', '05/1975', '08/2012']);
   assert.deepEqual([...await page.requests('musicbrainz'), ...await page.requests('lrclib')], []);
   const ids = async () => (await savedCards(page, 'Neon Harbor', { selected_data: ['release-date'] })).map(({ id }) => id);
   const cards = await ids();
@@ -84,7 +84,7 @@ test('Create: a reload right after loading keeps the playlist on screen', async 
   await page.reload();
   await page.until(() => testing.find('#song-list') || testing.find('#playlist-form'));
   assert.ok(await page.eval(() => Boolean(testing.find('#song-list'))));
-}, { todo: 'the address stays /create/?new=1, so a reload shows the empty form' });
+});
 
 test('Create: search and filters limit the list and Select all', async page => {
   await page.loadPlaylist();
@@ -125,6 +125,7 @@ test('Create: edits are checked, saved and kept', async page => {
   });
   for (const [field, text, problem, old] of [
     ['@Song 1 name', '', 'Song titles cannot be empty', 'Neon Harbour'],
+    ['@Song 1 release date', '13/1999', 'a year (YYYY) or a date (MM/YYYY)', '11/1983'],
     ['@Song 1 song length', '99', 'a duration in m:ss format', '3:59'],
     ['@Song 1 Streams', '-5', 'a non-negative whole number', '1234567']
   ]) {
@@ -143,7 +144,46 @@ test('Create: an artist entered while the previous edit is being saved is kept',
   await page.fill({ '@Song 1 name': 'Neon Harbour', '@Song 1 artist': 'New Artist', '@Song 1 release date': '1980' });
   const [{ artists }] = await savedCards(page, 'Neon Harbour', { release_date: '1980' });
   assert.deepEqual(artists, ['New Artist']);
-}, { todo: 'the finished save writes the old artist back into the song, so the new one is lost' });
+});
+
+test('Create: an edit that could not be saved is sent again after a reload', async page => {
+  page.allowErrors(/Supabase|card database/);
+  await page.loadPlaylist();
+  await page.open(`${SAVED}&mock=dberror`);
+  await page.fill({ '@Song 1 name': 'Neon Harbour' });
+  await page.see('Your change is kept in this browser', '[data-role="song-row"]');
+  await page.open(`${SAVED}&mock=ok`);
+  await savedCards(page, 'Neon Harbour', {});
+});
+
+test('Create: importing again keeps the design and the cards, also of a song that is there twice', async page => {
+  const load = async () => {
+    await page.open('/create/?new=1');
+    await page.eval(() => {
+      const answer = window.fetch;
+      window.fetch = async (...request) => {
+        const response = await answer(...request);
+        if (!String(request[0]).includes('/items')) return response;
+        const list = await response.json();
+        return Response.json(list.next ? list : { ...list, items: [...list.items, list.items[0]] });
+      };
+    });
+    await page.fill({ '#playlist-url': PLAYLIST_URL });
+    await page.click('#generate');
+    await waitForRows(page, SONGS + 1);
+  };
+  const songs = () => page.eval(() => JSON.parse(localStorage.getItem('chrono.playlistLibrary')).playlists[0].state.songs.map(({ id, isrc, title }) => ({ id, isrc, title })));
+  const pressed = () => page.eval(() => [...document.querySelectorAll('.toolbar-toggle')].map(button => button.ariaPressed));
+  await load();
+  await page.click('@Card design', '#color-mode', '#duplex-mode', '#spacing-mode');
+  await page.fill({ [`@Song ${SONGS} name`]: 'Twice' });
+  await savedCards(page, 'Twice', { is_black_and_white: true });
+  await page.open(SAVED);
+  const [before, design] = [await songs(), await pressed()];
+  assert.equal(new Set(before.map(({ id }) => id)).size, SONGS + 1);
+  await load();
+  assert.deepEqual([await songs(), await pressed()], [before, design]);
+});
 
 test('Create: one to eight datapoints, and own ones that can be added and deleted', async page => {
   await page.loadPlaylist();
@@ -258,9 +298,9 @@ test('Create: AI answers are merged only when they match the copied batch', asyn
   for (const wrong of [{ name: 'Neon Harbour' }, { artist: 'Someone' }, { id: 2 }, { year: 1983 }, { year: undefined }, { peak_chart_position: 0 }, otherBatch]) {
     await merge([fourth, { ...first, ...wrong }], 'Import stopped');
   }
-  assert.equal(await page.get('@Song 1 release date', 'value'), '6/1984');
+  assert.equal(await page.get('@Song 1 release date', 'value'), '06/1984');
   await merge(`\`\`\`json\n${JSON.stringify([first, fourth])}\n\`\`\``, 'Imported 2 selected data values across 2 songs.');
-  assert.deepEqual((await dates(page)).slice(0, 4), ['1983', '2/2001', '3/2019', '1967']);
+  assert.deepEqual((await dates(page)).slice(0, 4), ['1983', '02/2001', '03/2019', '1967']);
   await savedCards(page, 'Neon Harbor', { release_date: '1983', peak_chart_position: 7 });
 });
 
@@ -274,7 +314,7 @@ test('Create: release dates are looked up after a confirmation, one per second',
   await page.click('@Look up release years', '@Replace data');
   await page.shown('[role="progressbar"]');
   await page.see('Done: 4 songs updated, 1 without a match.', '#data-pull-status');
-  assert.deepEqual(await dates(page), ['11/1983', '2/2001', '3/2019', '1966', '9/1991', '4/2003', '12/1974', '8/2012']);
+  assert.deepEqual(await dates(page), ['11/1983', '02/2001', '03/2019', '1966', '09/1991', '04/2003', '12/1974', '08/2012']);
   const times = (await page.requests('musicbrainz')).map(({ time }) => time);
   assert.ok(times.slice(1).every((time, index) => time - times[index] > 990), `requests at ${times}`);
 });
@@ -292,7 +332,7 @@ test('Create: lookups report songs without a match and services that are down', 
   await lookUp('@Look up release years', 'Done: 0 songs updated, 2 could not be looked up.');
   await page.open(`${SAVED}&mock=nomatch`);
   await lookUp('@Look up release years', 'Done: 0 songs updated, 2 without a match.');
-  assert.deepEqual(await dates(page), ['6/1984', '2/2001']);
+  assert.deepEqual(await dates(page), ['06/1984', '02/2001']);
 });
 
 test('Create: Download makes a one-sided PDF and leaves the list alone', async page => {
@@ -353,6 +393,13 @@ test('Create: explains why a playlist did not load, and waits when Spotify is bu
     await page.see(message, '#status');
     await page.shown('#generate:enabled');
   }
+  // An account that is not on the allowlist can be exchanged.
+  await page.open('/create/?new=1&mock=unregistered');
+  await page.fill({ '#playlist-url': PLAYLIST_URL });
+  await page.click('#generate');
+  await page.see('This Spotify account is not approved for Chrono.', '#status');
+  await page.leave('@Use another account');
+  assert.match(await page.eval(() => location.search), /show_dialog=true/);
   await page.loadPlaylist('&mock=429');
   const [first, second] = await page.requests('/items');
   assert.ok(second.time - first.time >= 2000, 'Retry-After was ignored');
@@ -380,4 +427,18 @@ test('Create: signs in to Spotify again and then loads the playlist', async page
   await page.click('#generate', '#mock-approve');
   await waitForRows(page, SONGS);
   assert.doesNotMatch(await page.eval(() => location.search), /code=|state=/);
+});
+
+test('Create: says so when the browser storage is blocked', async page => {
+  await page.beforeLoad(() => ['getItem', 'setItem', 'removeItem'].forEach(name => {
+    const original = Storage.prototype[name];
+    Storage.prototype[name] = function (...args) {
+      if (!new Error().stack.includes('/dev/mocks.js')) throw new Error('blocked');
+      return original.apply(this, args);
+    };
+  }));
+  await page.open('/create/?new=1');
+  await page.fill({ '#playlist-url': PLAYLIST_URL });
+  await page.click('#generate');
+  await page.see('Browser storage is unavailable.', '#status');
 });

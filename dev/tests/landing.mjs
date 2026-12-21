@@ -38,7 +38,7 @@ test('Landing: lists imported playlists, opens and removes them', async page => 
   await page.leave('@Chrono Mock Mix');
   await page.shown('#song-list');
   await page.leave('@Back to home');
-  await page.click('@Remove Chrono Mock Mix');
+  await page.click('@Remove Chrono Mock Mix', '@Keep', '@Remove Chrono Mock Mix', '@Remove');
   await page.see('No imported playlists yet.');
   page.allowErrors(/playlist library/);
   await page.eval(() => localStorage.setItem('chrono.playlistLibrary', '{broken'));

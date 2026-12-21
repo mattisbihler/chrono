@@ -1,103 +1,50 @@
-// Shared create-page state and tiny DOM helpers used by every module.
+// The playlist on screen and everything the user chose for it. This is the only copy: the page is drawn
+// from it, and saved-playlist.js stores it in the browser. No DOM in here.
 
-export const $ = id => document.getElementById(id);
+import { CARD_FIELDS, customField } from '../js/card-fields.js';
+import { t } from '../js/i18n.js';
 
-// Text in the page language (js/i18n.js). User data is never passed through it.
-export const t = (key, params) => window.chronoI18n.t(key, params);
-
-// Page-wide messages (loading, Download) in the status line above the list.
-export function say(text) {
-  $('status').textContent = text;
-}
-
-// Messages about one control, in the status element (id) placed right below it.
-export function sayAt(id, text) {
-  $(id).textContent = text;
-}
-
-// Messages about one song (editing, preview) show inside its row. The list re-renders its
-// rows often, so the message remembers its song and placeRowMessage() puts it back.
-let rowMessageIndex = null;
-let rowStatusElement = null;
-
-// Kept as a reference: while the rows re-render, the element is briefly outside the document.
-function rowStatus() {
-  rowStatusElement ||= $('song-row-status');
-  return rowStatusElement;
-}
-
-function songRow(index) {
-  return document.querySelector(`#song-rows [data-role="song-row"][data-song-index="${index}"]`);
-}
-
-export function sayAtRow(index, text) {
-  if (text && !songRow(index)) {
-    // The row is filtered out or gone: fall back to the status line above the list.
-    clearRowMessage();
-    say(text);
-    return;
-  }
-  rowMessageIndex = text ? index : null;
-  placeRowMessage();
-  rowStatus().textContent = text;
-}
-
-// Clears the row message; with index, only if it belongs to that song (and has that text).
-export function clearRowMessage(index = null, text = null) {
-  const status = rowStatus();
-  if (index !== null && index !== rowMessageIndex) return;
-  if (text !== null && status.textContent !== text) return;
-  rowMessageIndex = null;
-  status.textContent = '';
-  placeRowMessage();
-}
-
-// After rendering the rows: move the row message into its song's row, or park it below the list.
-export function placeRowMessage() {
-  const status = rowStatus();
-  const row = rowMessageIndex === null ? null : songRow(rowMessageIndex);
-  if (row) {
-    if (status.parentElement !== row) row.append(status);
-    return;
-  }
-  if (rowMessageIndex !== null) {
-    rowMessageIndex = null;
-    status.textContent = '';
-  }
-  if (status.previousElementSibling !== $('song-rows')) $('song-rows').after(status);
-}
-
-export const config = {
-  // Set once by app.js; the literal lives there because deploy and dev tooling rewrite it.
-  cardUrlPrefix: ''
+export const DEFAULT_SETTINGS = {
+  monochrome: false,
+  duplex: false,
+  singleArtist: false,
+  cardSpacing: false,
+  yearOnly: true,
+  coverCard: false
 };
 
 export const state = {
-  songs: [],
+  // sessionId is the edit secret of the cards. id is null for playlists saved by very old versions.
   playlist: { id: null, sessionId: null, name: '', url: '' },
-  settings: {
-    monochrome: false,
-    duplex: false,
-    singleArtist: false,
-    cardSpacing: false,
-    yearOnly: true,
-    coverCard: false
-  },
+  // See songFromTrack() in spotify-playlist.js. unsaved: true while the database misses an edit of the song.
+  songs: [],
+  settings: { ...DEFAULT_SETTINGS },
   // The user's own datapoints: { key, name, icon }. Songs hold their values in customData[key].
   customTypes: [],
-  // Selection last saved to the playlist's cards (cardDataSignature), and whether values of
-  // custom datapoints are still only in this browser.
+  // IDs of the datapoints shown on card fronts.
+  selectedIds: ['release-date'],
+  // The selection the cards in the database have, and whether custom values are only in this browser
+  // because the database was too old for them. See card-sync.js.
   savedCardData: null,
   customDataUnsaved: false,
-  // Active list filters: card-data type id -> value ("release-date" holds the year filter).
+  // List filters: datapoint ID -> shown value ("release-date" holds the year).
   filters: {},
+  songSearch: '',
   distributionTypeId: 'release-date',
-  // The batch whose prompt was copied last: { selectedTypes, yearOnly, songIndices }.
-  aiPrompt: null,
-  // Bumped whenever another playlist becomes active, so stale async work can stop.
-  loadRevision: 0
+  // batch: position of its first song among the selected ones. prompt: the prompt copied last,
+  // { selectedTypeIds, yearOnly, songIndices }.
+  ai: { batchSize: 'all', batch: 0, prompt: null, response: '', responseVisible: false }
 };
 
-export function cardUrl(id) {
-  return `${config.cardUrlPrefix}${encodeURIComponent(id)}`;
-}
+// ---------- Datapoints ----------
+
+// The built-in ones, then the user's own, in card order.
+export const allFields = () => [...CARD_FIELDS, ...state.customTypes.map(customField)];
+export const findField = id => allFields().find(field => field.id === id);
+export const selectedFields = () => allFields().filter(field => state.selectedIds.includes(field.id));
+
+// Text keys of a built-in datapoint. The date has others while only years are shown.
+export const fieldKeys = field => (state.settings.yearOnly && field.yearOnly) || field;
+export const fieldLabel = field => (field.custom ? field.name : t(fieldKeys(field).labelKey));
+
+export const selectedSongs = () => state.songs.filter(song => song.selected);

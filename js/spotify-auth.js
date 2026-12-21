@@ -31,7 +31,15 @@ export function createAuth({ clientId: defaultClientId, authorizeUrl, redirectUr
   let redirecting = false;
   let refreshRequest = null;
 
-  const forget = () => secretKeys.forEach(key => store.remove(key));
+  // Back from Spotify without signing in, on the page as it was left: the next click must work at once.
+  globalThis.addEventListener?.('pageshow', event => {
+    if (event.persisted) redirecting = false;
+  });
+
+  // Not while a redirect runs: the page would lose what it needs to verify the return.
+  const forget = () => {
+    if (!redirecting) secretKeys.forEach(key => store.remove(key));
+  };
 
   // Tokens of another client ID are useless.
   const usedClientId = store.get(CLIENT_ID_USED_KEY) || defaultClientId;

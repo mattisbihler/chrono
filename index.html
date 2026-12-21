@@ -31,7 +31,7 @@
       </a>
     </section>
     <section class="playlist-library" aria-labelledby="playlist-library-heading">
-      <h2 id="playlist-library-heading" data-i18n="landing.imported">Imported playlists</h2>
+      <h2 id="playlist-library-heading" tabindex="-1" data-i18n="landing.imported">Imported playlists</h2>
       <p class="playlist-library-status" data-role="playlist-library-status" role="status" aria-live="polite" hidden></p>
       <ul class="playlist-library-list" data-role="playlist-library-list"></ul>
       <p class="playlist-library-empty" data-role="playlist-library-empty" data-i18n="landing.empty">No imported playlists yet.</p>
@@ -41,11 +41,13 @@
     <li class="playlist-library-row">
       <a class="playlist-library-open" data-role="playlist-open"></a>
       <button class="playlist-library-remove" data-role="playlist-remove" type="button" data-i18n="landing.remove">Remove</button>
+      <div class="custom-data-confirm" data-role="playlist-confirm" role="group" hidden>
+        <p data-role="playlist-question"></p>
+        <button data-role="playlist-keep" type="button" data-i18n="custom.keep">Keep</button>
+        <button data-role="playlist-confirm-remove" type="button" data-i18n="landing.remove">Remove</button>
+      </div>
     </li>
   </template>
-  <script src="js/i18n.js" defer></script>
-  <script src="landing.js" defer></script>
-  <script src="js/card-renderer.js" defer></script>
-  <script src="landing-fan.js" defer></script>
+  <script type="module" src="landing.js"></script>
 </body>
 </html>

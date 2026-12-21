@@ -115,7 +115,7 @@
   --timeline-height: 120px;
   --timeline-table-height: 152px; /* with the team name */
   --timeline-card-size: 64px;   /* cards in the middle grow to 1.75 times this, see play/timeline.js */
-  --timeline-strip-height: 116px;
+  --timeline-strip-height: 120px; /* the largest card and the frame around a new one */
   --result-frame-width: 6px;
 
   /* Song cards (on screen and in print) */
@@ -382,8 +382,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text-muted);
   font-size: var(--font-size-small);
 }
-/* A failed Remove shows its message below that playlist row. */
-.playlist-library-row .playlist-library-status { grid-column: 1 / -1; }
+/* The question before removing, and the message of a failed Remove, are below that playlist. */
+.playlist-library-row .custom-data-confirm, .playlist-library-row .playlist-library-status { grid-column: 1 / -1; }
 
 /* ==========================================================================
    4. Play page
@@ -519,6 +519,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   grid-template-columns: 1fr auto;
   gap: var(--space-2) var(--space-3);
   text-align: left;
+}
+/* Next to the button, the name of the device would be cut off. */
+@media (max-width: 479px) {
+  .device-picker { grid-template-columns: minmax(0, 1fr); }
 }
 .play-settings { flex: 1; display: flex; flex-direction: column; }
 .play-settings-content { justify-content: flex-start; gap: var(--space-3); padding-top: var(--space-5); }
@@ -775,6 +779,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: flex;
   align-items: flex-end;
   gap: var(--space-1);
+  padding-bottom: var(--space-1); /* for the frame around a new card */
   overflow: hidden; /* moved by play/timeline.js */
   touch-action: pan-y;
   user-select: none;
@@ -827,6 +832,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
     font-size: var(--icon-size);
   }
   .timeline:not(.is-open) .timeline-step { visibility: hidden; }
+}
+/* Keeps the buttons away from the edges of the window. */
+@media (any-hover: hover) and (any-pointer: fine) and (min-width: 700px) {
+  .timelines { margin: var(--space-0) calc(50% - min(50vw - var(--space-page), var(--container-max))); }
 }
 
 /* Tablet on the table: one timeline on every side, and the card faces the team whose turn it is. */
@@ -1039,6 +1048,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 /* Play and Download sit together; the padding keeps the title centered against the Back button. */
 .create-toolbar-primary .toolbar-download + .toolbar-download { margin-left: var(--space-0); }
 .create-toolbar-primary .create-playlist-title { padding-left: calc(var(--control-height) + var(--space-2)); }
+/* Narrow phones: the name needs the room more than it needs to be centered. */
+@media (max-width: 359px) {
+  .create-toolbar-primary .create-playlist-title { padding-left: var(--space-0); }
+}
 .create-toolbar-primary .toolbar-download:hover { border-color: var(--border-hover); }
 
 .playlist-form { display: grid; gap: var(--space-3); }
@@ -1126,6 +1139,13 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2) var(--space-3);
+}
+/* Where two columns are too narrow, the names would run under the lookup buttons. German ones are longer. */
+@media (max-width: 369px) {
+  .card-data-option-list { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 454px) {
+  .card-data-option-list:lang(de) { grid-template-columns: minmax(0, 1fr); }
 }
 .card-data-option {
   min-width: 0;
@@ -1222,7 +1242,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text-muted);
 }
 .custom-data-remove:hover { color: var(--text); }
-.custom-data-add, .custom-data-actions button, .custom-data-confirm button {
+.custom-data-add, .custom-data-actions button, .custom-data-confirm button, .data-pull-progress button {
   min-height: var(--space-10);
   padding: var(--space-2);
   background: var(--surface);
@@ -1352,6 +1372,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text);
   appearance: none;
 }
+.song-search:placeholder-shown { padding-right: var(--space-1); } /* no Clear button yet */
 .song-search:focus { border-color: var(--border-hover); }
 .song-search::placeholder { color: var(--text-muted); }
 .song-search-wrap { min-width: 0; position: relative; }

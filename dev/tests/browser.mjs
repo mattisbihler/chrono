@@ -183,6 +183,8 @@ async function newPage({ language = 'en-US', userAgent = '' }) {
       await call('Page.navigate', { url: 'about:blank' }); // so that another #hash also loads the page
       await page.leave(() => call('Page.navigate', { url: ORIGIN + path }));
     },
+    // Runs a function in every page opened from now on, before the scripts of the app.
+    beforeLoad: run => call('Page.addScriptToEvaluateOnNewDocument', { source: `(${run})()` }),
     reload: () => page.leave(() => call('Page.reload')),
     // Runs an action, or clicks a target, that loads another page, and waits for that page.
     async leave(action) {

@@ -145,7 +145,7 @@
         <a class="back" href="#play" data-role="play-settings-back" aria-label="Back to play" title="Back to play" data-i18n-aria-label="common.backPlay" data-i18n-title="common.backPlay">
           <span class="material-symbols-sharp" aria-hidden="true">arrow_back</span>
         </a>
-        <h1 class="play-settings-title" data-i18n="common.playSettings">Play settings</h1>
+        <h2 class="play-settings-title" data-i18n="common.playSettings">Play settings</h2>
       </header>
       <div class="page-content play-settings-content">
         <div class="game-options-slot" data-role="game-settings-slot" hidden></div>
@@ -170,7 +170,7 @@
           <p class="status" data-role="motion-status" role="status" aria-live="polite"></p>
         </div>
         <div class="settings-group clip-picker" role="group" aria-labelledby="clip-title">
-          <h2 class="settings-title" id="clip-title" data-i18n="settings.playLength">Play length</h2>
+          <h3 class="settings-title" id="clip-title" data-i18n="settings.playLength">Play length</h3>
           <label class="settings-toggle">
             <input data-role="whole-song" type="checkbox" checked>
             <span data-i18n="settings.wholeSong">Whole song</span>
@@ -197,7 +197,7 @@
         <a class="back" href="#play" data-role="fix-back" aria-label="Back to play" title="Back to play" data-i18n-aria-label="common.backPlay" data-i18n-title="common.backPlay">
           <span class="material-symbols-sharp" aria-hidden="true">arrow_back</span>
         </a>
-        <h1 class="play-settings-title" id="fix-title" data-i18n="fix.title">Fix card</h1>
+        <h2 class="play-settings-title" id="fix-title" data-i18n="fix.title">Fix card</h2>
       </header>
       <form class="page-content play-settings-content" data-role="fix-form" novalidate>
         <div class="settings-group">
@@ -228,17 +228,6 @@
     <canvas id="canvas" hidden></canvas>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="../js/i18n.js" defer></script>
-  <script src="../js/supabase.js" defer></script>
-  <script src="../js/card-renderer.js" defer></script>
-  <script src="fix-card.js" defer></script>
-  <script src="motion.js" defer></script>
-  <script src="error-sound.js" defer></script>
-  <script src="scanner.js" defer></script>
-  <script src="card-preview.js" defer></script>
-  <script src="game-logic.js" defer></script>
-  <script src="timeline.js" defer></script>
-  <script src="game.js" defer></script>
-  <script src="app.js" defer></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

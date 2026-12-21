@@ -1,5 +1,6 @@
 // Unit tests of the shared modules in js/, without a browser: node --test dev/tests/unit.test.mjs
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { beforeEach, test } from 'node:test';
 
 // In-memory localStorage and sessionStorage, installed before the modules use them.
@@ -209,6 +210,15 @@ test('storage works from memory only while it is blocked', () => {
   assert.equal(localStore.set('key', 'saved'), true);
   localStorage.setItem('key', 'newer');
   assert.equal(localStore.get('key'), 'newer');
+});
+
+// ---------- i18n.js ----------
+
+test('every text exists in English and German', async () => {
+  const source = await readFile(new URL('../../js/i18n.js', import.meta.url), 'utf8');
+  const [english, german] = source.split('\n  de: {').map(part => [...part.matchAll(/^    '([^']+)':/gm)].map(([, key]) => key));
+  assert.ok(english.length > 300);
+  assert.deepEqual(german, english);
 });
 
 // ---------- spotify-auth.js and spotify-api.js ----------

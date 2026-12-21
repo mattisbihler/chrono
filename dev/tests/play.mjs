@@ -43,6 +43,39 @@ test('Play: scans one card after the other', async page => {
   assert.doesNotMatch(await names(page), /Dust and Copper/);
 });
 
+test('Play: Next does not wait for Spotify, and the last song cannot disturb the next one', async page => {
+  await page.open(`${CARD}&mockcam=MockCard03`);
+  await musicShown(page);
+  await page.eval(() => {
+    const { fetch } = window;
+    window.fetch = async (url, options) => {
+      if (String(url).includes('/pause')) await new Promise(done => setTimeout(done, 3000)).then(() => { window.isPaused = true; });
+      return fetch(url, options);
+    };
+  });
+  await page.click('@Next Card');
+  await page.shown('#scan');
+  assert.equal(await page.eval(() => window.isPaused), undefined);
+  await waitForCard(page, 'MockCard03');
+  assert.equal(await page.eval(() => window.isPaused), true); // sent in order, so the new song is not paused
+  assert.equal(await page.eval(() => document.getElementById('play').hidden), false);
+});
+
+test('Play: a song that does not start is not scanned again and again', async page => {
+  expectPlaybackErrors(page);
+  await page.beforeLoad(() => { // the code of a plain Spotify song stays in view of the camera
+    window.BarcodeDetector = class {
+      static async getSupportedFormats() { return ['qr_code']; }
+      async detect() { return [{ rawValue: 'https://open.spotify.com/track/MockTrack0000000000001' }]; }
+    };
+  });
+  await page.open('/play/?mock=403');
+  await page.see('Spotify Premium is required for playback.', '#message');
+  await page.shown('#scan');
+  await new Promise(done => setTimeout(done, 2500));
+  assert.equal((await page.requests('/me/player/devices')).length, 1); // looks for the device once
+});
+
 test('Play: explains unknown cards, a missing camera, database and Premium', async page => {
   page.allowErrors(/Chrono card|Spotify/);
   for (const [address, message] of [
@@ -142,9 +175,9 @@ test('Play: a card whose song is gone can be fixed in the browser that made it',
   await page.click('@Save and play');
   await page.shown('@Pause');
   const card = await page.eval(wanted => JSON.parse(localStorage.getItem('chrono.mock.supabase.cards')).find(item => item.id === wanted), id);
-  assert.deepEqual([card.spotify_id, card.title, card.release_date], ['MockTrack0000000000005', 'Neon Harbor', '9/1991']);
+  assert.deepEqual([card.spotify_id, card.title, card.release_date], ['MockTrack0000000000005', 'Neon Harbor', '09/1991']);
   await page.open('/create/?playlist=MockPlaylist01');
-  assert.equal(await page.get('@Song 1 release date', 'value'), '9/1991');
+  assert.equal(await page.get('@Song 1 release date', 'value'), '09/1991');
 });
 
 test('Settings: the chosen device plays, and Back returns to the card', async page => {
@@ -163,6 +196,24 @@ test('Settings: the chosen device plays, and Back returns to the card', async pa
   await page.open(CARD);
   await page.shown('@Pause');
   assert.match((await plays(page))[0].url, /device_id=mock-phone/);
+});
+
+test('Settings: stay open while a card loads and starts', async page => {
+  await page.open(`${CARD}&mock=slow`);
+  await page.click('@Play settings');
+  await waitForPlays(page, 1);
+  await page.until(() => !document.getElementById('play-settings').hidden && document.getElementById('pause-icon').textContent === 'pause');
+  await page.click('@Back to play');
+  await page.shown('@Pause');
+  await waitForCard(page, 'MockCard01');
+});
+
+test('Settings: closed while a card loads, they leave no camera running behind the card', async page => {
+  await page.open(`${CARD}&mock=slow&mockcam=nonsense`);
+  await page.click('@Play settings', '@Back to play');
+  await page.shown('@Pause');
+  assert.equal(await page.eval(() => document.getElementById('video').srcObject), null);
+  await page.hidden('#scan');
 });
 
 test('Settings: a play length stops the song, and Play starts it again', async page => {
@@ -201,6 +252,9 @@ test('Settings: the music waits until the phone is turned over', async page => {
   await page.eval(() => localStorage.removeItem('chrono.flipToPlay'));
   await turnOn('motionpermission');
   await page.see('Your browser needs your permission', '#message'); // forgotten since the settings page
+  await page.click('@Play settings'); // loads the devices, which must not remove the question on the card
+  await page.until(() => document.getElementById('device-select').options.length > 2);
+  await page.click('@Back to play');
   await page.click('@Allow motion sensor');
   await turnPhoneOver();
   await page.open(`${CARD}&mock=motiondenied`);

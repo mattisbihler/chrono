@@ -34,9 +34,11 @@ export function findPlaylist(id) {
 }
 
 // Adds the playlist or replaces it in its place. Throws when it cannot be saved.
-export function savePlaylist({ id, name, state }) {
+// onlyReplace: does nothing when the playlist is not in the library any more.
+export function savePlaylist({ id, name, state }, { onlyReplace = false } = {}) {
   const library = readLibrary();
   const index = library.playlists.findIndex(entry => entry?.id === id);
+  if (index < 0 && onlyReplace) return;
   library.playlists.splice(index < 0 ? library.playlists.length : index, 1, { id, name, state });
   writeLibrary(library);
 }

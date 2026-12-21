@@ -1,475 +1,257 @@
-// The song list: rows with editable card data, search, filters and the distribution chart.
+// The song list: one row per song with fields that can be edited in place.
 
-import {
-  CUSTOM_DATA_LIMITS, RELEASE_DATE_TYPE, cardDataTypes, dataPointValue, findCardDataType, selectedCardDataTypes
-} from './card-data.js';
+import { CUSTOM_DATA_LIMITS, fieldValue, setFieldValue } from '../js/card-fields.js';
+import { $, role } from '../js/dom.js';
+import { splitArtists } from '../js/format.js';
+import { t } from '../js/i18n.js';
 import { scheduleCardPreview } from './card-preview.js';
-import { saveCard } from './cards-db.js';
-import { formatDuration, parseDuration, splitArtists } from './format.js';
+import { saveSong } from './card-sync.js';
+import { initFilters, renderFilters, visibleSongs } from './filters.js';
+import { clearRowMessage, placeRowMessage, sayAtRow } from './messages.js';
 import {
   cancelPreload, preloadPreview, refreshPreviewButtons, togglePreview, warmPreviewPlayer
 } from './preview-player.js';
-import { $, clearRowMessage, placeRowMessage, sayAtRow, state, t } from './state.js';
-import { scheduleSave } from './storage.js';
-import { invalidateAiPrompt, renderAiBatches } from './ai-prompt.js';
+import { fieldKeys, fieldLabel, findField, selectedFields, state } from './state.js';
 
-// Stored filter value for missing data; shown in the page language.
-const UNKNOWN = 'Unknown';
-const valueLabel = value => (value === UNKNOWN ? t('common.unknown') : value);
+let onSelectionChange = () => {};
+// The last valid value the user left a field with. Invalid text goes back to it.
+const committedValues = new WeakMap(); // input -> value
 
-// ---- Filters -------------------------------------------------------------
+// ---------- Editable fields ----------
 
-function matchesFilters(song) {
-  return Object.entries(state.filters).every(([typeId, value]) => {
-    const type = findCardDataType(typeId);
-    return type && dataPointValue(song, type) === value;
-  });
+// What an input edits: value(song), text(song), set(song, value), and parse(text, committed), which returns
+// undefined for invalid text. problem(number) is the message for that.
+const TITLE = {
+  value: song => song.title,
+  text: song => song.title,
+  set: (song, title) => { song.title = title; },
+  parse: text => text.trim() || undefined,
+  problem: () => t('list.titleEmpty')
+};
+const ARTIST = {
+  value: song => song.artists,
+  text: song => song.artist,
+  set: (song, artists) => {
+    song.artists = artists;
+    song.artist = artists.join(', ');
+    song.primaryArtist = artists[0] ?? '';
+  },
+  // Names that contain a comma themselves stay together.
+  parse: splitArtists
+};
+
+const datapoint = field => ({
+  value: song => fieldValue(song, field),
+  text: song => field.toText(fieldValue(song, field)),
+  set: (song, value) => setFieldValue(song, field, value),
+  parse: field.parse,
+  problem: number => t('list.invalidValue', { number, label: fieldLabel(field), problem: t(field.problemKey) })
+});
+
+function editorOf(input) {
+  const { field } = input.dataset;
+  if (field === 'title') return TITLE;
+  return field === 'artist' ? ARTIST : datapoint(findField(field));
 }
 
-// Songs shown in the list (search and filters applied), with their playlist index.
-function visibleSongs() {
-  const search = $('song-search').value.trim().toLocaleLowerCase();
-  return state.songs
-    .map((song, index) => ({ song, index }))
-    .filter(({ song }) => matchesFilters(song) &&
-      (!search || `${song.title} ${song.artist}`.toLocaleLowerCase().includes(search)));
+// Shows the value of the song in its input.
+function showValue(input, song) {
+  const editor = editorOf(input);
+  input.value = input.defaultValue = editor.text(song);
+  committedValues.set(input, editor.value(song));
 }
 
-function sortedValues(values, type) {
-  return [...values].sort((a, b) => {
-    if (a === UNKNOWN) return 1;
-    if (b === UNKNOWN) return -1;
-    if (type.id === 'release-date') return Number(b) - Number(a);
-    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-  });
-}
+// ---------- Rows ----------
 
-function selectedCounts(type) {
-  const counts = new Map();
-  state.songs.filter(song => song.selected).forEach(song => {
-    const value = dataPointValue(song, type);
-    counts.set(value, (counts.get(value) || 0) + 1);
-  });
-  return counts;
-}
-
-function setFiltersOpen(open) {
-  const toggle = $('toggle-year-filters');
-  $('year-distribution').hidden = !open;
-  toggle.setAttribute('aria-expanded', String(open));
-  const label = t(open ? 'create.hideFilters' : 'create.showFilters');
-  toggle.setAttribute('aria-label', label);
-  toggle.title = label;
-}
-
-// Toggles a filter value; null clears the filter of that type.
-function applyFilter(typeId, value) {
-  if (value === null || state.filters[typeId] === value) delete state.filters[typeId];
-  else state.filters[typeId] = value;
-  setFiltersOpen(true);
-  renderDataViews();
-  renderSongRows();
-  scheduleSave();
-}
-
-function makeFilterButton(typeId, value, label, count, active) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'year-filter';
-  const valueLabel = document.createElement('span');
-  valueLabel.textContent = label;
-  const valueCount = document.createElement('span');
-  valueCount.className = 'year-filter-count';
-  valueCount.textContent = String(count);
-  button.append(valueLabel, valueCount);
-  button.setAttribute('aria-pressed', String(active));
-  button.addEventListener('click', () => applyFilter(typeId, value));
-  return button;
-}
-
-function makeFilterName(type) {
-  const name = document.createElement('span');
-  name.className = 'data-filter-name';
-  name.textContent = type.uiLabel(state.settings.yearOnly);
-  return name;
-}
-
-// One filter row: the datapoint's name and its values.
-function makeFilterGroup(type, selectedCount) {
-  const group = document.createElement('div');
-  group.className = 'data-filter-group';
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', type.uiLabel(state.settings.yearOnly));
-  const choices = document.createElement('div');
-  choices.className = 'year-distribution';
-  choices.dataset.filterChoices = type.id;
-  const counts = selectedCounts(type);
-  const values = sortedValues(new Set(state.songs.map(song => dataPointValue(song, type))), type);
-  const active = state.filters[type.id];
-  choices.append(makeFilterButton(
-    type.id, null, t(type.id === 'release-date' ? 'list.allYears' : 'list.all'), selectedCount, active === undefined
-  ));
-  values.forEach(value => choices.append(
-    makeFilterButton(type.id, value, valueLabel(value), counts.get(value) || 0, active === value)
-  ));
-  group.append(makeFilterName(type), choices);
-  return group;
-}
-
-// One row per selected datapoint, the release year first.
-function renderFilterGroups(types) {
-  const container = $('year-distribution');
-  const selectedCount = state.songs.filter(song => song.selected).length;
-  const scrolled = new Map([...container.querySelectorAll('[data-filter-choices]')]
-    .map(choices => [choices.dataset.filterChoices, choices.scrollLeft]));
-  container.replaceChildren(...types.map(type => makeFilterGroup(type, selectedCount)));
-  container.querySelectorAll('[data-filter-choices]').forEach(choices => {
-    choices.scrollLeft = scrolled.get(choices.dataset.filterChoices) || 0;
-  });
-}
-
-function renderDistributionChart(type) {
-  const title = type.uiLabel(state.settings.yearOnly);
-  const counts = selectedCounts(type);
-  const values = sortedValues(counts.keys(), type);
-  const maxCount = Math.max(1, ...counts.values());
-  const active = state.filters[type.id];
-  const rows = values.map(value => {
-    const count = counts.get(value);
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'year-chart-row';
-    row.setAttribute('aria-pressed', String(active === value));
-    row.setAttribute('aria-label', t('list.filterBy', { label: title, value: valueLabel(value), count }));
-    const label = document.createElement('span');
-    label.textContent = valueLabel(value);
-    const track = document.createElement('span');
-    track.className = 'year-chart-track';
-    const bar = document.createElement('span');
-    bar.className = 'year-chart-bar';
-    bar.style.setProperty('--pct', `${count / maxCount * 100}%`);
-    track.append(bar);
-    const countLabel = document.createElement('span');
-    countLabel.className = 'year-chart-count';
-    countLabel.textContent = String(count);
-    row.append(label, track, countLabel);
-    row.addEventListener('click', () => applyFilter(type.id, value));
-    return row;
-  });
-  const chart = $('data-chart');
-  const noSongs = t('list.noDistribution', { label: title });
-  if (!rows.length) {
-    const empty = document.createElement('p');
-    empty.className = 'year-chart-empty';
-    empty.textContent = noSongs;
-    rows.push(empty);
-  }
-  chart.replaceChildren(...rows);
-  chart.setAttribute('aria-label', values.length
-    ? t('list.distribution', {
-        label: title,
-        values: values.map(value => `${valueLabel(value)}: ${counts.get(value)}`).join(', ')
-      })
-    : noSongs);
-}
-
-// Rebuilt only when the options change: card data arriving in the background re-renders the
-// views, and replacing the options would close a selector the user has just opened.
-function renderDistributionSelector(types) {
-  const selector = $('distribution-type');
-  const options = types.map(type => new Option(type.uiLabel(state.settings.yearOnly), type.id));
-  const signature = list => JSON.stringify([...list].map(option => [option.value, option.text]));
-  if (signature(selector.options) !== signature(options)) selector.replaceChildren(...options);
-  selector.value = state.distributionTypeId;
-}
-
-// Distribution selector, chart and filter groups. The release year is always filterable.
-export function renderDataViews() {
-  const selectedTypes = selectedCardDataTypes();
-  const filterTypes = [RELEASE_DATE_TYPE, ...selectedTypes.filter(type => type !== RELEASE_DATE_TYPE)];
-  Object.keys(state.filters).forEach(typeId => {
-    if (!filterTypes.some(type => type.id === typeId)) delete state.filters[typeId];
-  });
-
-  if (!selectedTypes.some(type => type.id === state.distributionTypeId)) {
-    state.distributionTypeId = selectedTypes[0].id;
-  }
-  renderDistributionSelector(selectedTypes);
-  renderDistributionChart(findCardDataType(state.distributionTypeId));
-  renderFilterGroups(filterTypes);
-}
-
-// ---- Rows ----------------------------------------------------------------
-
-function updateSelectAllButton(visible) {
-  const button = $('toggle-visible-selection');
-  const allSelected = visible.length > 0 && visible.every(({ song }) => song.selected);
-  button.textContent = t(allSelected ? 'create.deselectAll' : 'create.selectAll');
-  button.setAttribute('aria-label', t(allSelected ? 'create.deselectAllLabel' : 'create.selectAllLabel'));
-  button.disabled = visible.length === 0;
-}
-
-function makeInput({ field, value, label, placeholder = '', inputMode = 'text' }) {
+function makeInput(song, field, { label, placeholder, inputMode = 'text' }) {
   const input = document.createElement('input');
   input.type = 'text';
   input.inputMode = inputMode;
-  input.defaultValue = value; // last committed value, restored after invalid input
   input.placeholder = placeholder;
   input.dataset.field = field;
   input.setAttribute('aria-label', label);
+  showValue(input, song);
   return input;
 }
 
-function makeDataEditor(type, song, index) {
-  const label = type.uiLabel(state.settings.yearOnly);
-  const field = document.createElement('div');
-  field.className = 'song-data-field';
+const LABEL_KEYS = { 'release-date': 'list.songReleaseDate', duration: 'list.songLength' };
+
+function makeDatapoint(song, field, number) {
+  const label = fieldLabel(field);
   const icon = document.createElement('span');
   icon.className = 'song-data-field-icon material-symbols-sharp';
   icon.setAttribute('role', 'img');
   icon.setAttribute('aria-label', label);
-  icon.textContent = type.symbol;
-
-  let input;
-  if (type.id === 'release-date') {
-    input = makeInput({
-      field: type.id,
-      value: song.releaseDate,
-      label: t('list.songReleaseDate', { number: index + 1 }),
-      placeholder: t(state.settings.yearOnly ? 'data.yearPlaceholder' : 'data.datePlaceholder')
-    });
-    input.classList.add('song-date');
-    input.dataset.role = 'song-date';
-  } else if (type.id === 'duration') {
-    input = makeInput({
-      field: type.id,
-      value: formatDuration(song.durationMs),
-      label: t('list.songLength', { number: index + 1 }),
-      placeholder: t('data.lengthPlaceholder')
-    });
-  } else if (type.custom) {
-    input = makeInput({
-      field: type.id,
-      value: type.format(song),
-      label: t('list.songField', { number: index + 1, label }),
-      placeholder: label
-    });
-    input.maxLength = CUSTOM_DATA_LIMITS.value;
-  } else {
-    const value = song[type.property];
-    input = makeInput({
-      field: type.id,
-      value: value == null ? '' : String(value),
-      label: t('list.songField', { number: index + 1, label }),
-      placeholder: type.editor.placeholder(),
-      inputMode: type.editor.decimal ? 'decimal' : 'numeric'
-    });
-  }
-  field.append(icon, input);
-  return field;
+  icon.textContent = field.icon;
+  const input = makeInput(song, field.id, {
+    label: t(LABEL_KEYS[field.id] ?? 'list.songField', { number, label }),
+    placeholder: field.custom ? label : t(fieldKeys(field).placeholderKey),
+    inputMode: field.inputMode
+  });
+  if (field.custom) input.maxLength = CUSTOM_DATA_LIMITS.value;
+  const element = document.createElement('div');
+  element.className = 'song-data-field';
+  element.append(icon, input);
+  return element;
 }
 
-function makeRow(song, index, types) {
+const showIncludeLabel = (row, song) =>
+  role('song-include', row).setAttribute('aria-label', t('list.include', { title: song.title }));
+
+function makeRow({ song, index }) {
+  const number = index + 1;
   const row = $('song-row-template').content.firstElementChild.cloneNode(true);
   row.dataset.songIndex = String(index);
-  const include = row.querySelector('[data-role="song-include"]');
-  include.checked = song.selected;
-  include.setAttribute('aria-label', t('list.include', { title: song.title }));
-  const titleInput = makeInput({
-    field: 'title',
-    value: song.title,
-    label: t('list.songName', { number: index + 1 }),
-    placeholder: t('list.titlePlaceholder')
+  role('song-preview', row).dataset.songIndex = String(index);
+  role('song-include', row).checked = song.selected;
+  showIncludeLabel(row, song);
+  const title = makeInput(song, 'title', {
+    label: t('list.songName', { number }), placeholder: t('list.titlePlaceholder')
   });
-  titleInput.classList.add('song-title-input');
-  row.querySelector('[data-role="song-fields"]').append(
-    titleInput,
-    makeInput({
-      field: 'artist',
-      value: song.artist,
-      label: t('list.songArtist', { number: index + 1 }),
-      placeholder: t('list.artistPlaceholder')
-    })
-  );
-  row.querySelector('[data-role="song-data-fields"]').append(...types.map(type => makeDataEditor(type, song, index)));
-  row.querySelector('[data-role="song-preview"]').dataset.songIndex = String(index);
+  title.classList.add('song-title-input');
+  role('song-fields', row).append(title, makeInput(song, 'artist', {
+    label: t('list.songArtist', { number }), placeholder: t('list.artistPlaceholder')
+  }));
+  role('song-data-fields', row).append(...selectedFields().map(field => makeDatapoint(song, field, number)));
   return row;
 }
 
-export function renderSongRows() {
-  $('clear-song-search').hidden = !$('song-search').value;
+function renderSelectAll() {
   const visible = visibleSongs();
-  const types = selectedCardDataTypes();
-  $('song-rows').replaceChildren(...visible.map(({ song, index }) => makeRow(song, index, types)));
+  const button = $('toggle-visible-selection');
+  const allSelected = visible.length > 0 && visible.every(({ song }) => song.selected);
+  button.textContent = t(allSelected ? 'create.deselectAll' : 'create.selectAll');
+  button.setAttribute('aria-label', t(allSelected ? 'create.deselectAllLabel' : 'create.selectAllLabel'));
+  button.disabled = !visible.length;
+}
+
+function renderRows() {
+  $('song-rows').replaceChildren(...visibleSongs().map(makeRow));
   placeRowMessage();
   warmPreviewPlayer();
   refreshPreviewButtons();
-  updateSelectAllButton(visible);
+  renderSelectAll();
   scheduleCardPreview();
 }
 
 export function renderSongList() {
-  renderDataViews();
-  renderSongRows();
+  renderFilters();
+  renderRows();
 }
 
-// After songs changed in the background: re-renders unless the user is in a field of the list.
+// After songs changed in the background. While the user is in a field, the rows stay as they are and only
+// show the new values, except in a field with text that was not accepted yet.
 export function refreshSongList() {
-  renderDataViews();
-  if (!$('song-rows').contains(document.activeElement)) renderSongRows();
-  else scheduleCardPreview();
-}
-
-function setArtist(song, text) {
-  song.artist = text;
-  song.artists = splitArtists(text);
-  song.primaryArtist = song.artists[0] || '';
-}
-
-// Parses an edited field into the song. Returns an error expectation for invalid input.
-function commitField(song, type, text) {
-  if (type.id === 'release-date') {
-    song.dateEdited = true;
-    song.releaseDate = text;
-    return null;
+  const rows = $('song-rows');
+  if (!rows.contains(document.activeElement)) {
+    renderSongList();
+    return;
   }
-  if (type.id === 'duration') {
-    if (!text) song.durationMs = null;
-    else if (parseDuration(text) === null) return t('list.problemDuration');
-    else song.durationMs = parseDuration(text);
-    return null;
-  }
-  if (type.custom) {
-    const { [type.id]: previous, ...rest } = song.customData || {};
-    song.customData = text ? { ...rest, [type.id]: text } : rest;
-    return null;
-  }
-  const decimal = type.editor.decimal === true;
-  if (!text) song[type.property] = null;
-  else if ((decimal ? /^\d+(?:\.\d+)?$/ : /^\d+$/).test(text)) song[type.property] = Number(text);
-  else return t(decimal ? 'list.problemNumber' : 'list.problemWholeNumber');
-  return null;
-}
-
-function rowSong(element) {
-  const row = element.closest('[data-role="song-row"]');
-  const index = Number(row?.dataset.songIndex);
-  return { index, song: state.songs[index] };
-}
-
-// Live updates while typing, so the card preview follows the text.
-function onRowInput(event) {
-  const input = event.target;
-  const { song } = rowSong(input);
-  if (!song) return;
-  if (input.dataset.field === 'title') song.title = input.value;
-  else if (input.dataset.field === 'artist') setArtist(song, input.value);
-  else if (input.dataset.field === 'release-date') {
-    song.dateEdited = true;
-    song.releaseDate = input.value.trim();
-  }
+  renderFilters();
+  rows.querySelectorAll('input[data-field]').forEach(input => {
+    const isBeingEdited = input === document.activeElement && input.value !== input.defaultValue;
+    if (!isBeingEdited) showValue(input, rowOf(input).song);
+  });
   scheduleCardPreview();
 }
 
-function onRowChange(event) {
-  const input = event.target;
-  const { index, song } = rowSong(input);
-  if (!song) return;
+// ---------- Editing ----------
 
-  if (input.dataset.role === 'song-include') {
-    song.selected = input.checked;
-    invalidateAiPrompt(t('ai.batchChanged'));
-    renderAiBatches();
-    renderDataViews();
-    updateSelectAllButton(visibleSongs());
+function rowOf(element) {
+  const row = element.closest('[data-role="song-row"]');
+  const index = Number(row.dataset.songIndex);
+  return { row, index, song: state.songs[index] };
+}
+
+// Puts the text of an input into the song. Invalid text brings back the committed value; returns false then.
+function applyText(input, song) {
+  const editor = editorOf(input);
+  const committed = committedValues.get(input);
+  const value = editor.parse(input.value, committed);
+  editor.set(song, value === undefined ? committed : value);
+  return value !== undefined;
+}
+
+// While typing, the song already takes every valid text: the card preview follows, and nothing is
+// lost when the page is closed before the user leaves the field.
+function onInput({ target: input }) {
+  if (!input.dataset.field) return;
+  const { song } = rowOf(input);
+  applyText(input, song);
+  song.unsaved = true;
+  scheduleCardPreview();
+}
+
+function onChange({ target: input }) {
+  if (input.dataset.role === 'song-include') onInclude(input);
+  else if (input.dataset.field) commitField(input);
+}
+
+function onInclude(input) {
+  rowOf(input).song.selected = input.checked;
+  onSelectionChange();
+  renderFilters();
+  renderSelectAll();
+  scheduleCardPreview();
+}
+
+function commitField(input) {
+  const { row, index, song } = rowOf(input);
+  const isValid = applyText(input, song);
+  showValue(input, song);
+  if (!isValid) {
+    sayAtRow(index, editorOf(input).problem(index + 1));
     scheduleCardPreview();
     return;
   }
-
-  const text = input.value.trim();
-  const field = input.dataset.field;
-  if (field === 'title') {
-    if (!text) {
-      // Card titles cannot be empty: keep the last saved title.
-      song.title = input.value = input.defaultValue;
-      sayAtRow(index, t('list.titleEmpty'));
-      scheduleCardPreview();
-      return;
-    }
-    song.title = text;
-  } else if (field === 'artist') {
-    setArtist(song, text);
-  } else {
-    const type = findCardDataType(field);
-    const problem = commitField(song, type, text);
-    if (problem) {
-      input.value = input.defaultValue;
-      sayAtRow(index, t('list.invalidValue', {
-        number: index + 1, label: type.uiLabel(state.settings.yearOnly), problem
-      }));
-      return;
-    }
-  }
-  input.defaultValue = input.value;
   clearRowMessage(index);
-
-  renderDataViews();
-  const stillVisible = visibleSongs().some(item => item.index === index);
-  if (stillVisible) scheduleCardPreview();
-  else renderSongRows();
-  saveCard(song, text => sayAtRow(index, text));
-}
-
-function onRowClick(event) {
-  const button = event.target.closest('[data-role="song-preview"]');
-  if (button) togglePreview(Number(button.dataset.songIndex));
-}
-
-// Hover, focus or a press on a play button loads its song early, so the click starts it faster.
-function onRowPreviewIntent(event) {
-  const button = event.target.closest('[data-role="song-preview"]');
-  if (button) preloadPreview(Number(button.dataset.songIndex), event.type === 'pointerdown');
-  else if (event.type !== 'pointerdown') cancelPreload();
-}
-
-export function initSongList() {
-  const rows = $('song-rows');
-  rows.addEventListener('input', onRowInput);
-  rows.addEventListener('change', onRowChange);
-  rows.addEventListener('click', onRowClick);
-  ['pointerover', 'focusin', 'pointerdown'].forEach(type => rows.addEventListener(type, onRowPreviewIntent));
-
-  $('song-search').addEventListener('input', renderSongRows);
-  $('clear-song-search').addEventListener('click', () => {
-    $('song-search').value = '';
-    renderSongRows();
-    $('song-search').focus();
-  });
-  $('toggle-visible-selection').addEventListener('click', () => {
-    const visible = visibleSongs();
-    const select = visible.some(({ song }) => !song.selected);
-    visible.forEach(({ song }) => { song.selected = select; });
-    invalidateAiPrompt(t('ai.batchChanged'));
-    renderAiBatches();
-    renderSongList();
-  });
-  $('toggle-year-filters').addEventListener('click', () => {
-    setFiltersOpen($('year-distribution').hidden);
-  });
-  $('distribution-type').addEventListener('change', event => {
-    state.distributionTypeId = event.currentTarget.value;
-    renderDataViews();
-  });
-}
-
-// Filters of types that no longer exist are dropped when a saved state is restored.
-export function sanitizeFilters(yearFilter, dataFilters) {
-  const filters = {};
-  if (typeof yearFilter === 'string') filters['release-date'] = yearFilter;
-  if (dataFilters && typeof dataFilters === 'object' && !Array.isArray(dataFilters)) {
-    Object.entries(dataFilters).forEach(([typeId, value]) => {
-      if (cardDataTypes().some(type => type.id === typeId) && typeof value === 'string') filters[typeId] = value;
-    });
+  showIncludeLabel(row, song);
+  refreshPreviewButtons();
+  renderFilters();
+  if (!visibleSongs().some(item => item.index === index)) {
+    // The song no longer matches the filter. The other rows stay, and with them the keyboard focus.
+    row.remove();
+    placeRowMessage();
+    renderSelectAll();
   }
-  return filters;
+  scheduleCardPreview();
+  saveSong(song, text => sayAtRow(index, text));
+}
+
+function toggleVisibleSongs() {
+  const visible = visibleSongs();
+  const selected = visible.some(({ song }) => !song.selected);
+  visible.forEach(({ song }) => { song.selected = selected; });
+  onSelectionChange();
+  renderSongList();
+}
+
+// ---------- Song previews ----------
+
+const previewIndex = event => {
+  const button = event.target.closest('[data-role="song-preview"]');
+  return button && Number(button.dataset.songIndex);
+};
+
+// Hover, focus or the start of a press loads the song early, so the click starts it faster.
+function onPreviewIntent(event) {
+  const index = previewIndex(event);
+  const isPress = event.type === 'pointerdown';
+  if (index !== null) preloadPreview(index, isPress);
+  else if (!isPress) cancelPreload();
+}
+
+// selectionChanged: runs when other songs are selected.
+export function initSongList(selectionChanged) {
+  onSelectionChange = selectionChanged;
+  initFilters(renderRows);
+  const rows = $('song-rows');
+  rows.addEventListener('input', onInput);
+  rows.addEventListener('change', onChange);
+  rows.addEventListener('click', event => {
+    const index = previewIndex(event);
+    if (index !== null) togglePreview(index);
+  });
+  ['pointerover', 'focusin', 'pointerdown'].forEach(type => rows.addEventListener(type, onPreviewIntent));
+  $('toggle-visible-selection').addEventListener('click', toggleVisibleSongs);
 }

@@ -11,8 +11,11 @@
 // - loadUri() navigates the iframe to a new embed page. 'ready' fires again when that page is
 //   loaded; play()/pause() sent meanwhile are queued by the API and sent after 'ready'.
 
-import { spotifyTrackIdFromUrl } from './format.js';
-import { $, clearRowMessage, say, sayAtRow, state, t } from './state.js';
+import { $ } from '../js/dom.js';
+import { spotifyTrackId } from '../js/format.js';
+import { t } from '../js/i18n.js';
+import { clearRowMessage, say, sayAtRow } from './messages.js';
+import { state } from './state.js';
 
 const READY_TIMEOUT = 20000;  // embed never became ready -> drop it so a tap can retry
 const LOAD_TIMEOUT = 20000;   // play was requested while the track was still loading
@@ -55,7 +58,7 @@ function sayPreview(text) {
 }
 
 function spotifyTrackUri(song) {
-  const trackId = song && (song.spotifyId || spotifyTrackIdFromUrl(song.url));
+  const trackId = song && (song.spotifyId || spotifyTrackId(song.url));
   return trackId ? `spotify:track:${trackId}` : '';
 }
 

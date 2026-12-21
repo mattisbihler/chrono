@@ -15,7 +15,7 @@ const OLD_SCHEMA_CODES = ['42703', 'PGRST204', 'PGRST202'];
 
 // code: a Postgres or PostgREST code ('PGRST116': no such card), or 'nodatabase', 'missingInserted',
 // 'invalidOwnership', 'invalidArtists'. message is English and may be shown as details.
-export class CardsError extends Error {
+class CardsError extends Error {
   constructor(code, message = code) {
     super(message);
     this.code = code;

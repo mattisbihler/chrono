@@ -1,9 +1,11 @@
 // The turnable previews in Card design: a song card and, when turned on, the cover card.
 
-import {
-  cardDrawingContext, cardPixelSize, drawCardBack, drawCardFront, drawCoverBack, drawCoverFront, loadCardIconFont
-} from './pdf.js';
-import { sayAt, state, t } from './state.js';
+import { pixelsForMillimeters } from '../js/card-renderer.js';
+import { role } from '../js/dom.js';
+import { t } from '../js/i18n.js';
+import { COVER, createCardPainter, loadCardIcons, printGrid } from './card-drawing.js';
+import { sayAt } from './messages.js';
+import { selectedSongs, state } from './state.js';
 
 const KEYBOARD_STEP_DEGREES = 30;
 const DRAG_DEGREES_PER_WIDTH = 200;
@@ -11,74 +13,60 @@ const DRAG_DEGREES_PER_WIDTH = 200;
 let renderId = 0;
 let frameRequest = 0;
 
-function makeFace(className, size, label) {
+function makeFace(side, label, draw) {
+  const size = pixelsForMillimeters(printGrid().cardSize);
   const canvas = document.createElement('canvas');
-  canvas.className = `card-preview-face ${className}`;
+  canvas.className = `card-preview-face card-preview-${side}`;
   canvas.width = size;
   canvas.height = size;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', label);
+  draw(canvas.getContext('2d', { alpha: false }), size);
   return canvas;
 }
 
-async function renderCardPreview() {
-  const scene = document.querySelector('[data-role="card-preview-scene"]');
-  const song = state.songs.find(item => item.selected) || state.songs[0];
-  const coverPreview = document.querySelector('[data-role="cover-preview"]');
-  const coverScene = document.querySelector('[data-role="cover-preview-scene"]');
+async function renderCardPreviews() {
   const currentRender = ++renderId;
-  coverPreview.hidden = !song || !state.settings.coverCard;
-  if (!song) {
-    scene.replaceChildren();
-    return;
-  }
+  const song = selectedSongs()[0] ?? state.songs[0];
+  const { coverCard } = state.settings;
+  role('cover-preview').hidden = !coverCard;
   try {
-    await loadCardIconFont();
+    await loadCardIcons(t('common.materialSymbols'));
     if (currentRender !== renderId) return;
-    const size = cardPixelSize();
-    const drawing = cardDrawingContext();
-    const playlistName = state.playlist.name;
-    const front = makeFace('card-preview-front', size,
-      t('create.previewFront', { playlist: playlistName, title: song.title, artist: song.artist }));
-    drawCardFront(front.getContext('2d', { alpha: false }), song, 0, 0, size, drawing);
-    const back = makeFace('card-preview-back', size, t('create.previewBack', { title: song.title, artist: song.artist }));
-    drawCardBack(back.getContext('2d', { alpha: false }), song, 0, 0, size, drawing);
-    scene.replaceChildren(front, back);
-    if (coverPreview.hidden) {
-      coverScene.replaceChildren();
-      return;
-    }
-    const coverFront = makeFace('card-preview-front', size, t('create.coverFront', { playlist: playlistName }));
-    drawCoverFront(coverFront.getContext('2d', { alpha: false }), 0, 0, size, drawing);
-    const coverBack = makeFace('card-preview-back', size, t('create.coverBack'));
-    drawCoverBack(coverBack.getContext('2d', { alpha: false }), 0, 0, size, drawing);
-    coverScene.replaceChildren(coverFront, coverBack);
+    const painter = createCardPainter();
+    const { title, artist } = song;
+    const playlist = state.playlist.name;
+    const makeFaces = (card, frontLabel, backLabel) => [
+      makeFace('front', frontLabel, (context, size) => painter.front(context, card, 0, 0, size)),
+      makeFace('back', backLabel, (context, size) => painter.back(context, card, 0, 0, size))
+    ];
+    role('card-preview-scene').replaceChildren(
+      ...makeFaces(song, t('create.previewFront', { playlist, title, artist }), t('create.previewBack', { title, artist }))
+    );
+    role('cover-preview-scene').replaceChildren(
+      ...(coverCard ? makeFaces(COVER, t('create.coverFront', { playlist }), t('create.coverBack')) : [])
+    );
+    sayAt('card-preview-status', '');
   } catch (error) {
+    if (currentRender !== renderId) return;
     console.error('Could not render the card preview.', error);
     sayAt('card-preview-status', t('common.error', { message: error.message }));
   }
 }
 
-// Redraws the preview once per frame at most (it is redrawn while typing).
+// Redraws the previews once per frame at most, because they change while the user types,
+// and only while Card design is open. Opening it draws them again.
 export function scheduleCardPreview() {
-  if (frameRequest) return;
-  frameRequest = requestAnimationFrame(() => {
+  frameRequest ||= requestAnimationFrame(() => {
     frameRequest = 0;
-    renderCardPreview();
+    if (state.songs.length && role('card-preview').closest('details').open) renderCardPreviews();
   });
 }
 
-// Drag horizontally (or hold an arrow key) to turn the card; release to return to the front.
-export function initCardPreviewInteraction() {
-  ['card-preview', 'cover-preview'].forEach(name => makeTurnable(
-    document.querySelector(`[data-role="${name}"]`),
-    document.querySelector(`[data-role="${name}-scene"]`)
-  ));
-}
-
+// Drag horizontally or hold an arrow key to turn the card; release to return to the front.
 function makeTurnable(preview, scene) {
   let pointerId = null;
-  let pointerStartX = 0;
+  let startX = 0;
   let keyboardAngle = 0;
   const setAngle = angle => scene.style.setProperty('--preview-angle', `${angle}deg`);
   const returnToFront = () => {
@@ -90,23 +78,18 @@ function makeTurnable(preview, scene) {
   const isArrowKey = event => event.key === 'ArrowLeft' || event.key === 'ArrowRight';
 
   preview.addEventListener('pointerdown', event => {
-    if (pointerId !== null) return;
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (pointerId !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
     pointerId = event.pointerId;
-    pointerStartX = event.clientX;
+    startX = event.clientX;
     preview.classList.add('is-dragging');
     preview.setPointerCapture(pointerId);
   });
   preview.addEventListener('pointermove', event => {
-    if (event.pointerId !== pointerId) return;
-    const degreesPerPixel = DRAG_DEGREES_PER_WIDTH / Math.max(preview.clientWidth, 1);
-    setAngle((event.clientX - pointerStartX) * degreesPerPixel);
+    if (event.pointerId === pointerId) setAngle((event.clientX - startX) * DRAG_DEGREES_PER_WIDTH / preview.clientWidth);
   });
-  const endDrag = event => {
+  ['pointerup', 'pointercancel'].forEach(type => preview.addEventListener(type, event => {
     if (event.pointerId === pointerId) returnToFront();
-  };
-  preview.addEventListener('pointerup', endDrag);
-  preview.addEventListener('pointercancel', endDrag);
+  }));
   preview.addEventListener('keydown', event => {
     if (!isArrowKey(event)) return;
     event.preventDefault();
@@ -118,4 +101,10 @@ function makeTurnable(preview, scene) {
     if (isArrowKey(event)) returnToFront();
   });
   preview.addEventListener('blur', returnToFront);
+}
+
+export function initCardPreviews() {
+  makeTurnable(role('card-preview'), role('card-preview-scene'));
+  makeTurnable(role('cover-preview'), role('cover-preview-scene'));
+  role('card-preview').closest('details').addEventListener('toggle', scheduleCardPreview);
 }
