@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { test } from './browser.mjs';
+
+const CARD = '/play/?id=MockCard01'; // Neon Harbor by The Velvet Static, 1984
+const SONG = /Neon|Velvet|1984|4:01/;
+const names = async page => (await page.accessibility()).map(({ name }) => name).join('\n');
+const plays = page => page.requests('/me/player/play');
+const waitForPlays = (page, count) => page.until(wanted => testing.requests.filter(({ url }) => url.includes('/me/player/play')).length >= wanted, count);
+const musicShown = page => page.until(() => document.getElementById('equalizer').ariaHidden === 'false');
+const waitForCard = (page, id) => page.until(wanted => location.search === `?id=${wanted}`, id);
+const expectPlaybackErrors = page => page.allowErrors(/Spotify playback request failed/);
+
+test('Play: a card link plays the song and shows it only on the turned-over card', async page => {
+  await page.open(CARD);
+  await page.shown('@Play'); // while it loads
+  await page.shown('@Pause');
+  await musicShown(page);
+  const [{ url, body }] = await plays(page);
+  assert.match(url + body, /device_id=mock-laptop.*spotify:track:MockTrack0000000000001/); // on this device
+  assert.doesNotMatch(await names(page) + await page.eval(() => document.title + document.body.innerText), SONG);
+  await page.click('@Pause');
+  await page.shown('@Play');
+  await page.until(() => testing.requests.some(request => request.url.includes('/me/player/pause')));
+  await page.click('@Play', '@Pause', '@Turn over card');
+  await page.shown('@Turn card back');
+  assert.match(await names(page), /Front of Neon Harbor by The Velvet Static\. Release date: 1984, Song length: 4:01, Spotify streams: 1\.3M/);
+  await page.click('@Turn card back');
+  await page.shown('@Turn over card');
+  assert.doesNotMatch(await names(page), SONG);
+  await page.open('/play/?id=MockCard05'); // its streams are stored, but not selected
+  await page.click('@Turn over card');
+  assert.match(await names(page), /Midnight Arcade by Synth Cartel\. Release date: 1991, Song length: 4:23, Mood: Nostalgic, Country: Iceland$/m);
+});
+
+test('Play: scans one card after the other', async page => {
+  await page.open('/play/?mockcam=MockCard02');
+  await waitForCard(page, 'MockCard02');
+  assert.match((await plays(page))[0].body, /MockTrack0000000000003/);
+  await page.eval(() => sessionStorage.setItem('chrono.mock.camera', 'MockCard03'));
+  await page.click('@Next Card');
+  await waitForCard(page, 'MockCard03');
+  assert.equal((await page.requests('/me/player/pause')).length, 1);
+  assert.doesNotMatch(await names(page), /Dust and Copper/);
+});
+
+test('Play: explains unknown cards, a missing camera, database and Premium', async page => {
+  page.allowErrors(/Chrono card|Spotify/);
+  for (const [address, message] of [
+    ['?mock=nocamera', 'Camera access is unavailable.'],
+    ['?mock=ok&mockcam=Unknown123', 'No Chrono card was found for this ID.'],
+    ['?id=Unknown123', 'No Chrono card was found for this ID.'],
+    ['?id=nonsense&mockcam=nonsense', 'does not contain a valid Chrono card ID'],
+    ['?id=MockCard01&mock=dberror&mockcam=MockCard01', 'Could not load this card.'],
+    ['?id=MockCard01&mock=403', 'Spotify Premium is required for playback.']
+  ]) {
+    await page.open(`/play/${address}`);
+    await page.see(message, '#message');
+    await page.shown('#scan');
+  }
+});
+
+test('Play: never switches to another device on its own', async page => {
+  expectPlaybackErrors(page);
+  await page.open(CARD); // on a tablet, while Spotify is only open on a laptop and a phone
+  await page.see('Spotify is not open on this device.', '#message');
+  await page.shown('@Open Spotify', '@Play');
+  assert.deepEqual(await plays(page), []);
+}, { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36' });
+
+test('Play: without Spotify it says so, and recovers once Spotify is open', async page => {
+  expectPlaybackErrors(page);
+  await page.open(`${CARD}&mock=nodevices`);
+  await page.see('Spotify is not open on this device.', '#message');
+  await page.shown('@Open Spotify', '@Play');
+  assert.equal(await page.eval(() => document.getElementById('equalizer').ariaHidden), 'true');
+  assert.deepEqual(await plays(page), []);
+  await page.open(`${CARD}&mock=sleepingdevice`);
+  await page.click('@Open Spotify');
+  await page.shown('@Pause');
+  await page.hidden('@Open Spotify');
+});
+
+test('Play: refreshes the sign-in, waits when Spotify is busy, and tries again when nothing plays', async page => {
+  await page.open(`${CARD}&mock=401`);
+  await page.shown('@Pause');
+  assert.equal((await page.requests('/api/token')).length, 1);
+  await page.open(`${CARD}&mock=429`);
+  await page.shown('@Pause');
+  const [first, second] = await plays(page);
+  assert.ok(second.time - first.time >= 2000, 'Retry-After was ignored');
+  await page.open(`${CARD}&mock=silentplay`);
+  await waitForPlays(page, 2);
+  await musicShown(page);
+});
+
+test('Play: signs in with another account, or explains that it was cancelled', async page => {
+  expectPlaybackErrors(page);
+  const changeAccount = async () => {
+    await page.open(`${CARD}&mock=unregistered,nocamera`);
+    await page.see('This Spotify account is not approved for Chrono.', '#message');
+    await page.shown('#play');
+    await page.click('@Use another account');
+    await page.shown('#mock-approve');
+  };
+  await changeAccount();
+  assert.match(await page.eval(() => decodeURIComponent(location.search)),
+    /client_id=mock-client-id&.*redirect_uri=http:\/\/localhost:\d+\/play\/&code_challenge_method=S256&.*show_dialog=true/);
+  await page.eval(() => sessionStorage.removeItem('chrono.mock.scenario'));
+  await page.click('#mock-approve');
+  await waitForCard(page, 'MockCard01');
+  await page.shown('@Pause');
+  await changeAccount();
+  await page.click('#mock-cancel');
+  await page.see('Spotify sign-in was cancelled.', '#message');
+  await page.open('/play/?code=forged&state=forged');
+  await page.see('Spotify sign-in could not be verified.', '#message');
+});
+
+test('Play: a card whose song is gone can be fixed in the browser that made it', async page => {
+  expectPlaybackErrors(page);
+  const link = number => ({ '[data-role="fix-link"]': `https://open.spotify.com/track/MockTrack000000000000${number}` });
+  await page.open(`${CARD}&mock=trackgone`);
+  await page.see('Spotify no longer has the song behind this card. To fix the card, open it in the browser', '#message');
+  await page.hidden('@Fix card');
+  await page.loadPlaylist();
+  await page.leave('@Back to home');
+  const id = await page.eval(() => JSON.parse(localStorage.getItem('chrono.playlistLibrary')).playlists[0].state.songs[0].id);
+  await page.open(`/play/?id=${id}`);
+  await page.click('@Fix card');
+  await page.fill({ '[data-role="fix-link"]': 'https://example.com' });
+  await page.click('@Save and play');
+  await page.see('Enter a Spotify song link');
+  await page.fill(link(1));
+  await page.see('Spotify does not have this song');
+  await page.fill(link(5));
+  await page.see('Found: Midnight Arcade – Synth Cartel');
+  await page.click('@Also update the datapoints');
+  await page.fill({ '@Release date': 'soon' });
+  await page.click('@Save and play');
+  await page.see('Release date must be a year (YYYY) or a date (MM/YYYY).');
+  await page.fill({ '@Release date': '9/1991' });
+  await page.click('@Save and play');
+  await page.shown('@Pause');
+  const card = await page.eval(wanted => JSON.parse(localStorage.getItem('chrono.mock.supabase.cards')).find(item => item.id === wanted), id);
+  assert.deepEqual([card.spotify_id, card.title, card.release_date], ['MockTrack0000000000005', 'Neon Harbor', '9/1991']);
+  await page.open('/create/?playlist=MockPlaylist01');
+  assert.equal(await page.get('@Song 1 release date', 'value'), '9/1991');
+});
+
+test('Settings: the chosen device plays, and Back returns to the card', async page => {
+  await page.open(CARD);
+  await page.shown('@Pause');
+  await page.click('@Play settings');
+  const options = await page.until(() => {
+    const { options: list, value } = document.getElementById('device-select');
+    return list.length > 2 && [value, ...[...list].map(option => option.text)];
+  });
+  assert.deepEqual(options, ['own', 'This device', 'Automatic', 'Mock Laptop · active', 'Mock Phone · phone']); // no restricted TV
+  await page.choose('#device-select', 'mock-phone');
+  await page.until(() => localStorage.getItem('chrono.playDevice') === 'mock-phone');
+  await page.click('@Back to play');
+  await page.shown('@Pause');
+  await page.open(CARD);
+  await page.shown('@Pause');
+  assert.match((await plays(page))[0].url, /device_id=mock-phone/);
+});
+
+test('Settings: a play length stops the song, and Play starts it again', async page => {
+  await page.open('/play/#settings');
+  await page.click('@Whole song');
+  await page.fill({ '@Seconds to play': '0' });
+  await page.see('Not saved: enter a whole number from 1 to 3600.');
+  await page.fill({ '@Seconds to play': '1' });
+  await page.open('/play/#settings');
+  assert.equal(await page.get('@Seconds to play', 'value'), '1');
+  await page.open(CARD);
+  await page.see('Time is up. Press play to hear the start again.');
+  await page.click('@Play');
+  await waitForPlays(page, 2);
+  assert.doesNotMatch((await plays(page))[1].body, /position_ms/);
+});
+
+test('Settings: the music waits until the phone is turned over', async page => {
+  const turnOn = async mock => {
+    await page.open(`/play/?mock=${mock}#settings`);
+    await page.click('[data-role="flip-to-play"]:enabled');
+    await page.until(() => localStorage.getItem('chrono.flipToPlay') === 'true');
+    await page.open(CARD);
+  };
+  const turnPhoneOver = async () => {
+    await page.see('Turn your phone face down to start playback.', '#message');
+    assert.deepEqual(await plays(page), []);
+    await page.key('f'); // see ?mock=motion in docs/mock.md
+    await page.shown('@Pause');
+  };
+  await page.open('/play/#settings');
+  await page.see('Unavailable: this device has no accessible motion sensor.');
+  assert.equal(await page.get('[data-role="flip-to-play"]', 'disabled'), true);
+  await turnOn('motion');
+  await turnPhoneOver();
+  await page.eval(() => localStorage.removeItem('chrono.flipToPlay'));
+  await turnOn('motionpermission');
+  await page.see('Your browser needs your permission', '#message'); // forgotten since the settings page
+  await page.click('@Allow motion sensor');
+  await turnPhoneOver();
+  await page.open(`${CARD}&mock=motiondenied`);
+  await page.click('@Allow motion sensor');
+  await page.see('Motion sensor access was denied.', '#message');
+});
+
+test('Play: reconnects silently to the same device after a short drop', async page => {
+  await page.open(`${CARD}&mock=connectiondrop`);
+  await musicShown(page);
+  await page.eval(() => {
+    window.messages = '';
+    const message = document.getElementById('message');
+    new MutationObserver(() => { window.messages += message.textContent; }).observe(message, { childList: true, characterData: true, subtree: true });
+  });
+  await waitForPlays(page, 2);
+  await musicShown(page);
+  const { url, body } = (await plays(page)).at(-1);
+  assert.match(url, /device_id=mock-laptop/);
+  assert.ok(JSON.parse(body).position_ms > 1000, 'the song started over');
+  assert.equal(await page.eval(() => window.messages), '');
+});
+
+test('Play: says so when the connection stays lost, and continues once Spotify is open', async page => {
+  expectPlaybackErrors(page);
+  await page.open(`${CARD}&mock=connectionlost`);
+  await musicShown(page);
+  await page.see('Spotify is not open on this device.', '#message');
+  await page.click('@Open Spotify');
+  await page.shown('@Pause');
+});
