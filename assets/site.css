@@ -56,6 +56,8 @@
   --space-10: 40px;
   --space-12: 48px;
   --space-page: 20px;
+  --page-left: max(var(--space-page), env(safe-area-inset-left));
+  --page-right: max(var(--space-page), env(safe-area-inset-right));
 
   /* Type. JavaScript reads --font-sans for canvas rendering. */
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -71,12 +73,15 @@
 
   /* Layout and components */
   --container-max: 480px;
+  --container-wide: 1120px;      /* song list on tablets and computers */
+  --song-row-min-width: 340px;   /* the song list has as many columns as fit */
   --viewport-height: 100dvh;
   --full-size: 100%;
   --aspect-square: 1;
   --overlay-layer: 1;
   --control-height: 52px;
   --control-height-small: 36px;
+  --control-size-inline: 32px; /* filter chips and icon buttons inside a list */
   --icon-size: 24px;
   --icon-card-data-size: 16px;
   --checkbox-size: 18px;
@@ -97,7 +102,8 @@
 
   /* Play page */
   --viewfinder-size: min(80vw, 360px);
-  --viewfinder-half-size: min(40vw, 180px);
+  --viewfinder-half-size: calc(var(--viewfinder-size) / 2);
+  --viewfinder-shift: 0px; /* how far the square sits above the middle of the screen */
   --qr-frame-size: 60.2%;
   --card-preview-max-size: 320px;
   --card-preview-perspective: 900px;
@@ -134,6 +140,31 @@
     --card-preview-transition: 0s;
     --animation-duration: 0s;
     --animation-result: 0s;
+  }
+}
+
+/* Tablets and large windows: a larger camera square and card. */
+@media (min-width: 700px) and (min-height: 900px) {
+  :root { --viewfinder-size: 440px; }
+}
+
+/* Phones held sideways: everything has to fit into the small height. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root {
+    --landing-logo-size: 1.75rem;
+    --fan-card-size: calc(var(--viewport-height) * 0.34);
+    /* The square and the controls below it are centered together. */
+    --viewfinder-shift: calc((var(--control-height) + var(--space-4)) / 2);
+    --viewfinder-size: calc(var(--viewport-height) - 2 * var(--space-page) - var(--control-height) - var(--space-4));
+    --game-card-size: calc(var(--viewport-height) - 2 * var(--space-page) - var(--timeline-height) - var(--space-5));
+  }
+}
+
+/* Fingers need larger controls than a mouse. */
+@media (pointer: coarse) {
+  :root {
+    --control-height-small: 44px;
+    --control-size-inline: 40px;
   }
 }
 
@@ -216,7 +247,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   max-width: var(--container-max);
   min-height: var(--viewport-height);
   margin: var(--space-0) auto;
-  padding: max(var(--space-page), env(safe-area-inset-top)) var(--space-page) max(var(--space-page), env(safe-area-inset-bottom));
+  padding: max(var(--space-page), env(safe-area-inset-top)) var(--page-right) max(var(--space-page), env(safe-area-inset-bottom)) var(--page-left);
   display: flex;
   flex-direction: column;
 }
@@ -265,7 +296,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   max-width: var(--container-max);
   min-height: var(--viewport-height);
   margin: var(--space-0) auto;
-  padding: max(var(--space-page), env(safe-area-inset-top)) var(--space-page) max(var(--space-page), env(safe-area-inset-bottom));
+  padding: max(var(--space-page), env(safe-area-inset-top)) var(--page-right) max(var(--space-page), env(safe-area-inset-bottom)) var(--page-left);
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
@@ -381,6 +412,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   align-items: center;
   justify-content: center;
   gap: var(--space-8);
+  padding-bottom: calc(2 * var(--viewfinder-shift));
   pointer-events: none;
 }
 .viewfinder {
@@ -469,7 +501,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .play-actions {
   position: absolute;
-  top: calc(50% + var(--viewfinder-half-size) + var(--space-4));
+  top: calc(50% - var(--viewfinder-shift) + var(--viewfinder-half-size) + var(--space-4));
   left: 50%;
   display: flex;
   justify-content: center;
@@ -594,7 +626,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
    The scanner, card and message are absolute, not fixed: on short screens the page scrolls to the link. */
 .play-message {
   position: absolute;
-  top: calc(50% + var(--viewfinder-half-size) + var(--space-4));
+  top: calc(50% - var(--viewfinder-shift) + var(--viewfinder-half-size) + var(--space-4));
   left: 50%;
   z-index: var(--overlay-layer);
   width: var(--viewfinder-size);
@@ -605,7 +637,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   transform: translateX(-50%);
 }
 .scanner-shell[data-view="play"] .play-message {
-  top: calc(50% + var(--viewfinder-half-size) + var(--space-4) + var(--control-height) + var(--space-4));
+  top: calc(50% - var(--viewfinder-shift) + var(--viewfinder-half-size) + var(--space-4) + var(--control-height) + var(--space-4));
 }
 /* In play settings the message sits below the device picker. */
 .play-message-slot:empty, .play-message-slot:has(.status:empty) { display: none; }
@@ -715,6 +747,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .is-game .play-content {
   position: static;
   flex: 1;
+  padding: var(--space-0);
   gap: var(--space-4);
 }
 .is-game .play-card {
@@ -945,6 +978,63 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   overflow-wrap: anywhere;
 }
 
+/* Phones held sideways: the top-bar buttons move to the corners, messages go beside the card. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .landing { gap: var(--space-3); }
+  .landing-fan { height: var(--fan-card-size); } /* keeps the years of the small cards visible */
+  /* On one line with the Settings button. */
+  .landing .landing-wordmark {
+    min-height: var(--control-height);
+    margin: calc(-1 * (var(--control-height) + var(--space-3))) var(--control-height) var(--space-0);
+    display: grid;
+    place-content: center;
+  }
+
+  .scanner-shell:is([data-view="scan"], [data-view="play"]) { max-width: none; }
+  .scanner-shell:is([data-view="scan"], [data-view="play"]) .play-message {
+    top: calc(var(--space-page) + var(--control-height) + var(--space-4));
+    left: var(--page-left);
+    width: calc(50% - var(--viewfinder-half-size) - var(--space-4) - var(--page-left));
+    transform: none;
+  }
+
+  /* The card uses the full height above the timeline, between the teams and the controls. */
+  .is-game .app-header {
+    margin-bottom: calc(-1 * (var(--control-height) + var(--space-2)));
+    pointer-events: none;
+  }
+  .is-game .app-header .back { pointer-events: auto; }
+  .is-game .game-turn {
+    position: absolute;
+    top: calc(var(--space-page) + var(--control-height) + var(--space-2));
+    left: var(--page-left);
+    width: calc(50% - var(--game-card-size) / 2 - var(--space-4) - var(--page-left));
+    min-height: 0;
+    margin: var(--space-0);
+    text-align: left;
+  }
+  .is-game .play-content { position: relative; padding: var(--space-0); }
+  .is-game .play-actions {
+    position: absolute;
+    top: 50%;
+    left: calc(50% + var(--game-card-size) / 2 + var(--space-4));
+    flex-direction: column;
+    transform: translateY(-50%);
+  }
+  .is-game .game-message-slot {
+    position: absolute;
+    top: calc(var(--control-height) + var(--space-2));
+    left: var(--space-0);
+    z-index: var(--overlay-layer);
+    width: calc(50% - var(--game-card-size) / 2 - var(--space-4));
+    min-height: 0;
+    background: var(--bg); /* a long message reaches over the timeline */
+  }
+  /* A message takes the place of the teams. */
+  .is-game:has(.game-message-slot .status:not(:empty)) .game-turn { visibility: hidden; }
+  .scanner-shell.is-game .game-message-slot .play-message { position: static; width: var(--full-size); }
+}
+
 /* ==========================================================================
    5. Create page
    ========================================================================== */
@@ -1028,6 +1118,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text-muted);
   font-size: var(--font-size-small);
 }
+.app-shell[data-view="list"] { max-width: var(--container-wide); }
 .app-shell[data-view="list"] .page-content { justify-content: flex-start; gap: var(--space-3); }
 .app-shell[data-view="list"] .page-content > .status { margin-top: var(--space-3); }
 .app-shell[data-view="list"] .page-content > .status:empty { display: block; }
@@ -1066,7 +1157,18 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   padding: var(--space-4);
   border-top: var(--line-width) solid var(--border);
 }
+/* With enough width, the card preview sits beside the options. */
+@media (min-width: 700px) {
+  .card-design-content {
+    grid-template-columns: minmax(0, 1fr) var(--card-preview-max-size);
+    grid-template-rows: repeat(3, auto) 1fr;
+    align-items: start;
+    column-gap: var(--space-6);
+  }
+  .card-design-content > .card-preview-panel { grid-column: 2; grid-row: 1 / -1; }
+}
 .card-data-options {
+  min-width: 0;
   display: grid;
   gap: var(--space-2);
   margin: 0;
@@ -1139,8 +1241,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .data-pull-button {
   flex: none;
-  width: var(--space-8);
-  min-height: var(--space-8);
+  width: var(--control-size-inline);
+  min-height: var(--control-size-inline);
   padding: var(--space-0);
   display: grid;
   place-items: center;
@@ -1169,8 +1271,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .custom-data-option-name { min-width: 0; overflow-wrap: anywhere; }
 .custom-data-remove {
   flex: none;
-  width: var(--space-8);
-  min-height: var(--space-8);
+  width: var(--control-size-inline);
+  min-height: var(--control-size-inline);
   padding: var(--space-0);
   display: grid;
   place-items: center;
@@ -1486,7 +1588,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: var(--space-8);
+  min-height: var(--control-size-inline);
   padding: var(--space-1) var(--space-3);
   border: var(--line-width) solid var(--border);
   border-radius: var(--radius);
@@ -1503,13 +1605,18 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .year-filter-count { color: var(--text-muted); }
 .year-filter[aria-pressed="true"] { border-color: var(--text); background: var(--surface); }
-.song-rows { display: grid; gap: var(--space-2); }
+.song-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--song-row-min-width)), 1fr));
+  gap: var(--space-2);
+}
 /* A message about one song sits inside its row, below the fields, aligned with them. */
 .song-row-status { grid-column: 2 / -1; min-height: var(--space-0); }
 .song-row {
   display: grid;
   grid-template-columns: var(--space-6) minmax(0, 1fr) var(--space-10);
   align-items: center;
+  align-content: start;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-2);
   border: var(--line-width) solid var(--border);
@@ -1560,6 +1667,16 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   border-width: 0 var(--checkmark-stroke) var(--checkmark-stroke) 0;
   content: "";
   transform: rotate(45deg);
+}
+/* Fingers: a larger touch area for the small checkbox, and 16px text, because iOS zooms into smaller fields. */
+@media (pointer: coarse) {
+  .song-row > input[type="checkbox"] { position: relative; }
+  .song-row > input[type="checkbox"]::before {
+    position: absolute;
+    inset: calc(-1 * var(--space-3));
+    content: "";
+  }
+  .ai-batch-picker select, .ai-tools textarea { font-size: var(--font-size-body); }
 }
 .song-fields { min-width: 0; display: grid; gap: 0; }
 .song-data-field {
