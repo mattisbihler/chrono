@@ -151,6 +151,8 @@ const game = window.chronoGame.create({
 
 let currentCard = null;
 let currentTrackUri = null;
+// Promise of the track Spotify plays for currentTrackUri, see isCurrentTrack().
+let playedTrack = null;
 // Bumped whenever a track starts or is abandoned, so older async work can tell it is stale.
 let trackSession = 0;
 let previewTrackUri = null;
@@ -704,18 +706,51 @@ async function playbackStarted(session) {
     } catch {
       return true;
     }
-    if (state?.is_playing && isCurrentTrack(state.item)) {
+    if (state?.is_playing && await isCurrentTrack(state.item)) {
       // Count from the position Spotify reports, so short play lengths are as exact as possible.
       if (session === trackSession && change === localChange && Number.isFinite(state.progress_ms)) {
-        progress.ms = state.progress_ms;
-        progress.durationMs = state.item.duration_ms ?? 0;
-        progress.updatedAt = performance.now();
+        setProgress(state);
       }
       return true;
     }
   }
   if (session === trackSession && await isTrackGone(currentTrackUri)) throw new Error('trackgone');
   return false;
+}
+
+function setProgress(state) {
+  progress.ms = state.progress_ms ?? 0;
+  progress.durationMs = state.item.duration_ms ?? 0;
+  progress.updatedAt = performance.now();
+}
+
+// Spotify sometimes plays the song although it answered that the device is missing, or reports it
+// late. Then there is no error: takes over the running song and returns true.
+async function adoptRunningTrack(session) {
+  const change = localChange;
+  try {
+    const response = await api('GET', '/me/player');
+    const state = response.status === 200 ? await response.json() : null;
+    if (!state?.is_playing || !await isCurrentTrack(state.item)) return false;
+    if (session !== trackSession || change !== localChange) return false;
+    adoptTrack(state);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function adoptTrack(state) {
+  setProgress(state);
+  paused = false;
+  playbackStarting = false;
+  playbackUnconfirmed = false;
+  restartNeeded = false;
+  restartOnPlay = false;
+  playingOtherTrack = false;
+  clipEnded = false;
+  connected = true;
+  lastDevice = state.device?.id || lastDevice;
 }
 
 // Plays the current track from positionMs and checks that Spotify really started it. If not,
@@ -757,16 +792,21 @@ async function beginPlayback(session, positionMs = 0) {
       if (session === trackSession && !await playbackStarted(session)) throw new Error('notplaying');
     }
   } catch (error) {
-    if (session === trackSession && ['fail', 'premium', ...DEVICE_ERRORS].includes(error.message) &&
-        await isTrackGone(currentTrackUri)) error = new Error('trackgone');
-    if (session !== trackSession) return false;
-    playbackStarting = false;
-    paused = true;
-    connected = false;
-    setPauseUi();
-    if (isDeviceError(error) || error.message === 'unregistered') restartNeeded = true;
-    else restartOnPlay = true;
-    throw error;
+    const running = session === trackSession && isDeviceError(error) && await adoptRunningTrack(session);
+    if (!running) {
+      if (session === trackSession && ['fail', 'premium', ...DEVICE_ERRORS].includes(error.message) &&
+          await isTrackGone(currentTrackUri)) error = new Error('trackgone');
+      if (session !== trackSession) return false;
+      playbackStarting = false;
+      paused = true;
+      connected = false;
+      setPauseUi();
+      if (isDeviceError(error) || error.message === 'unregistered') restartNeeded = true;
+      else restartOnPlay = true;
+      // Keep looking: when the song turns out to play after all, syncPlayback removes the error.
+      if (isDeviceError(error) && currentView() !== 'scan') startPlaybackSync();
+      throw error;
+    }
   } finally {
     if (session === trackSession) playbackUnconfirmed = false;
   }
@@ -803,6 +843,8 @@ async function requestPaused(requested) {
   } catch (error) {
     if (change !== localChange) return;
     if (isDeviceError(error)) {
+      if (!requested && await adoptRunningTrack(session)) return;
+      if (change !== localChange) return;
       connected = false;
       restartNeeded = true;
       setPauseUi();
@@ -929,6 +971,7 @@ async function startTrack(trackId, card = null) {
       return true;
     }
     currentTrackUri = 'spotify:track:' + trackId;
+    playedTrack = null;
     previewTrackUri = null;
     progress.ms = 0;
     progress.durationMs = 0;
@@ -1039,15 +1082,30 @@ async function nextCard() {
   if (failure) showError(failure);
 }
 
-// Spotify may relink a track to another URI for the user's market.
-const isCurrentTrack = item => Boolean(item) &&
-  (item.uri === currentTrackUri || item.linked_from?.uri === currentTrackUri);
+// Spotify may relink a track to another URI for the user's market, and the player does not always say
+// which one was asked for. Then ask for the track once and compare it with what is playing.
+async function isCurrentTrack(item) {
+  const trackUri = currentTrackUri;
+  if (!item || !trackUri) return false;
+  if (item.uri === trackUri || item.linked_from?.uri === trackUri) return true;
+  const request = playedTrack ||= fetchTrack(trackUri.split(':').pop());
+  try {
+    const track = await request;
+    if (!track || trackUri !== currentTrackUri) return false;
+    return item.uri === track.uri ||
+      (item.name === track.name && Boolean(item.artists?.[0]?.id) && item.artists[0].id === track.artists?.[0]?.id);
+  } catch {
+    if (playedTrack === request) playedTrack = null;
+    return false;
+  }
+}
 
 // Reads the player state, so changes made in the Spotify app show up here.
 async function syncPlayback() {
   if (syncInFlight || pendingCommands || Date.now() < syncBlockedUntil) return;
   const change = localChange;
-  const isStale = () => change !== localChange || pendingCommands > 0;
+  const session = trackSession;
+  const isStale = () => session !== trackSession || change !== localChange || pendingCommands > 0;
   syncInFlight = true;
   try {
     const response = await api('GET', '/me/player');
@@ -1060,14 +1118,21 @@ async function syncPlayback() {
       return;
     }
     missingPlayerCount = 0;
+    const isCurrent = await isCurrentTrack(state.item);
+    if (isStale()) return;
+    if (restartNeeded) {
+      // An error is shown because the song did not start. It only ends when the song plays.
+      if (!state.is_playing || !isCurrent) return;
+      adoptTrack(state);
+      rememberWorkingDevice();
+      message();
+    }
     restartOnPlay = false;
     paused = !state.is_playing;
     connected = true;
-    playingOtherTrack = Boolean(state.item) && !isCurrentTrack(state.item);
-    if (isCurrentTrack(state.item)) {
-      progress.ms = state.progress_ms ?? 0;
-      progress.durationMs = state.item.duration_ms ?? 0;
-      progress.updatedAt = performance.now();
+    playingOtherTrack = Boolean(state.item) && !isCurrent;
+    if (isCurrent) {
+      setProgress(state);
       if (!currentCard && previewTrackUri !== currentTrackUri) await renderTrackPreview(state.item);
     }
     drawProgress();
@@ -1527,6 +1592,13 @@ function initOpenSpotifyLink() {
   ui.openSpotify.rel = 'noopener';
 }
 
+async function resumeAfterReturn() {
+  // The song may already be playing in the Spotify app. Starting it again would interrupt it.
+  if (syncTimer !== null) await syncPlayback();
+  if (currentView() !== 'play') return;
+  if (restartNeeded && paused && !ui.pauseButton.disabled) await togglePause();
+}
+
 function bindEvents() {
   ui.pauseButton.addEventListener('click', togglePause);
   ui.nextButton.addEventListener('click', nextCard);
@@ -1557,8 +1629,7 @@ function bindEvents() {
   // Back from the Spotify app or another tab: try the track again if it could not start.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || currentView() !== 'play') return;
-    if (restartNeeded && paused && !ui.pauseButton.disabled) void togglePause();
-    else if (syncTimer !== null) void syncPlayback();
+    void resumeAfterReturn();
   });
   window.addEventListener('pagehide', () => scanner.stop());
   // Restart the camera when the page comes back from the back/forward cache.

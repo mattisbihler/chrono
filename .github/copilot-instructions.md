@@ -35,6 +35,7 @@ Each item below is a decision the user made. Do not reverse it.
 - The playing indicator uses the same pastel colors as the song cards. Card-data icons use the muted slate-blue color specified in section 7.6.
 - The back button on the create page uses the same component and styling as the back button on the play page. The play page is the reference.
 - Playback goes to this device by default. The app never searches for or switches to other devices then. If Spotify is missing from the start, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings. Only when a connection that already worked drops, it first retries the same device silently for a few seconds.
+- Never show a device error while the song is playing. Before showing one, the app asks Spotify whether the song plays after all, and it keeps checking while the error is shown and removes the error once the song plays.
 - If playback fails while the phone lies face down, play a short error sound. Browsers only allow this after the page was tapped once.
 - If Spotify no longer has the song of a scanned card, say so and keep the card on screen with a Fix card button. The form takes the Spotify link of the right song, optionally new values for the card's selected datapoints, and updates the card in Supabase; the printed title, artists and QR code stay. Only the browser that created the playlist can fix its cards, because `session_id` is the edit secret; elsewhere the message says so.
 - Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
@@ -462,6 +463,7 @@ Run this before reporting a change as done:
 - 2026-12-20: Give every selected datapoint its own filter row instead of one row with a datapoint selector; replaces the layout of issue #30 (issue #42).
 - 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
 - 2026-12-20: Show the playing indicator as soon as Spotify accepts the play command (issue #40).
+- 2026-12-21: Do not show a device error while the song is playing, and remove it once the song plays (issue #62).
 - 2026-12-20: In games, remove the indicators above the timeline, continue with a button, calm the timeline and add mouse controls and vibration, and center the card between all timelines (issue #54).
 - 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
 - 2026-12-20: Do not confirm saved play settings with a message (issue #46).
