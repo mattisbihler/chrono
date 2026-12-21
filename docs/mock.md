@@ -151,6 +151,10 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | Game without cards | Open a saved playlist on the create page and press the play button next to Download |
 | Unknown card | <http://localhost:8080/play/?id=Unknown123> |
 
+## Two devices
+
+`http://localhost:8080` and `http://127.0.0.1:8080` have separate browser storage, so they act like two devices, for example to export a playlist on one and import it on the other. If `127.0.0.1` does not answer, start a second server for it with `HOST=127.0.0.1 node dev/server.mjs`. The fake database is separate too: copy the `chrono.mock.supabase.cards` entry of `localStorage` to the other address to simulate the shared database.
+
 ## Card renderer preview
 
 <http://localhost:8080/js/card-preview.html> draws a set of test cards (long titles, 0 to 8 card-data values, long values, custom datapoints) with `js/card-renderer.js` and redraws them whenever that file is saved. Use it to check card layout changes. Its colours and print values are copies, so compare with the create page before relying on exact colours.

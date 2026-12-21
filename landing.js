@@ -100,6 +100,10 @@
 
     elements.list.addEventListener('click', handleListClick);
     renderPlaylistLibrary();
+    // Back from another page, restored by the browser: playlists may have been imported there.
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) renderPlaylistLibrary();
+    });
   }
 
   init();

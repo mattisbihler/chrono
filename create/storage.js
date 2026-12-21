@@ -9,6 +9,15 @@ const PLAYLIST_LIBRARY_KEY = 'chrono.playlistLibrary';
 const SAVE_DELAY = 250;
 
 let saveTimer = 0;
+const readLastImport = () => {
+  try {
+    return localStorage.getItem(window.chronoBackup.LAST_IMPORT_KEY);
+  } catch {
+    return null;
+  }
+};
+// The last import when the open playlist was read.
+let knownImport = readLastImport();
 
 export function readPlaylistLibrary() {
   const stored = localStorage.getItem(PLAYLIST_LIBRARY_KEY);
@@ -41,6 +50,25 @@ export function isValidSavedState(saved) {
     typeof song.dateEdited === 'boolean' && typeof song.selected === 'boolean';
   return saved?.version === 1 && Array.isArray(saved.songs) &&
     saved.songs.length > 0 && saved.songs.every(validSong);
+}
+
+// True when the open playlist was imported (in the play settings) while this page was open.
+// The page then shows the old version and must not save it over the imported one.
+export function replacedByImport() {
+  const lastImport = readLastImport();
+  return lastImport !== knownImport && Boolean(JSON.parse(lastImport)?.ids.includes(state.playlist.id));
+}
+
+// Call this when another playlist becomes active: it is newer than all imports so far.
+export function markImportsSeen() {
+  knownImport = readLastImport();
+}
+
+// The open playlist as a library entry, for the export. A playlist from before playlists had IDs gets fallbackId.
+export function currentPlaylistEntry(fallbackId) {
+  return JSON.parse(JSON.stringify({
+    id: state.playlist.id || fallbackId, name: state.playlist.name, state: serializeState()
+  }));
 }
 
 function serializeState() {
@@ -81,6 +109,7 @@ export function savePlaylistState() {
   saveTimer = 0;
   if (!state.songs.length) return;
   try {
+    if (replacedByImport()) return;
     const saved = serializeState();
     if (!state.playlist.id) {
       localStorage.setItem(LEGACY_PLAYLIST_KEY, JSON.stringify(saved));
