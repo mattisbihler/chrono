@@ -39,7 +39,7 @@ create table if not exists public.cards (
 
 -- Which datapoints the card shows, and the datapoints the user added.
 --   custom_data:   [{"key": "custom-...", "name": "Mood", "icon": "mood", "value": "Happy"}, ...]
---                  icon is a Material Symbols Sharp name (CUSTOM_DATA_ICONS in js/card-renderer.js)
+--                  icon is a Material Symbols Sharp name (CUSTOM_DATA_ICONS in js/card-fields.js)
 --   selected_data: keys of the shown datapoints, built-in and custom, in display order;
 --                  null on cards saved before this column existed: they show every non-null value
 alter table public.cards add column if not exists custom_data jsonb;

@@ -58,8 +58,8 @@ jobs:
             }
           '
 
-      - name: Remove local development files
-        run: rm -rf dev
+      - name: Remove files the site does not need
+        run: rm -rf dev docs skills supabase AGENTS.md
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

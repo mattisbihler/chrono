@@ -1,0 +1,76 @@
+# Decision log
+
+One line per decision by the user, oldest first. New entries go at the end; how and when to add one is described in section 12 of [.github/copilot-instructions.md](../.github/copilot-instructions.md). Older entries can be superseded by later ones: the rules that apply today are in that file, and the section numbers below refer to it.
+
+- 2026-12-08: Initial rules file created from the project brief and README.
+- 2026-12-08: Commit completed requested changes with a short message.
+- 2026-12-08: Keep create-list status spacing after Download.
+- 2026-12-08: Card fronts show selected song data below the existing divider and icon.
+- 2026-12-08: Replace visible card-data labels with consistent sharp 16x16 line icons.
+- 2026-12-08: Add slow drifting artist lines behind the landing logo; names live in assets/artists.json.
+- 2026-12-08: Add an optional face-down motion gate before playback, unavailable without an accessible orientation sensor.
+- 2026-12-08: Show the CHRONO logo only on QR card backs, above the QR code.
+- 2026-12-08: Reserve consistent two-line heights for song names and artists on every card.
+- 2026-12-08: Slow the landing artist-name drift.
+- 2026-12-08: Vary landing artist-line sizes and add vertical spacing to prevent overlap.
+- 2026-12-08: Center a larger static white CHRONO wordmark with repeats on both sides.
+- 2026-12-08: Replace one moving artist line with a stationary white CHRONO wordmark using the same font size.
+- 2026-12-08: Omit the card-data icon when exactly one value is selected and bottom-align one-line titles in their reserved area.
+- 2026-12-08: Keep Spotify-provided song length out of every AI prompt.
+- 2026-12-08: Remove the debug view and its offline sample mode.
+- 2026-12-08: Use Material Symbols Sharp for card-data and playback icons.
+- 2026-12-08: Generate card-data research prompts in batches of 10 and merge responses by playlist index.
+- 2026-12-08: Place the landing wordmark on the top line with one CHRONO word centered horizontally.
+- 2026-12-08: Send only song ID, name, and artist to card-data prompts; require those identifiers in responses and prohibit searching for batches over 20.
+- 2026-12-08: In no-search year prompts, use the original musical work's composition or first-release year, not the year of the listed performance or arrangement.
+- 2026-12-08: Remove outer outlines from generated card fronts and backs while keeping the QR frame.
+- 2026-12-09: Remove the independent 4 mm printer-margin setting.
+- 2026-12-08: Keep the active playlist and its data edits persistent until a new playlist is explicitly loaded.
+- 2026-12-08: Keep landing background text sizes fixed across window widths.
+- 2026-12-08: Add icons and compact styling to the landing actions.
+- 2026-12-08: Show landing actions as logo-like repeated text rows with only the center label bright and no icons.
+- 2026-12-08: Replace circular landing-word separators with squares.
+- 2026-12-08: Keep landing artist text static on one line and action labels smaller than CHRONO.
+- 2026-12-08: Replace the landing artist backdrop and repeated-text actions with three compact icon buttons beneath a modest CHRONO wordmark.
+- 2026-12-08: Group card options and card-data selection in collapsed export settings, keep AI tools in a separate dropdown, keep year filters in one scrollable row, and improve spacing between sections.
+- 2026-12-08: Separate AI prompt and JSON import tools into their own collapsed dropdown.
+- 2026-12-08: Match landing action button height to the shared button height.
+- 2026-12-08: Replace the create-page New Playlist button with landing-page Create New.
+- 2026-12-08: Place the landing Settings button at the top-left.
+- 2026-12-08: Place Create New below Play and above the imported-playlist list.
+- 2026-12-08: Show the selected playlist name in the create-page top bar.
+- 2026-12-08: Make Download a square icon button the same size as Back.
+- 2026-12-09: Show the playlist name above the song title on each card front, at the same size as the back wordmark.
+- 2026-12-09: Allow only song title and artist on the turned-over play-page card preview.
+- 2026-12-09: Replace the scanner square after scanning with a distinct flip-card preview and three square icon controls.
+- 2026-12-09: Show Supabase card stats on the turned-over play-page card.
+- 2026-12-09: Use the create-preview card renderer for play-card fronts and QR-card back styling with a centered playing indicator.
+- 2026-12-09: Keep card color mode, black-and-white, and primary-artist settings playlist-wide in Export settings.
+- 2026-12-09: Align the camera viewfinder with the post-scan card preview and match their inner squares.
+- 2026-12-10: Make every top-bar button look like Back and move page titles into the top bar (none on the landing page).
+- 2026-12-10: Open play settings from a landing Settings button at the Back button position; Back from there returns to the landing page.
+- 2026-12-10: Redesign the landing page to match the create page, with full-width actions and playlist rows and hover borders on every button.
+- 2026-12-10: Add English and German interface languages with a language setting in play settings (issue #7).
+- 2026-12-12: Play on this device by default and search for devices only with Automatic; hide the playing indicator and show the play icon until the music starts.
+- 2026-12-20: Let the browser that created a card fix its Spotify song and datapoints when the song is gone (issue #45).
+- 2026-12-20: When a working Spotify connection drops with This device selected, retry the same device silently for a few seconds before showing the error; never switch to another device (issue #38).
+- 2026-12-20: Explain accounts that are not on the Spotify allowlist and offer another account (issue #36).
+- 2026-12-20: Rename the create-page sections to Card design, AI research and Song statistics (issue #43).
+- 2026-12-20: Ask for motion sensor access again after a reload instead of returning to the camera (issue #37).
+- 2026-12-20: Look up release dates and word counts only with a button, a confirmation and a progress bar (issue #41).
+- 2026-12-20: Play an error sound when playback fails while the phone lies face down (issue #38).
+- 2026-12-20: Give every selected datapoint its own filter row instead of one row with a datapoint selector; replaces the layout of issue #30 (issue #42).
+- 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
+- 2026-12-20: Show the playing indicator as soon as Spotify accepts the play command (issue #40).
+- 2026-12-20: In games, remove the indicators above the timeline, continue with a button, calm the timeline and add mouse controls and vibration, and center the card between all timelines (issue #54).
+- 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
+- 2026-12-20: Do not confirm saved play settings with a message (issue #46).
+- 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
+- 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
+- 2026-12-20: Add an optional cover card with the playlist name and how to play (issue #56).
+- 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
+- 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).
+- 2026-12-20: Add a game without printed cards (section 2.9), with green and red for its card reveal (issue #44).
+- 2026-12-21: Make the site usable on all common phones, tablets and computers (section 7.11).
+- 2026-12-21: Rewrite the app into ES modules with a small test suite: simpler code, bugs fixed, same look, as requested by the user.
+- 2026-12-21: Do not credit AI tools as author or co-author in commits, issues or pull requests.
