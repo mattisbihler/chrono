@@ -50,6 +50,8 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
   let progress = { ms: 0, durationMs: 0, at: 0 };
   let clipMs = 0;
   let clipTimer = null;
+  // Songs of this page that may still be heard, until the current one has taken over (followPlayback).
+  let replaced = [];
 
   let latestCommand = 0;
   let queue = Promise.resolve();
@@ -78,7 +80,9 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
   const isSongOver = () => progress.durationMs > 0 && position() >= progress.durationMs - SONG_END_MS;
   const isClipOver = () => clipMs > 0 && (state.clipEnded || position() >= clipMs);
   // Spotify can report another ID for the same song, the one for the user's country.
-  const isOwnTrack = track => track?.uri === state.uri || track?.linked_from?.uri === state.uri;
+  const isTrack = (track, uri) => track?.uri === uri || track?.linked_from?.uri === uri;
+  const isOwnTrack = track => isTrack(track, state.uri);
+  const isSounding = () => ['starting', 'playing', 'resuming'].includes(state.phase);
 
   // Returns a function that tells whether this is still the latest command.
   function newCommand() {
@@ -179,12 +183,25 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
     followPlayback();
   }
 
+  // A song that does not start takes nothing over, so the one before it would go on. Pauses that one, but
+  // not music that was started elsewhere meanwhile. A newer command makes this unnecessary.
+  async function pauseReplaced(isCurrent) {
+    if (!replaced.length) return;
+    await enqueue(async () => {
+      const report = isCurrent() && await request('/me/player');
+      if (!isCurrent()) return;
+      if (report?.is_playing && replaced.some(uri => isTrack(report.item, uri))) await devices.pause();
+      replaced = [];
+    });
+  }
+
   // Ends a start that did not work. Throws the error, unless something newer was asked.
   async function failStart(error, isCurrent) {
     const maybeGone = isDeviceError(error) || ['fail', 'forbidden'].includes(error.code);
     const cause = maybeGone && isCurrent() && await isTrackGone() ? new SpotifyError('trackgone') : error;
     if (!isCurrent()) return false;
     change({ phase: 'idle', retryOnReturn: isDeviceError(cause) || cause.code === 'unregistered' });
+    pauseReplaced(isCurrent).catch(problem => console.error('Could not pause the last song.', problem));
     throw cause;
   }
 
@@ -248,19 +265,27 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
 
   // ---------- Changing the song ----------
 
+  function rememberReplaced() {
+    if (isSounding() && !state.foreign) replaced.push(state.uri);
+  }
+
   // Forgets the song. Resolves once Spotify stopped it.
   async function stop() {
-    const sounds = ['starting', 'playing', 'resuming'].includes(state.phase);
+    const sounds = isSounding();
+    rememberReplaced();
     newCommand();
     stopPolling();
     setPosition(0, 0);
     change(NO_SONG);
-    if (sounds) await enqueue(devices.pause);
+    if (!sounds) return;
+    await enqueue(devices.pause);
+    replaced = [];
   }
 
   // Selects the next song without starting it. The last one plays on until then; call stop() before,
   // if the start has to wait.
   function load(uri) {
+    rememberReplaced();
     newCommand();
     stopPolling();
     setPosition(0, 0);
@@ -268,7 +293,7 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
   }
 
   // Moves the music to another device, see devices.js.
-  const moveTo = deviceId => enqueue(() => devices.moveTo(deviceId, ['starting', 'playing', 'resuming'].includes(state.phase)));
+  const moveTo = deviceId => enqueue(() => devices.moveTo(deviceId, isSounding()));
 
   // ---------- Following what Spotify does ----------
 
@@ -322,6 +347,7 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
 
   // The music plays (or paused) as asked: from now on, watch what happens to it.
   function followPlayback() {
+    replaced = [];
     devices.rememberWorking();
     if (pollTimer === null) {
       missingReports = 0;

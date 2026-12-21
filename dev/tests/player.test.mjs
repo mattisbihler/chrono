@@ -109,6 +109,18 @@ test('a song that is replaced while it starts leaves no trace', async () => {
   assert.deepEqual(seen.errors, []);
 });
 
+test('a song that does not start silences the one before it, but no music from elsewhere', async () => {
+  for (const [heard, commands] of [[SONG, ['play', 'play', 'pause']], ['spotify:track:elsewhere', ['play', 'play']]]) {
+    const { player, spotify, phase } = await playing();
+    spotify.uri = heard;
+    spotify.refuse['/me/player/play'] = 'fail';
+    player.load(NEXT_SONG);
+    await assert.rejects(player.start(), { code: 'fail' });
+    await pass(1000);
+    assert.deepEqual([phase(), spotify.commands], ['idle', commands]);
+  }
+});
+
 test('pausing what is already paused is no error', async () => {
   const { player, spotify, phase } = await playing();
   spotify.refuse['/me/player/pause'] = 'restricted';
