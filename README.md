@@ -105,7 +105,7 @@ Because Spotify apps in **Development Mode** are limited to 5 explicitly allowli
      - `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`: from step 1.
      - `SPOTIFY_CLIENT_ID`: your Spotify Client ID *(never a Client Secret)*.
      - `HOSTNAME`: the host the site is served from, e.g. `<your-username>.github.io`. It is used for the card QR code links.
-   - Set **Pages → Source** to **GitHub Actions**. Every push to `main` runs `.github/workflows/deploy.yml`, which fills these values into the placeholders (`YOUR_SUPABASE_URL`, `YOUR_SUPABASE_PUBLISHABLE_KEY`, `YOUR_SPOTIFY_CLIENT_ID`, `<YOUR-HOSTNAME>`) in `js/supabase.js`, `play/app.js` and `create/app.js`, removes `dev/` and publishes the site. Keep the placeholders in the committed files.
+   - Set **Pages → Source** to **GitHub Actions**. Every push to `main` runs `.github/workflows/deploy.yml`, which fills these values into the placeholders (`YOUR_SUPABASE_URL`, `YOUR_SUPABASE_PUBLISHABLE_KEY`, `YOUR_SPOTIFY_CLIENT_ID`, `<YOUR-HOSTNAME>`) in `js/supabase.js`, `play/app.js` and `create/app.js`, removes `dev/`, gives the scripts and styles a folder of their own (`v/<run>/`) so browsers never mix files of two deployments, and publishes the site. Keep the placeholders in the committed files.
 
 ## Legal & Disclaimer
 
