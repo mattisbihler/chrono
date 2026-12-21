@@ -190,6 +190,25 @@
           </select>
           <p class="status" data-role="language-status" role="status" aria-live="polite"></p>
         </div>
+        <div class="settings-group" role="group" aria-labelledby="backup-title">
+          <h2 class="settings-title" id="backup-title" data-i18n="backup.title">Playlists and settings</h2>
+          <p class="settings-help" data-i18n="backup.help">Export all playlists and settings of this browser as a file, as a backup or for another device. Import opens such a file, or a single playlist that somebody shared with you.</p>
+          <p class="settings-help" data-i18n="backup.secretAll">Anyone with the file can edit your cards. Only share it with people you trust.</p>
+          <div class="backup-actions">
+            <button class="backup-button" type="button" data-role="backup-export" data-i18n="backup.exportAll">Export everything</button>
+            <button class="backup-button" type="button" data-role="backup-import" data-i18n="backup.import">Import file</button>
+          </div>
+          <input type="file" accept=".json,application/json" data-role="backup-file" aria-label="File to import" data-i18n-aria-label="backup.file" hidden>
+          <div class="backup-confirm" role="group" aria-labelledby="backup-question" data-role="backup-confirm" hidden>
+            <p id="backup-question" data-role="backup-question"></p>
+            <p data-role="backup-warning"></p>
+            <button class="backup-button" type="button" data-role="backup-cancel" data-i18n="custom.cancel">Cancel</button>
+            <button class="backup-button" type="button" data-role="backup-keep" data-i18n="backup.keep">Keep mine, import the rest</button>
+            <button class="backup-button" type="button" data-role="backup-replace" data-i18n="backup.replace">Replace</button>
+          </div>
+          <p class="status" data-role="backup-status" role="status" aria-live="polite"></p>
+          <ul class="backup-links" data-role="backup-links" hidden></ul>
+        </div>
       </div>
     </section>
     <section class="play-settings" id="fix-card" hidden aria-labelledby="fix-title">
@@ -231,6 +250,7 @@
   <script src="../js/i18n.js" defer></script>
   <script src="../js/supabase.js" defer></script>
   <script src="../js/card-renderer.js" defer></script>
+  <script src="../js/backup.js" defer></script>
   <script src="fix-card.js" defer></script>
   <script src="motion.js" defer></script>
   <script src="error-sound.js" defer></script>
@@ -239,6 +259,7 @@
   <script src="game-logic.js" defer></script>
   <script src="timeline.js" defer></script>
   <script src="game.js" defer></script>
+  <script src="backup.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

@@ -11,11 +11,12 @@ import { initCardDataOptions, setCardDataTypes } from './custom-data.js';
 import { initDataPull } from './data-pull.js';
 import { formatReleaseDate, spotifyPlaylistId, spotifyTrackIdFromUrl, splitArtists } from './format.js';
 import { createCardsPdf, shareOrDownloadPdf } from './pdf.js';
+import { initPlaylistExport } from './playlist-export.js';
 import { loadPreviewApi } from './preview-player.js';
 import { initSongList, refreshSongList, renderSongList, sanitizeFilters } from './song-list.js';
-import { $, clearRowMessage, config, say, sayAt, state, t } from './state.js';
+import { $, cardUrl, clearRowMessage, config, say, sayAt, state, t } from './state.js';
 import {
-  isValidSavedState, readLegacyPlaylistState, readPlaylistLibrary, savePlaylistState, scheduleSave
+  isValidSavedState, markImportsSeen, readLegacyPlaylistState, readPlaylistLibrary, replacedByImport, savePlaylistState, scheduleSave
 } from './storage.js';
 
 const DEFAULT_CLIENT_ID = 'YOUR_SPOTIFY_CLIENT_ID';
@@ -249,6 +250,7 @@ async function loadPlaylist() {
     // Saved in Supabase: only now replace the active playlist.
     state.loadRevision += 1;
     state.playlist = { id: playlistId, sessionId, name, url };
+    markImportsSeen();
     state.songs = songs;
     clearRowMessage();
     resetFilters();
@@ -322,6 +324,8 @@ function restoreSettings(settings) {
 // Fills in fields that older saved states do not have.
 function upgradeSavedSong({ peakChartName, ...song }, index) {
   song.spotifyId ||= spotifyTrackIdFromUrl(song.url);
+  // The link in the QR code always belongs to the card, also in a playlist imported from a file.
+  if (song.id) song.url = cardUrl(song.id);
   song.artists = Array.isArray(song.artists)
     ? song.artists.filter(artist => typeof artist === 'string')
     : splitArtists(song.artist);
@@ -519,6 +523,13 @@ function playPlaylist() {
   location.href = GAME_URL;
 }
 
+// ---- Imports in another tab ---------------------------------------------------
+
+// Shows the imported version when the open playlist was replaced while this page was open.
+function showImportedVersion() {
+  if (replacedByImport()) location.replace(`${REDIRECT}?playlist=${encodeURIComponent(state.playlist.id)}`);
+}
+
 // ---- Start ----------------------------------------------------------------
 
 async function init() {
@@ -529,6 +540,7 @@ async function init() {
   initAiExport();
   initExportSettings();
   initDataPull();
+  initPlaylistExport(playlistKey);
   // Every edit inside the list section is saved (debounced); Download saves on its own.
   ['input', 'change', 'click'].forEach(type => $('song-list').addEventListener(type, scheduleSave));
   window.addEventListener('pagehide', savePlaylistState);
@@ -541,8 +553,11 @@ async function init() {
 
   // Back from the Spotify sign-in page, restored by the browser.
   window.addEventListener('pageshow', event => {
-    if (event.persisted) showPlaylistForm();
+    if (!event.persisted) return;
+    showPlaylistForm();
+    showImportedVersion();
   });
+  window.addEventListener('storage', showImportedVersion);
 
   const params = new URLSearchParams(location.search);
   const fromSignIn = params.has('code') || params.has('error');

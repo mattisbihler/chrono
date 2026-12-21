@@ -654,6 +654,18 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   overflow-wrap: anywhere;
 }
 
+/* Export and import, in the play settings and on the create page. */
+.backup-actions, .backup-confirm { display: grid; gap: var(--space-2); }
+.backup-button {
+  padding: var(--space-2) var(--space-3);
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.backup-confirm p { margin: var(--space-0); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.backup-links { display: grid; gap: var(--space-2); margin: var(--space-0); padding: var(--space-0); list-style: none; }
+.backup-links a { color: var(--text); overflow-wrap: anywhere; }
+
 /* Game without printed cards: the card and its controls, with a timeline below. */
 .game-turn { text-align: center; }
 .game-turn p { margin: var(--space-0); overflow-wrap: anywhere; line-height: var(--line-height-compact); }

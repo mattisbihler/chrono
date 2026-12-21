@@ -139,6 +139,14 @@ The grid gap between cards on screen is `16px`.
 - Names, cards to win and the timeline layout can be changed in the play settings during a game. The setting for showing all timelines is always visible, and explains itself when it is not available.
 - On tablets, all timelines can be shown around the screen all the time: two teams opposite each other, up to four teams on four sides. The card is exactly in the middle of the screen and faces the team whose turn it is.
 
+### 2.10 Export and import of saved data
+
+- Play settings have one block to export everything (all playlists, the play settings and an unfinished game) and to import a file. The create page exports only the open playlist, in the collapsed-by-default menu Share playlist, without any settings.
+- The file contains the session ID of each playlist, so another browser can edit the same cards. The text next to every export says that anyone with the file can edit the cards.
+- Never export Spotify tokens or sign-in data, the client ID, the playback device or cached lookups. Only the fields listed in `js/backup.js` are written and read.
+- Imported files are checked completely before anything is written, and an import that cannot be saved is undone completely.
+- An import adds playlists and never removes any. It asks before replacing a playlist with different content, and warns when this browser would lose the right to edit its current cards. An unfinished game in this browser is kept.
+
 ## 3. Working rules for the agent
 
 - Make the smallest change that satisfies the request. Do not refactor, rename, reformat, reorder, or "tidy up" unrelated code.
@@ -469,5 +477,6 @@ Run this before reporting a change as done:
 - 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
 - 2026-12-20: Add an optional cover card with the playlist name and how to play (issue #56).
 - 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
+- 2026-12-21: Export and import saved playlists and settings as a file, including the right to edit the cards (issue #63).
 - 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).
 - 2026-12-20: Add a game without printed cards (section 2.9), with green and red for its card reveal (issue #44).

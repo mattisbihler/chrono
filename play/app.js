@@ -1,6 +1,6 @@
 // Play page: scan a Chrono card, load it from Supabase and play the song through the Spotify Web API.
 // Also runs games without printed cards (game.js, game-logic.js, timeline.js).
-// Helpers: motion.js (face-down gate), error-sound.js (sound for errors while face down), scanner.js (camera QR scanner), card-preview.js (card canvas).
+// Helpers: motion.js (face-down gate), backup.js (export and import), error-sound.js (sound for errors while face down), scanner.js (camera QR scanner), card-preview.js (card canvas).
 "use strict";
 
 // ---------- Constants ----------
@@ -93,7 +93,9 @@ const store = {
   del: key => {
     memoryStore.set(key, null);
     try { localStorage.removeItem(key); } catch {}
-  }
+  },
+  // Drops the in-memory copy after an import changed localStorage.
+  reload: key => memoryStore.delete(key)
 };
 
 const CLIENT_ID = store.get(CLIENT_ID_OVERRIDE_KEY)?.trim() || DEFAULT_CLIENT_ID;
@@ -1512,6 +1514,42 @@ function relabelForLanguage() {
   renderDevices();
   if (motionSupportKey) ui.motionSupport.textContent = t(motionSupportKey);
 }
+
+// ---------- Export and import ----------
+
+// The settings for an export of everything. Settings that were never chosen are left out.
+function settingsToExport() {
+  const readJson = key => {
+    try {
+      return JSON.parse(store.get(key));
+    } catch {
+      return null;
+    }
+  };
+  const keys = window.chronoBackup.SETTING_KEYS;
+  return {
+    language: store.get(keys.language),
+    clipSeconds: store.get(CLIP_SECONDS_KEY) === null ? null : clipSeconds(),
+    // Without a sensor the setting is always off here, which says nothing about other devices.
+    flipToPlay: ui.flipToPlay.disabled && !flipToPlayEnabled() ? null : flipToPlayEnabled(),
+    gameOptions: readJson(keys.gameOptions),
+    game: readJson(keys.game)
+  };
+}
+
+function applyImportedSettings(changedKeys) {
+  changedKeys.forEach(store.reload);
+  if (changedKeys.includes(FLIP_TO_PLAY_KEY)) initMotionSetting();
+  if (changedKeys.includes(CLIP_SECONDS_KEY)) {
+    initClipSetting();
+    ui.clipLength.setAttribute('aria-invalid', 'false');
+    updateClipTimer();
+  }
+  const languageKey = window.chronoBackup.SETTING_KEYS.language;
+  if (changedKeys.includes(languageKey)) window.chronoI18n.setLanguage(store.get(languageKey));
+}
+
+window.chronoBackupSettings.create({ readSettings: settingsToExport, onSettingsImported: applyImportedSettings });
 
 // ---------- Startup ----------
 

@@ -14,6 +14,7 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 - **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, looks up earliest release dates via MusicBrainz and word counts via LRCLIB when you ask for it, and lays out cards with optional card data (song length, stats you research with the built-in AI prompt, and datapoints of your own with a name and icon) as a printable A4 PDF.
 - **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and triggers playback on this device (another one can be chosen in the play settings) without revealing song details on screen.
 - **Play Without Cards**: Plays the selected songs of a playlist on one device, no printing needed. Teams take turns placing each song in their own timeline; on a tablet, all timelines can be shown around the screen.
+- **Export and Import**: Saves all playlists and settings (play settings) or one playlist (create page) as a JSON file, as a backup or to continue on another device. The file includes the secret that allows editing the playlist's cards, so only share it with people you trust. It never contains Spotify sign-in data.
 - **Zero Backend Server**: Runs entirely as a static site backed by Supabase and Spotify's PKCE OAuth flow.
 
 ## Project Structure
@@ -24,6 +25,7 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 ├── assets/site.css       # UI styling and print layout
 ├── js/supabase.js        # Supabase client configuration
 ├── js/card-renderer.js   # Canvas card renderer shared by create and play
+├── js/backup.js          # Export files: format, checks and merging, shared by create and play
 ├── js/card-preview.html  # Dev-only page that live-previews card-renderer.js test cards
 ├── supabase/schema.sql   # Database schema and Row-Level Security policies
 ├── create/               # Playlist import, card-data editor, and PDF export

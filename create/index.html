@@ -152,6 +152,15 @@
             <div class="year-chart" id="data-chart" role="group" aria-label="Distribution of selected songs" data-i18n-aria-label="create.distributionChart"></div>
           </div>
         </details>
+        <details class="export-settings">
+          <summary data-i18n="backup.sharePlaylist">Share playlist<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
+          <div class="export-settings-content">
+            <p class="settings-help" data-i18n="backup.playlistHelp">Saves this playlist with all your edits as a file. To open it in another browser, choose Import file in the play settings there.</p>
+            <p class="settings-help" data-i18n="backup.secretPlaylist">Anyone with the file can edit these cards. Only share it with people you trust.</p>
+            <button class="backup-button" id="export-playlist" type="button" data-i18n="backup.exportPlaylist">Export playlist</button>
+            <p class="status" id="export-playlist-status" role="status" aria-live="polite"></p>
+          </div>
+        </details>
         <div class="song-list-controls">
           <button class="song-filter-toggle" id="toggle-year-filters" type="button"
             aria-label="Show filters" title="Show filters" data-i18n-aria-label="create.showFilters" data-i18n-title="create.showFilters"
@@ -203,6 +212,7 @@
   <script src="../js/i18n.js" defer></script>
   <script src="../js/supabase.js"></script>
   <script src="../js/card-renderer.js"></script>
+  <script src="../js/backup.js" defer></script>
   <script src="app.js" type="module"></script>
 </body>
 </html>
