@@ -10,14 +10,18 @@
   const GAME_HASH = '#game';
   const MIN_SORTABLE_SONGS = 2;
 
-  // After confirming: the card turns over, then it lands in the timeline. It stays until Continue is pressed.
+  // After confirming: the card turns over and its gap opens in the timeline. It stays until Continue is
+  // pressed. Then a correct card flies into the gap, and a wrong one leaves.
   const PLACE_DELAY_MS = 700;
   const LEAVE_MS = 400;
+  const FLY_MS = 650;
+  const LANDED_MS = 450;
 
   // Sides of the table by number of teams, for the view that shows all timelines. Clockwise.
   const SIDES = { 2: ['bottom', 'top'], 3: ['bottom', 'left', 'top'], 4: ['bottom', 'left', 'top', 'right'] };
   const ANGLES = { bottom: 0, left: 90, top: 180, right: -90 };
   // A tablet (or larger window) has room for all timelines.
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const tabletScreen = window.matchMedia('(min-width: 700px) and (min-height: 600px)');
 
   const logic = window.chronoGameLogic;
@@ -34,13 +38,13 @@
       home: document.getElementById('home'),
       stage: document.getElementById('play'),
       card: role('play-card'),
+      cardFront: role('play-card-front-render'),
       flipButton: document.getElementById('btn-flip'),
       nextButton: document.getElementById('btn-next'),
       confirmButton: document.getElementById('btn-confirm'),
       confirmIcon: role('confirm-icon'),
       turn: role('game-turn'),
-      turnName: role('game-turn-name'),
-      turnScores: role('game-turn-scores'),
+      announcement: role('game-announcement'),
       timelines: role('timelines'),
       timelineTemplate: role('timeline-template'),
       options: role('game-options'),
@@ -76,6 +80,8 @@
     let canContinue = false;
     // Position of the card that was just placed, or null.
     let placed = null;
+    // That card reached the timeline.
+    let landed = false;
     // Playback waits for the phone to be turned over.
     let waiting = false;
     // Runs once the play view is shown again, see whenPlayVisible().
@@ -187,7 +193,6 @@
       nameInputs().forEach((input, index) => { game.teams[index].name = input.value; });
       game.allSides = ui.allSides.checked;
       save();
-      if (target !== null) ui.optionsStatus.textContent = t('game.optionsSaved');
       renderLayout();
       renderTurn();
     }
@@ -364,14 +369,18 @@
       return timeline;
     }
 
+    // Where the timeline of a team was left, or its middle before the first turn.
+    const lastSlot = team => (Number.isInteger(team.slot) ? team.slot : Math.ceil(team.timeline.length / 2));
+
     // One timeline for the team whose turn it is, or one per team around the screen.
-    // newTurn: start in the middle of the timeline, otherwise the chosen position stays.
+    // newTurn: start where the team left its timeline, otherwise the chosen position stays.
     function renderLayout({ newTurn = false } = {}) {
       if (!isActive()) return;
       const allSides = showsAllSides();
       const teams = allSides ? game.teams : [logic.activeTeam(game)];
       const active = allSides ? game.activeTeam : 0;
       const slot = newTurn ? undefined : activeTimeline()?.slot();
+      const sameTeams = timelines.length === teams.length && (allSides || game.teams.length === 1);
       if (timelines.length !== teams.length) {
         timelines.forEach(timeline => timeline.destroy());
         timelines = teams.map(createTimeline);
@@ -388,8 +397,10 @@
           team.timeline.map(index => ({ card: game.cards[index], value: game.keys[index].text })),
           {
             isOpen: index === active && !revealing,
-            startSlot: (index === active ? slot : undefined) ?? Math.ceil(team.timeline.length / 2),
-            placed: index === active ? placed : null
+            startSlot: (index === active ? slot : undefined) ?? lastSlot(team),
+            placed: index === active ? placed : null,
+            arriving: index === active && placed !== null && !landed,
+            glide: newTurn && sameTeams
           }
         );
       });
@@ -399,12 +410,27 @@
 
     function renderTurn() {
       if (!isActive()) return;
-      ui.turnName.textContent = game.teams.length > 1
-        ? t('game.turnOf', { name: currentTeamName() })
-        : currentTeamName();
-      ui.turnScores.textContent = game.teams.length > 1
-        ? scoresText(game)
-        : t('game.cardCount', { count: logic.activeTeam(game).timeline.length, target: game.target });
+      const teams = game.teams.map((team, index) => {
+        const item = document.createElement('li');
+        const name = document.createElement('span');
+        const count = document.createElement('span');
+        item.className = 'game-team';
+        if (index === game.activeTeam) item.setAttribute('aria-current', 'true');
+        name.className = 'game-team-name';
+        name.textContent = teamName(team.name, index);
+        count.textContent = game.teams.length > 1 ? team.timeline.length : `${team.timeline.length}/${game.target}`;
+        item.append(name, count);
+        return item;
+      });
+      ui.turn.replaceChildren(...teams);
+      // With many teams the row scrolls: keep the team whose turn it is in the middle.
+      const active = teams[game.activeTeam];
+      ui.turn.scrollLeft = active.offsetLeft + active.offsetWidth / 2 - ui.turn.clientWidth / 2;
+    }
+
+    // Only for screen readers: everybody else sees the highlighted team and the frame around the card.
+    function announce(text) {
+      ui.announcement.textContent = text;
     }
 
     // The same button confirms the position and then continues with the next turn.
@@ -439,8 +465,10 @@
       revealing = false;
       canContinue = false;
       placed = null;
+      landed = false;
       renderLayout({ newTurn: true });
       renderTurn();
+      if (game.teams.length > 1) announce(t('game.turnOf', { name: currentTeamName() }));
       updateConfirm();
       const turn = game.current;
       await delay(LEAVE_MS);
@@ -458,17 +486,15 @@
       revealing = true;
       updateConfirm();
       const slot = activeTimeline().slot();
-      const name = currentTeamName();
       const correct = logic.placeCard(game, slot);
       placed = correct ? slot : null;
+      // The timeline stays where it is until the team's next turn.
+      logic.activeTeam(game).slot = correct ? slot + 1 : slot;
       save();
       flipCard(true);
       ui.card.classList.add(correct ? 'is-correct' : 'is-wrong');
-      message(t(correct ? 'game.correct' : 'game.wrong', {
-        name,
-        count: logic.activeTeam(game).timeline.length,
-        target: game.target
-      }));
+      message();
+      announce(t(correct ? 'game.correct' : 'game.wrong'));
       await delay(PLACE_DELAY_MS);
       if (game !== confirmedGame) return;
       renderLayout();
@@ -478,13 +504,51 @@
       if (hadFocus) ui.confirmButton.focus();
     }
 
+    // The card in the middle flies into its gap in the timeline: a small jump, then a landing.
+    async function flyToTimeline() {
+      const timeline = activeTimeline();
+      const target = timeline.placedPosition();
+      const { left, top, width, height } = ui.card.getBoundingClientRect();
+      if (target && width && !reducedMotion.matches) {
+        const size = ui.card.offsetWidth;
+        const x = left + width / 2;
+        const y = top + height / 2;
+        const angle = ANGLES[timeline.element.dataset.side];
+        const flying = document.createElement('canvas');
+        flying.className = 'flying-card';
+        flying.width = ui.cardFront.width;
+        flying.height = ui.cardFront.height;
+        flying.getContext('2d').drawImage(ui.cardFront, 0, 0);
+        flying.style.setProperty('--flying-size', `${size}px`);
+        document.body.append(flying);
+        ui.card.classList.add('is-changing');
+        const at = (left, top, scale, tilt = 0) =>
+          ({ transform: `translate(${left}px, ${top}px) translate(-50%, -50%) rotate(${angle + tilt}deg) scale(${scale})` });
+        const flight = flying.animate([
+          { ...at(x, y, 1), easing: 'ease-out' },
+          { ...at(x, y, 1.06, -3), offset: 0.25, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
+          at(target.x, target.y, target.size / size)
+        ], { duration: FLY_MS, fill: 'forwards' });
+        // Browsers pause animations of pages in the background, so do not wait for this one forever.
+        await Promise.race([flight.finished.catch(() => {}), delay(2 * FLY_MS)]);
+        flying.remove();
+      }
+      ui.card.classList.add('is-changing');
+      landed = true;
+      timeline.land();
+      await delay(LANDED_MS);
+    }
+
     async function continueGame() {
       if (!isActive() || !canContinue || waiting) return;
       const continuedGame = game;
       canContinue = false;
       updateConfirm();
-      ui.card.classList.add('is-leaving');
-      await delay(LEAVE_MS);
+      if (placed !== null) await flyToTimeline();
+      else {
+        ui.card.classList.add('is-leaving');
+        await delay(LEAVE_MS);
+      }
       if (game !== continuedGame) return;
       logic.nextTurn(game);
       save();

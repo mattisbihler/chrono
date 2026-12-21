@@ -103,13 +103,13 @@
   --card-preview-perspective: 900px;
 
   /* Game without printed cards (play page). The card leaves room for the top bar, controls and timeline. */
-  --game-card-size: clamp(150px, calc(var(--viewport-height) - 400px), min(80vw, 360px));
+  --game-card-size: clamp(150px, calc(var(--viewport-height) - 380px), min(80vw, 360px));
   /* Around the screen, the card is exactly in the middle, with the message above and the controls below. */
   --game-table-card-size: clamp(120px, calc(100vmin - 2 * var(--timeline-table-height) - 150px), 300px);
-  --timeline-height: 120px;
-  --timeline-table-height: 152px; /* with the team name */
+  --timeline-height: 128px;
+  --timeline-table-height: 160px; /* with the team name */
   --timeline-card-size: 64px;   /* cards in the middle grow to 1.75 times this, see play/timeline.js */
-  --timeline-strip-height: 116px;
+  --timeline-strip-height: 124px; /* with room for the frame of the placed card */
   --result-frame-width: 6px;
 
   /* Song cards (on screen and in print) */
@@ -160,6 +160,17 @@ a, button { -webkit-tap-highlight-color: transparent; }
 :focus-visible {
   outline: var(--focus-outline-width) solid var(--text);
   outline-offset: var(--space-1);
+}
+
+/* Text for screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: var(--line-width);
+  height: var(--line-width);
+  margin: var(--space-0);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ==========================================================================
@@ -655,19 +666,37 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 
 /* Game without printed cards: the card and its controls, with a timeline below. */
-.game-turn { text-align: center; }
-.game-turn p { margin: var(--space-0); overflow-wrap: anywhere; line-height: var(--line-height-compact); }
-.game-turn-name { font-weight: var(--font-weight-bold); }
-.game-turn .game-turn-scores { color: var(--text-muted); font-size: var(--font-size-small); }
+/* One row with all teams; the team whose turn it is stands out. Many teams scroll sideways. */
+.game-turn {
+  position: relative;
+  padding: var(--space-0);
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+.game-turn::-webkit-scrollbar { display: none; }
+.game-team {
+  max-width: var(--full-size);
+  flex: none;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: var(--line-width) solid transparent;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+.game-team[aria-current] { border-color: var(--text); color: var(--text); font-weight: var(--font-weight-bold); }
+.game-team-name { overflow: hidden; text-overflow: ellipsis; }
 .is-game { height: var(--viewport-height); gap: var(--space-2); }
 .is-game .app-header { flex: none; justify-content: space-between; }
 /* Between the two top-bar buttons. */
 .is-game .game-turn {
   min-height: var(--control-height);
   margin: calc(-1 * (var(--control-height) + var(--space-2))) calc(var(--control-height) + var(--space-2)) var(--space-0);
-  display: grid;
-  align-content: center;
-  gap: var(--space-half);
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
 }
 .is-game .play-content {
   position: static;
@@ -718,6 +747,17 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   40%, 80% { transform: translateX(3%); }
 }
 @keyframes result-pop { from { transform: scale(0); } }
+/* A correct card on its way into the timeline, see flyToTimeline() in play/game.js. */
+.flying-card {
+  position: fixed;
+  top: var(--space-0);
+  left: var(--space-0);
+  z-index: var(--overlay-layer);
+  width: var(--flying-size);
+  height: var(--flying-size);
+  outline: var(--result-frame-width) solid var(--result-correct);
+  pointer-events: none;
+}
 
 /* Timeline: a strip of cards that grow in the middle. */
 .timelines { flex: none; margin: var(--space-0) calc(-1 * var(--space-page)); }
@@ -742,14 +782,15 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   display: flex;
   align-items: flex-end;
   gap: var(--space-1);
+  padding-bottom: var(--space-1); /* room for the frame of the placed card */
   overflow: hidden; /* moved by play/timeline.js */
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   cursor: grab;
 }
-/* Lets the first and the last position reach the middle. */
-.timeline-track::before, .timeline-track::after { flex: 0 0 50%; content: ""; }
+/* Lets the first and the last position reach the middle. Firefox only counts items with a height. */
+.timeline-track::before, .timeline-track::after { flex: 0 0 50%; align-self: stretch; content: ""; }
 .timeline-track:focus-visible { outline-offset: calc(-1 * var(--focus-outline-width)); }
 .timeline-track.is-dragging { cursor: grabbing; }
 .timeline-slot { width: var(--space-0); flex: none; align-self: stretch; }
@@ -772,9 +813,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .timeline-card.is-new {
   z-index: var(--overlay-layer);
   outline: var(--focus-outline-width) solid var(--result-correct);
-  animation: timeline-pop var(--animation-result) ease-out;
+  animation: timeline-land var(--animation-result) ease-out;
 }
-@keyframes timeline-pop { from { scale: 0; } }
+.timeline.is-arriving .timeline-card.is-new { visibility: hidden; animation: none; }
+@keyframes timeline-land { 35% { scale: 0.92; } }
 /* The buttons are for the mouse; fingers drag the strip. */
 .timeline-step { display: none; }
 @media (any-hover: hover) and (any-pointer: fine) {
@@ -803,6 +845,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   overflow: hidden;
 }
 .is-all-sides .game-turn { display: none; }
+/* The top bar lies over the timeline at the top. Only its buttons take taps. */
+.is-all-sides .app-header { pointer-events: none; }
+.is-all-sides .app-header .back { pointer-events: auto; }
 .is-all-sides .play-content {
   position: absolute;
   transition: transform var(--transition-fade) ease;

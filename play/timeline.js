@@ -134,11 +134,15 @@
 
     // cards: [{ card, value }] in timeline order. isOpen: a card can be placed here now.
     // placed: index of the card that was just placed; it is shown in the middle and marked.
-    function render(nextCards, { isOpen, startSlot = 0, placed = null }) {
+    // arriving: that card is still on its way, so only its gap is shown until land().
+    // glide: move to the position from where the strip is now, instead of jumping there.
+    function render(nextCards, { isOpen, startSlot = 0, placed = null, arriving = false, glide = false }) {
+      const previousLeft = track.scrollLeft;
       cards = nextCards;
       open = isOpen;
       element.classList.toggle('is-open', open);
       element.classList.toggle('is-placing', placed !== null);
+      element.classList.toggle('is-arriving', arriving);
       track.tabIndex = open ? 0 : -1;
       track.setAttribute('aria-valuemax', String(cards.length));
       const addSlot = () => {
@@ -160,7 +164,22 @@
       slot = Math.max(0, Math.min(cards.length, startSlot));
       redraw();
       showSlot();
-      settle(placed);
+      if (!glide || placed !== null || !track.clientWidth) {
+        settle(placed);
+        return;
+      }
+      track.scrollLeft = previousLeft;
+      layout();
+      glideTo(scrollFor(slotElements[slot]));
+    }
+
+    const placedCard = () => cardElements.find(card => card.classList.contains('is-new'));
+
+    // The place of the card that was just placed: its middle on the screen and its width, or null.
+    function placedPosition() {
+      const card = placedCard();
+      const { left, top, width, height } = card?.getBoundingClientRect() || {};
+      return width ? { x: left + width / 2, y: top + height / 2, size: cardSize() * MAX_SCALE } : null;
     }
 
     const cardSize = () => parseFloat(getComputedStyle(element).getPropertyValue('--timeline-card-size'));
@@ -254,6 +273,8 @@
       render,
       step,
       slot: () => slot,
+      placedPosition,
+      land: () => element.classList.remove('is-arriving'),
       setAngle: value => { angle = value; },
       setLabel(name, count) {
         part('timeline-name').textContent = name;

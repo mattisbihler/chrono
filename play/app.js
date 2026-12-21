@@ -1665,6 +1665,7 @@ async function init() {
   initMotionSetting();
   initClipSetting();
   initOpenSpotifyLink();
+  window.chronoFullscreen.create({ store });
   ui.language.value = window.chronoI18n.language();
   setPauseUi();
 

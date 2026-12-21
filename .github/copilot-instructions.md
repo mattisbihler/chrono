@@ -119,6 +119,7 @@ The grid gap between cards on screen is `16px`.
 - When the setting is on but the browser forgot the sensor permission (for example after a reload on an iPhone), ask for it again with a button on the card screen. Do not go back to the camera.
 - The play length is either the whole song or a custom whole number of seconds, starting at 1.
 - Play settings use the same bordered blocks as the export settings on the create page.
+- On phones and tablets whose browser supports it, a play setting shows the play page in full screen, without the address bar.
 - Play settings do not confirm that a change was saved. Show a message only when something went wrong.
 
 ### 2.8 Language
@@ -132,7 +133,9 @@ The grid gap between cards on screen is `16px`.
 - Every team has its own timeline, which starts with one random card that counts towards the cards to win. Teams take turns; each song is played once.
 - The game looks like the play page with a timeline at the bottom. The middle of the timeline is where the new card goes. Cards grow near the middle, like in the Apple dock. There are no indicators above the timeline.
 - The timeline moves calmly: it follows a finger more slowly than one to one, and a flick moves it only a little further. With a mouse, buttons at both ends, the wheel and the arrow keys move it by one position. Phones that support it vibrate very briefly at each new position.
-- There is no button for turning over the card. A confirm button replaces Next card. Confirming turns the card over: a correct card gets a green frame and moves into the timeline, a wrong one gets a red frame and is discarded. The confirm button then becomes a Continue button, and the next song starts only when it is pressed.
+- There is no button for turning over the card. A confirm button replaces Next card. Confirming turns the card over: a correct card gets a green frame, a wrong one a red frame; no text says so. The confirm button then becomes a Continue button. Pressing it moves a correct card from the middle into its place in the timeline with a short, playful animation, or discards a wrong one, and starts the next song.
+- A timeline stays where its team left it. It does not go back to its middle when the next round starts.
+- One row at the top lists all teams with their number of cards. The team whose turn it is is highlighted; no text says whose turn it is.
 - Only the order counts. With equal values (as shown on the cards), both sides are correct.
 - The first team with enough cards wins. When all songs are played, the team with the most cards wins.
 - Turning the phone over before playback and the play length also apply to games.
@@ -463,6 +466,7 @@ Run this before reporting a change as done:
 - 2026-12-20: Replace the play length list with a whole-song toggle and a number of seconds (issue #34).
 - 2026-12-20: Show the playing indicator as soon as Spotify accepts the play command (issue #40).
 - 2026-12-20: In games, remove the indicators above the timeline, continue with a button, calm the timeline and add mouse controls and vibration, and center the card between all timelines (issue #54).
+- 2026-12-21: In games, keep the timeline position between rounds, move a correct card into the timeline, show all teams in one row, and remove the messages for correct, wrong and saved; add a full screen setting (issue #60).
 - 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
 - 2026-12-20: Do not confirm saved play settings with a message (issue #46).
 - 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
