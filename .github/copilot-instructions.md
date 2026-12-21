@@ -325,7 +325,7 @@ Define these in `:root` in `assets/site.css`:
 
 ### 7.10 Landing page
 - Use a black background from the existing dark theme.
-- Show a modest CHRONO wordmark at the top.
+- Show a large CHRONO wordmark above the fan, about as wide as the column. In a tall window, the content below the Settings button is centered vertically.
 - Between the wordmark and Play, show a clean fan of three popular-song cards, drawn with the shared card renderer so they look identical to generated cards. The lower corners tuck behind Play; the cards never cover a control or text.
 - Songs and pastel colors of the fan are random without duplicates. They change on every reload of the landing page and stay the same when moving between pages. The songs are a fixed list in `landing-fan.js`.
 - The fan is decoration: hidden from screen readers, not focusable or clickable, without animation.
@@ -466,6 +466,7 @@ Run this before reporting a change as done:
 - 2026-12-20: Group play settings in the same bordered blocks as the export settings (issue #29).
 - 2026-12-20: Do not confirm saved play settings with a message (issue #46).
 - 2026-12-20: Show a fan of three random popular-song cards on the landing page, chosen anew on every reload but kept when moving between pages (issue #28).
+- 2026-12-21: Enlarge the landing wordmark to about the column width, keep the fan's lower corners behind Play on wide screens, and center the content in tall windows (issue #61).
 - 2026-12-20: Show song data fields two per row below full-width title and artist, with placeholders that name the field, and use one filter row with a datapoint selector below the year filters (issue #30).
 - 2026-12-20: Add an optional cover card with the playlist name and how to play (issue #56).
 - 2026-12-20: Let users add and delete their own datapoints with a name and icon, and save them with the cards in Supabase (issue #18).
