@@ -81,8 +81,9 @@ jobs:
         env:
           SOURCE: ${{ steps.pr.outputs.number && 'staging' || 'main' }}
           VERSION: ${{ steps.pr.outputs.number && steps.staging.outputs.commit || steps.main.outputs.commit }}
+          STAGED: ${{ steps.pr.outputs.number || 'main' }}
         run: |
-          node main/.github/build-site.mjs "$SOURCE" staging-site "$VERSION"
+          node main/.github/build-site.mjs "$SOURCE" staging-site "$VERSION" "$STAGED"
           mv staging-site _site/staging
 
       - name: Setup Pages

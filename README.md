@@ -77,7 +77,7 @@ Because Spotify apps in **Development Mode** are limited to 5 explicitly allowli
 
 ### Staging
 
-The most recently updated open pull request is deployed to `https://<YOUR-HOSTNAME>/chrono/staging/`, so it can be tried with the real services before merging. It is updated on every push to the pull request; without an open pull request, staging shows `main`. The summary of the workflow run says which one it shows.
+The most recently updated open pull request is deployed to `https://<YOUR-HOSTNAME>/chrono/staging/`, so it can be tried with the real services before merging. It is updated on every push to the pull request; without an open pull request, staging shows `main`. A label at the top of each staging page and the summary of the workflow run say which one it shows.
 
 - Staging uses the same database, saved playlists, settings and Spotify sign-in as the live site. Test in a separate browser profile, or export your playlists first.
 - Its QR codes open the live site. Its scanner reads all cards.
