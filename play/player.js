@@ -21,6 +21,8 @@ const POLL_GRACE_MS = 1500;
 const MISSING_PLAYER_RECHECK_MS = 1000;
 // Spotify sometimes accepts a play command without playing; check this often.
 const CHECK_DELAYS_MS = [250, 250, 500, 1000, 1000];
+// Spotify can take this long to report the song it plays, and still names the one before until then.
+const LATE_REPORT_MS = 10_000;
 // This close to its end, a song that stopped is over.
 const SONG_END_MS = 5000;
 // Pausing takes effect about half a request after it is sent. Send it that much earlier, up to this limit.
@@ -30,7 +32,8 @@ const NO_SONG = {
   uri: null,
   phase: 'idle',
   confirmed: false,
-  // Coming back to the page starts the song again: the user probably just opened Spotify.
+  // The song did not start because Spotify was not ready. It starts again when the user comes back to the
+  // page, probably after opening Spotify.
   retryOnReturn: false,
   // Spotify plays something else, for example a song started in the Spotify app.
   foreign: false,
@@ -43,8 +46,9 @@ const NO_SONG = {
 
 // Commands throw a SpotifyError and resolve to false when something newer was asked meanwhile.
 // onChange(): the state changed. onError(error): a problem without a command, such as a lost connection.
+// onRecover(): the song plays after all, although a device error was reported.
 // onClipEnd(): the play length is over. onTrack(track): Spotify's details of the current song.
-export function createPlayer({ request, devices, onChange, onError, onClipEnd, onTrack }) {
+export function createPlayer({ request, devices, onChange, onError, onRecover, onClipEnd, onTrack }) {
   let state = { ...NO_SONG };
   // The position at the time `at`. It moves on while the song plays.
   let progress = { ms: 0, durationMs: 0, at: 0 };
@@ -52,6 +56,11 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
   let clipTimer = null;
   // Songs of this page that may still be heard, until the current one has taken over (followPlayback).
   let replaced = [];
+  // Until then, Spotify may already play the current song although it still reports the one before.
+  let reportsLateUntil = 0;
+  let wasAccepted = false; // Spotify accepted the last start of the song
+  // Song -> promise of its details, for songs that Spotify plays under another ID.
+  const details = new Map();
 
   let latestCommand = 0;
   let queue = Promise.resolve();
@@ -59,7 +68,7 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
 
   let pollTimer = null;
   let recheckTimer = null;
-  let polling = false;
+  let polling = null; // promise of the running poll
   let quietUntil = 0;
   let missingReports = 0;
 
@@ -79,10 +88,9 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
   const setPosition = (ms, durationMs = progress.durationMs) => { progress = { ms, durationMs, at: performance.now() }; };
   const isSongOver = () => progress.durationMs > 0 && position() >= progress.durationMs - SONG_END_MS;
   const isClipOver = () => clipMs > 0 && (state.clipEnded || position() >= clipMs);
-  // Spotify can report another ID for the same song, the one for the user's country.
-  const isTrack = (track, uri) => track?.uri === uri || track?.linked_from?.uri === uri;
-  const isOwnTrack = track => isTrack(track, state.uri);
   const isSounding = () => ['starting', 'playing', 'resuming'].includes(state.phase);
+  // A device error is shown. It only ends when the song plays.
+  const hasDeviceError = () => state.phase === 'idle' && state.retryOnReturn;
 
   // Returns a function that tells whether this is still the latest command.
   function newCommand() {
@@ -90,6 +98,32 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
     const command = latestCommand;
     return () => command === latestCommand;
   }
+
+  // ---------- Recognizing songs ----------
+
+  function lookUp(uri) {
+    if (!details.has(uri)) {
+      const track = findTrack(request, uri.split(':').pop());
+      details.set(uri, track);
+      track.catch(() => details.delete(uri)); // ask again the next time
+    }
+    return details.get(uri);
+  }
+
+  // Spotify can play another version of a song, the one for the user's country, and does not always say
+  // which one was asked for. Then the details of the song tell.
+  async function isTrack(track, uri) {
+    if (!track || !uri) return false;
+    if (track.uri === uri || track.linked_from?.uri === uri) return true;
+    const wanted = await lookUp(uri).catch(() => null);
+    const artist = track.artists?.[0]?.id;
+    return Boolean(wanted) &&
+      (track.uri === wanted.uri || (Boolean(artist) && artist === wanted.artists?.[0]?.id && track.name === wanted.name));
+  }
+
+  const isOwnTrack = track => isTrack(track, state.uri);
+
+  // ---------- Commands ----------
 
   // Commands reach Spotify strictly one after another, so a late play cannot overtake a pause.
   function enqueue(run) {
@@ -145,6 +179,8 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
     if (!isCurrent()) return false;
     // The music starts about when Spotify accepts the command.
     setPosition(ms);
+    wasAccepted = true;
+    reportsLateUntil = Date.now() + LATE_REPORT_MS;
     change({ phase: 'playing' });
     return true;
   }
@@ -159,9 +195,10 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
       } catch {
         return true; // Spotify cannot tell
       }
+      const isPlaying = Boolean(report?.is_playing) && await isOwnTrack(report.item);
       if (!isCurrent()) return true;
-      if (report?.is_playing && isOwnTrack(report.item)) {
-        applyReport(report);
+      if (isPlaying) {
+        applyReport(report, true);
         return true;
       }
     }
@@ -183,25 +220,55 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
     followPlayback();
   }
 
+  // Spotify sometimes plays the song although it answered that the device is missing, or reports it late.
+  // Then there is no error: goes on with the running song. Resolves to false when it does not play.
+  async function adoptRunning(isCurrent) {
+    const report = await request('/me/player').catch(() => null);
+    if (!report?.is_playing || !await isOwnTrack(report.item) || !isCurrent()) return false;
+    adopt(report);
+    return true;
+  }
+
+  function adopt(report) {
+    devices.use(report.device?.id);
+    applyReport(report, true);
+    followPlayback();
+  }
+
   // A song that does not start takes nothing over, so the one before it would go on. Pauses that one, but
-  // not music that was started elsewhere meanwhile. A newer command makes this unnecessary.
+  // not the current song, and not music that was started elsewhere meanwhile. A newer command makes this
+  // unnecessary.
   async function pauseReplaced(isCurrent) {
     if (!replaced.length) return;
     await enqueue(async () => {
       const report = isCurrent() && await request('/me/player');
       if (!isCurrent()) return;
-      if (report?.is_playing && replaced.some(uri => isTrack(report.item, uri))) await devices.pause();
-      replaced = [];
+      if (report?.is_playing && !await isOwnTrack(report.item)) {
+        const matches = await Promise.all(replaced.map(uri => isTrack(report.item, uri)));
+        if (!isCurrent()) return;
+        if (matches.includes(true)) await devices.pause();
+      }
+      if (isCurrent()) replaced = [];
     });
   }
 
-  // Ends a start that did not work. Throws the error, unless something newer was asked.
+  const silenceReplaced = isCurrent =>
+    pauseReplaced(isCurrent).catch(problem => console.error('Could not pause the last song.', problem));
+
+  // Ends a start that did not work. Throws the error, unless the song plays after all (true) or something
+  // newer was asked (false).
   async function failStart(error, isCurrent) {
+    if (isDeviceError(error) && isCurrent() && await adoptRunning(isCurrent)) return true;
     const maybeGone = isDeviceError(error) || ['fail', 'forbidden'].includes(error.code);
     const cause = maybeGone && isCurrent() && await isTrackGone() ? new SpotifyError('trackgone') : error;
     if (!isCurrent()) return false;
     change({ phase: 'idle', retryOnReturn: isDeviceError(cause) || cause.code === 'unregistered' });
-    pauseReplaced(isCurrent).catch(problem => console.error('Could not pause the last song.', problem));
+    // After a device error the song can still start, or play already while Spotify names the one before.
+    // Pausing now could hit it, so poll() waits for late reports first.
+    if (isDeviceError(cause)) {
+      reportsLateUntil ||= Date.now() + LATE_REPORT_MS;
+      startPolling();
+    } else void silenceReplaced(isCurrent);
     throw cause;
   }
 
@@ -209,6 +276,8 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
   async function start(positionMs = 0) {
     const isCurrent = newCommand();
     stopPolling();
+    reportsLateUntil = 0;
+    wasAccepted = false;
     setPosition(positionMs);
     change({ ...NO_SONG, uri: state.uri, phase: 'starting' });
     try {
@@ -248,6 +317,7 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
     try {
       if (!await sendPlay(isCurrent, { resume: true })) return false;
     } catch (error) {
+      if (isDeviceError(error) && isCurrent() && await adoptRunning(isCurrent)) return true;
       if (!isCurrent()) return false;
       change(isDeviceError(error) ? { phase: 'idle', retryOnReturn: true } : { phase: 'paused' });
       throw error;
@@ -265,20 +335,33 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
 
   // ---------- Changing the song ----------
 
+  // After a device error the song can still start.
   function rememberReplaced() {
-    if (isSounding() && !state.foreign) replaced.push(state.uri);
+    if ((isSounding() || hasDeviceError()) && !state.foreign) replaced.push(state.uri);
+  }
+
+  // Pauses these songs if Spotify plays one of them, but no music that was started elsewhere meanwhile.
+  async function pauseOnly(uris) {
+    const report = await request('/me/player');
+    if (!report?.is_playing) return;
+    const matches = await Promise.all(uris.map(uri => isTrack(report.item, uri)));
+    if (matches.includes(true)) await devices.pause();
   }
 
   // Forgets the song. Resolves once Spotify stopped it.
   async function stop() {
-    const sounds = isSounding();
+    // An accepted song can play although Spotify still names another one.
+    const sounds = isSounding() || (hasDeviceError() && wasAccepted && Date.now() < reportsLateUntil);
     rememberReplaced();
+    const mayPlay = [...replaced];
     newCommand();
     stopPolling();
     setPosition(0, 0);
     change(NO_SONG);
-    if (!sounds) return;
-    await enqueue(devices.pause);
+    if (sounds) await enqueue(devices.pause);
+    else if (mayPlay.length) {
+      await enqueue(() => pauseOnly(mayPlay)).catch(problem => console.error('Could not pause the last song.', problem));
+    }
     replaced = [];
   }
 
@@ -297,27 +380,36 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
 
   // ---------- Following what Spotify does ----------
 
-  // Reads the player state, so changes made in the Spotify app show up here.
-  async function poll() {
-    if (pollTimer === null || polling || pendingCommands || Date.now() < quietUntil) return;
+  // Reads the player state, so changes made in the Spotify app show up here. Resolves when that is done.
+  function poll() {
+    polling ??= readPlayer().finally(() => { polling = null; });
+    return polling;
+  }
+
+  async function readPlayer() {
+    if (pollTimer === null || pendingCommands || Date.now() < quietUntil) return;
     const command = latestCommand;
-    const isCurrent = () => command === latestCommand && !pendingCommands;
-    polling = true;
+    const isLatest = () => command === latestCommand;
+    const isCurrent = () => isLatest() && !pendingCommands;
     try {
       const report = await request('/me/player');
+      const isOwn = Boolean(report) && await isOwnTrack(report.item);
       if (!isCurrent()) return;
-      if (report) applyReport(report);
+      if (hasDeviceError()) {
+        if (isOwn && report.is_playing) {
+          adopt(report);
+          onRecover();
+        } else if (Date.now() >= reportsLateUntil) void silenceReplaced(isLatest);
+      } else if (report) applyReport(report, isOwn);
       else handleMissingPlayer();
     } catch (error) {
       if (error.code === 'auth' && isCurrent()) onError(error);
-    } finally {
-      polling = false;
     }
   }
 
-  function applyReport({ item, is_playing: isPlaying, progress_ms: ms }) {
+  // isOwn: the reported song is the current one.
+  function applyReport({ item, is_playing: isPlaying, progress_ms: ms }, isOwn) {
     missingReports = 0;
-    const isOwn = isOwnTrack(item);
     if (isOwn) setPosition(ms ?? 0, item.duration_ms ?? 0);
     change({
       phase: isPlaying ? 'playing' : 'paused',
@@ -349,10 +441,13 @@ export function createPlayer({ request, devices, onChange, onError, onClipEnd, o
   function followPlayback() {
     replaced = [];
     devices.rememberWorking();
-    if (pollTimer === null) {
-      missingReports = 0;
-      pollTimer = setInterval(poll, POLL_INTERVAL_MS);
-    }
+    startPolling();
+  }
+
+  function startPolling() {
+    if (pollTimer !== null) return;
+    missingReports = 0;
+    pollTimer = setInterval(poll, POLL_INTERVAL_MS);
   }
 
   function stopPolling() {

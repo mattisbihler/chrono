@@ -6,9 +6,9 @@ import { t } from '../js/i18n.js';
 
 // The most important first. Only the first message is shown; the others wait below it.
 // settings: a problem with the device list. motion: what to do before the music starts.
-// game: the result of a turn. device: Spotify is not open on the device. playback: other problems of a
-// song. page: camera, card and sign-in.
-const OWNERS = ['settings', 'motion', 'game', 'device', 'playback', 'page'];
+// device: Spotify is not open on the device. playback: other problems of a song. page: camera, card and
+// sign-in.
+const OWNERS = ['settings', 'motion', 'device', 'playback', 'page'];
 
 export function createMessages() {
   const block = role('play-message');

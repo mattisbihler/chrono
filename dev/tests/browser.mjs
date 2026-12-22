@@ -141,7 +141,8 @@ const KEY_CODES = { Delete: 46, ArrowLeft: 37, ArrowRight: 39, f: 70 };
 // A page with its own empty storage.
 async function newPage({ language = 'en-US', userAgent = '' }) {
   const { browserContextId } = await send('Target.createBrowserContext');
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+  // In its own window: Chrome on Linux can treat tabs behind another one as hidden.
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
   const { frameTree } = await call('Page.getFrameTree');
@@ -185,6 +186,16 @@ async function newPage({ language = 'en-US', userAgent = '' }) {
     },
     // Runs a function in every page opened from now on, before the scripts of the app.
     beforeLoad: run => call('Page.addScriptToEvaluateOnNewDocument', { source: `(${run})()` }),
+    // Makes files fail to load, as if they no longer existed. No arguments: none any more.
+    block: (...urls) => call('Network.setBlockedURLs', { urls }),
+    // Gives a file input this text as its file.
+    chooseFile: (selector, text) => page.eval((name, content) => {
+      const files = new DataTransfer();
+      files.items.add(new File([content], 'file.json', { type: 'application/json' }));
+      const input = document.querySelector(name);
+      input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }, selector, text),
     reload: () => page.leave(() => call('Page.reload')),
     // Runs an action, or clicks a target, that loads another page, and waits for that page.
     async leave(action) {
@@ -207,7 +218,7 @@ async function newPage({ language = 'en-US', userAgent = '' }) {
         const value = await page.eval(run, ...args).catch(error => { problem = error.message; });
         if (value) return value;
       }
-      const text = await page.eval(() => `${location.href}\n${document.body.innerText}`).catch(() => '');
+      const text = await page.eval(() => `${location.href} (${document.visibilityState})\n${document.body.innerText}`).catch(() => '');
       assert.fail(`Waited too long for ${run} with ${JSON.stringify(args)}\n${problem}\nConsole: ${errors.join('\n')}\nPage: ${text}`);
     },
     shown: (...targets) => page.until(names => names.every(testing.find), targets),
@@ -276,7 +287,7 @@ async function newPage({ language = 'en-US', userAgent = '' }) {
     }
   };
   await Promise.all([
-    ...['Page', 'Runtime', 'Log'].map(domain => call(`${domain}.enable`)),
+    ...['Page', 'Runtime', 'Log', 'Network'].map(domain => call(`${domain}.enable`)),
     call('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] }),
     call('Emulation.setUserAgentOverride', { userAgent: userAgent || chromeAgent.replace('Headless', ''), acceptLanguage: language }),
     call('Emulation.setFocusEmulationEnabled', { enabled: true }),

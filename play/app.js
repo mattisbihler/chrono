@@ -1,7 +1,9 @@
 // Play page: scans a Chrono card, loads it and plays its song through Spotify.
 //   player.js, devices.js        the music, without DOM access
 //   card-view.js, messages.js    the card and the message on screen
-//   settings.js, fix-card.js     play settings, and the form for cards whose song is gone
+//   settings.js, fullscreen.js   play settings
+//   backup.js, backup-import.js  export and import of playlists and settings
+//   fix-card.js                  the form for cards whose song is gone
 //   motion.js, error-sound.js    waiting for the phone to be turned over, and errors nobody can see
 //   game.js, game-setup.js, game-logic.js, timeline.js    games without printed cards
 
@@ -13,10 +15,12 @@ import { createSpotifyApi } from '../js/spotify-api.js';
 import { createAuth, SpotifyError } from '../js/spotify-auth.js';
 import { localStore } from '../js/storage.js';
 import { supabase } from '../js/supabase.js';
+import { initBackup } from './backup.js';
 import { createCardView } from './card-view.js';
 import { createDevices, isDeviceError, isMobileDevice, ownDeviceType } from './devices.js';
 import { playErrorSound } from './error-sound.js';
 import { canFixCard, createFixCard } from './fix-card.js';
+import { initFullscreen } from './fullscreen.js';
 import { createGameMode } from './game.js';
 import { createMessages } from './messages.js';
 import { createTurnOver, isFaceDown } from './motion.js';
@@ -99,6 +103,7 @@ const player = createPlayer({
   devices,
   onChange: renderPlayer,
   onError: showPlaybackError,
+  onRecover: () => messages.clear('device'),
   onClipEnd: () => messages.show('playback', 'play.clipFinished'),
   onTrack: showTrack
 });
@@ -546,6 +551,14 @@ function initSpotifyLink() {
   link.rel = 'noopener';
 }
 
+// Back from the Spotify app or another tab: tries the song again if it could not start.
+async function resumeAfterReturn() {
+  // It may already play in the Spotify app. Starting it again would interrupt it.
+  await player.poll();
+  if (document.hidden || currentView() !== 'play') return;
+  if (player.state().retryOnReturn && !turnOver.isWaiting()) await togglePlayback();
+}
+
 function bindEvents() {
   pauseButton.addEventListener('click', togglePlayback);
   $('btn-next').addEventListener('click', nextCard);
@@ -568,10 +581,7 @@ function bindEvents() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     if (currentView() === 'scan') scanner.revive();
-    if (currentView() !== 'play') return;
-    // Back from the Spotify app: try the song again if it could not start.
-    if (player.state().retryOnReturn && !turnOver.isWaiting()) void togglePlayback();
-    else void player.poll();
+    if (currentView() === 'play') void resumeAfterReturn();
   });
   window.addEventListener('pagehide', () => scanner.stop());
   // The browser can show the page again as it was left.
@@ -597,6 +607,8 @@ async function init() {
   apply();
   bindEvents();
   initSpotifyLink();
+  initFullscreen();
+  initBackup(settings);
   renderPlayer();
 
   const params = new URLSearchParams(location.search);

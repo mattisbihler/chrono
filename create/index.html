@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,album,arrow_back,attach_money,bolt,calendar_today,category,celebration,close,download,emoji_events,favorite,filter_list,flag,flip,group,headphones,keyboard_arrow_right,leaderboard,local_fire_department,location_on,lyrics,mic,mood,movie,music_note,pause,person,piano,play_arrow,public,qr_code_scanner,radio,schedule,search,sell,settings,speed,star,swap_horiz,theater_comedy,thumb_up,translate,tv&display=block">
+  <script src="../js/reload-outdated.js"></script>
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
@@ -152,6 +153,15 @@
               <select id="distribution-type" aria-label="Distribution datapoint" data-i18n-aria-label="create.distributionType"></select>
             </label>
             <div class="year-chart" id="data-chart" role="group" aria-label="Distribution of selected songs" data-i18n-aria-label="create.distributionChart"></div>
+          </div>
+        </details>
+        <details class="export-settings">
+          <summary data-i18n="backup.sharePlaylist">Share playlist<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
+          <div class="export-settings-content">
+            <p class="settings-help" data-i18n="backup.playlistHelp">Saves this playlist with all your edits as a file. To open it in another browser, choose Import file in the play settings there.</p>
+            <p class="settings-help" data-i18n="backup.secretPlaylist">Anyone with the file can edit these cards. Only share it with people you trust.</p>
+            <button class="backup-button" id="export-playlist" type="button" data-i18n="backup.exportPlaylist">Export playlist</button>
+            <p class="status" id="export-playlist-status" role="status" aria-live="polite"></p>
           </div>
         </details>
         <div class="song-list-controls">

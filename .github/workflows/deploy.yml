@@ -61,6 +61,32 @@ jobs:
       - name: Remove files the site does not need
         run: rm -rf dev docs skills supabase AGENTS.md
 
+      # Browsers cache every file on its own for 10 minutes, so an old page could run with new scripts.
+      # A folder per deployment keeps them together; js/reload-outdated.js handles pages whose folder is gone.
+      - name: Give this deployment its own asset folder
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const folder = `v/${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`;
+            for (const source of ["assets", "js", "create", "play", "landing.js", "landing-fan.js"]) {
+              fs.cpSync(source, `${folder}/${source}`, { recursive: true, filter: file => !file.endsWith(".html") });
+            }
+            for (const page of ["index.html", "create/index.html", "play/index.html"]) {
+              const base = path.posix.dirname(page);
+              let count = 0;
+              const html = fs.readFileSync(page, "utf8").replace(/(src|href)="([^":?#]+\.(?:js|css))"/g, (match, name, url) => {
+                const file = path.posix.join(base, url);
+                if (file === "js/reload-outdated.js") return match; // must exist for pages of every deployment
+                if (!fs.existsSync(`${folder}/${file}`)) throw new Error(`${page}: ${url} not found`);
+                count += 1;
+                return `${name}="${path.posix.relative(base, `${folder}/${file}`)}"`;
+              });
+              if (!count) throw new Error(`${page}: no scripts or styles found`);
+              fs.writeFileSync(page, html, "utf8");
+            }
+          '
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

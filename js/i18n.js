@@ -5,7 +5,7 @@
 
 import { localStore } from './storage.js';
 
-const LANGUAGE_KEY = 'chrono.language';
+export const LANGUAGE_KEY = 'chrono.language';
 const LANGUAGES = ['en', 'de'];
 const DEFAULT_LANGUAGE = 'en';
 const ATTRIBUTES = ['aria-label', 'title', 'placeholder'];
@@ -132,10 +132,46 @@ const STRINGS = {
     'settings.clipInvalid': 'Not saved: enter a whole number from 1 to {max}.',
     'settings.clipHelp': 'Stops the song after this time. Press play to hear the start again.',
     'settings.language': 'Language',
+    'settings.fullscreen': 'Full screen',
+    'settings.fullscreenHelp': 'Hides the address bar while you play.',
+
+    'backup.title': 'Playlists and settings',
+    'backup.help': 'Export all playlists and settings of this browser as a file, as a backup or for another device. Import opens such a file, or a single playlist that somebody shared with you.',
+    'backup.secretAll': 'Anyone with the file can edit your cards. Only share it with people you trust.',
+    'backup.exportAll': 'Export everything',
+    'backup.import': 'Import file',
+    'backup.file': 'File to import',
+    'backup.sharePlaylist': 'Share playlist',
+    'backup.playlistHelp': 'Saves this playlist with all your edits as a file. To open it in another browser, choose Import file in the play settings there.',
+    'backup.secretPlaylist': 'Anyone with the file can edit these cards. Only share it with people you trust.',
+    'backup.exportPlaylist': 'Export playlist',
+    'backup.exported': 'Exported: {file}',
+    'backup.skipped': p => `Not included: ${p.count} damaged ${plural(p.count, 'playlist', 'playlists')}.`,
+    'backup.quoted': '“{name}”',
+    'backup.question': p => `${p.names} ${plural(p.count, 'is', 'are')} already in this browser, but with different content. Replace ${plural(p.count, 'it', 'them')} with the version from the file? Changes that are not in the file will be lost.`,
+    'backup.warning': p => `Warning: ${p.names} ${plural(p.count, 'belongs', 'belong')} to other cards here. After replacing, this browser can no longer edit its current cards of ${plural(p.count, 'this playlist', 'these playlists')}. To keep that possible, cancel and export first.`,
+    'backup.keep': 'Keep mine, import the rest',
+    'backup.replace': 'Replace',
+    'backup.cancelled': 'Cancelled: Nothing was imported.',
+    'backup.added': 'Imported: {names}.',
+    'backup.replaced': 'Replaced: {names}.',
+    'backup.identical': 'Already up to date: {names}.',
+    'backup.settingsImported': 'Settings imported.',
+    'backup.gameKept': 'The unfinished game in this browser was kept.',
+    'backup.open': 'Open {name}',
+    'backup.error.unreadable': 'Not imported: this file could not be read. Choose a .json file exported from Chrono.',
+    'backup.error.foreign': 'Not imported: this file does not come from Chrono.',
+    'backup.error.newer': 'Not imported: this file comes from a newer version of Chrono. Reload this page and try again.',
+    'backup.error.invalid': 'Not imported: this file is damaged or was changed. Export it again.',
+    'backup.error.empty': 'Not imported: this file contains no playlists or settings.',
+    'backup.error.tooLarge': 'Not imported: this file is too large.',
+    'backup.error.library': 'Error: The playlists saved in this browser could not be read. Nothing was changed.',
+    'backup.error.storage': 'Not imported: there is not enough browser storage. Nothing was changed.',
 
     'create.play': 'Play without cards',
     'create.selectSongToPlay': 'Select at least one song to play.',
 
+    'game.teams': 'Teams',
     'game.setup': 'New game',
     'game.over': 'Game over',
     'game.backToPlaylist': 'Back to playlist',
@@ -160,7 +196,6 @@ const STRINGS = {
     'game.notEnoughSongs': 'Not enough songs: this game needs at least {needed}, but only {count} have this datapoint.',
     'game.confirm': 'Confirm position',
     'game.turnOf': '{name}, it’s your turn',
-    'game.cardCount': '{count} of {target} cards',
     'game.cards': p => `${p.count} card${plural(p.count, '', 's')}`,
     'game.cardText': '{value}: {title} by {artists}',
     'game.next': 'Continue',
@@ -171,8 +206,8 @@ const STRINGS = {
     'game.positionBefore': 'Before {after}',
     'game.positionAfter': 'After {before}',
     'game.positionBetween': 'Between {before} and {after}',
-    'game.correct': 'Correct! {name} has {count} of {target} cards.',
-    'game.wrong': 'Wrong. {name} stays at {count} of {target} cards.',
+    'game.correct': 'Correct',
+    'game.wrong': 'Wrong',
     'game.winner': '{name} wins with {count} cards!',
     'game.tie': 'It’s a tie with {count} cards each: {names}',
     'game.singleResult': p => `You sorted ${p.count} card${plural(p.count, '', 's')}.`,
@@ -524,10 +559,46 @@ const STRINGS = {
     'settings.clipInvalid': 'Nicht gespeichert: Gib eine ganze Zahl von 1 bis {max} ein.',
     'settings.clipHelp': 'Stoppt den Song nach dieser Zeit. Drück auf Abspielen, um den Anfang noch einmal zu hören.',
     'settings.language': 'Sprache',
+    'settings.fullscreen': 'Vollbild',
+    'settings.fullscreenHelp': 'Blendet beim Spielen die Adressleiste aus.',
+
+    'backup.title': 'Playlists und Einstellungen',
+    'backup.help': 'Exportiere alle Playlists und Einstellungen dieses Browsers als Datei, als Sicherung oder für ein anderes Gerät. Der Import öffnet so eine Datei oder eine einzelne Playlist, die jemand mit dir geteilt hat.',
+    'backup.secretAll': 'Wer die Datei hat, kann deine Karten bearbeiten. Teile sie nur mit Personen, denen du vertraust.',
+    'backup.exportAll': 'Alles exportieren',
+    'backup.import': 'Datei importieren',
+    'backup.file': 'Datei zum Importieren',
+    'backup.sharePlaylist': 'Playlist teilen',
+    'backup.playlistHelp': 'Speichert diese Playlist mit allen Änderungen als Datei. Um sie in einem anderen Browser zu öffnen, wähle dort in den Einstellungen „Datei importieren“.',
+    'backup.secretPlaylist': 'Wer die Datei hat, kann diese Karten bearbeiten. Teile sie nur mit Personen, denen du vertraust.',
+    'backup.exportPlaylist': 'Playlist exportieren',
+    'backup.exported': 'Exportiert: {file}',
+    'backup.skipped': p => `Nicht enthalten: ${p.count} beschädigte ${plural(p.count, 'Playlist', 'Playlists')}.`,
+    'backup.quoted': '„{name}“',
+    'backup.question': p => `${p.names} ${plural(p.count, 'ist', 'sind')} schon in diesem Browser, aber mit anderem Inhalt. Durch die Version aus der Datei ersetzen? Änderungen, die nicht in der Datei sind, gehen verloren.`,
+    'backup.warning': p => `Achtung: ${p.names} ${plural(p.count, 'gehört', 'gehören')} hier zu anderen Karten. Nach dem Ersetzen kann dieser Browser seine bisherigen Karten ${plural(p.count, 'dieser Playlist', 'dieser Playlists')} nicht mehr bearbeiten. Damit das möglich bleibt, brich ab und exportiere zuerst.`,
+    'backup.keep': 'Meine behalten, Rest importieren',
+    'backup.replace': 'Ersetzen',
+    'backup.cancelled': 'Abgebrochen: Es wurde nichts importiert.',
+    'backup.added': 'Importiert: {names}.',
+    'backup.replaced': 'Ersetzt: {names}.',
+    'backup.identical': 'Schon aktuell: {names}.',
+    'backup.settingsImported': 'Einstellungen importiert.',
+    'backup.gameKept': 'Das nicht beendete Spiel in diesem Browser wurde behalten.',
+    'backup.open': '{name} öffnen',
+    'backup.error.unreadable': 'Nicht importiert: Diese Datei konnte nicht gelesen werden. Wähle eine .json-Datei, die aus Chrono exportiert wurde.',
+    'backup.error.foreign': 'Nicht importiert: Diese Datei stammt nicht aus Chrono.',
+    'backup.error.newer': 'Nicht importiert: Diese Datei stammt aus einer neueren Version von Chrono. Lade diese Seite neu und versuche es erneut.',
+    'backup.error.invalid': 'Nicht importiert: Diese Datei ist beschädigt oder wurde verändert. Exportiere sie noch einmal.',
+    'backup.error.empty': 'Nicht importiert: Diese Datei enthält keine Playlists oder Einstellungen.',
+    'backup.error.tooLarge': 'Nicht importiert: Diese Datei ist zu groß.',
+    'backup.error.library': 'Fehler: Die in diesem Browser gespeicherten Playlists konnten nicht gelesen werden. Es wurde nichts geändert.',
+    'backup.error.storage': 'Nicht importiert: Der Browserspeicher reicht nicht aus. Es wurde nichts geändert.',
 
     'create.play': 'Ohne Karten spielen',
     'create.selectSongToPlay': 'Wähle mindestens einen Song zum Spielen aus.',
 
+    'game.teams': 'Teams',
     'game.setup': 'Neues Spiel',
     'game.over': 'Spielende',
     'game.backToPlaylist': 'Zurück zur Playlist',
@@ -552,7 +623,6 @@ const STRINGS = {
     'game.notEnoughSongs': 'Nicht genug Songs: Dieses Spiel braucht mindestens {needed}, aber nur {count} haben diesen Datenpunkt.',
     'game.confirm': 'Position bestätigen',
     'game.turnOf': '{name} ist dran',
-    'game.cardCount': '{count} von {target} Karten',
     'game.cards': p => `${p.count} ${plural(p.count, 'Karte', 'Karten')}`,
     'game.cardText': '{value}: {title} von {artists}',
     'game.next': 'Weiter',
@@ -563,8 +633,8 @@ const STRINGS = {
     'game.positionBefore': 'Vor {after}',
     'game.positionAfter': 'Nach {before}',
     'game.positionBetween': 'Zwischen {before} und {after}',
-    'game.correct': 'Richtig! {name} hat {count} von {target} Karten.',
-    'game.wrong': 'Falsch. {name} bleibt bei {count} von {target} Karten.',
+    'game.correct': 'Richtig',
+    'game.wrong': 'Falsch',
     'game.winner': '{name} gewinnt mit {count} Karten!',
     'game.tie': 'Unentschieden mit je {count} Karten: {names}',
     'game.singleResult': p => `Du hast ${p.count} ${plural(p.count, 'Karte', 'Karten')} einsortiert.`,
@@ -800,7 +870,7 @@ const STRINGS = {
   }
 };
 
-const isLanguage = value => LANGUAGES.includes(value);
+export const isLanguage = value => LANGUAGES.includes(value);
 
 // Without a saved choice: German when the browser's preferred language is German, else English.
 function browserLanguage() {

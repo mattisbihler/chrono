@@ -6,21 +6,25 @@ import { setLabel, t } from '../js/i18n.js';
 import { localStore } from '../js/storage.js';
 import { cardStats, drawSmallFront } from './card-view.js';
 import * as logic from './game-logic.js';
-import { SIDES, createGameSetup, scoresText, tabletScreen, teamName } from './game-setup.js';
+import { SIDES, createGameSetup, tabletScreen, teamName } from './game-setup.js';
+import { SETTING_KEYS } from './saved-settings.js';
 import { createTimeline } from './timeline.js';
 
-const GAME_KEY = 'chrono.game';
-// After confirming, the card turns over and then lands in the timeline. It stays until Continue is pressed.
+// After confirming, the card turns over and its gap opens in the timeline. It stays until Continue is
+// pressed. Then a correct card flies into the gap, and a wrong one leaves.
 const PLACE_DELAY_MS = 700;
 const LEAVE_MS = 400;
+const FLY_MS = 650;
+const LANDED_MS = 450;
 // How far the timelines around the table are turned, in degrees.
 const ANGLES = { bottom: 0, left: 90, top: 180, right: -90 };
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // Steps of a turn:
 //   changing   the last card is gone, the next one is not there yet
 //   thinking   the team looks for the right position
-//   revealing  the card was confirmed and turns over
-//   revealed   the card reached the timeline (or was discarded), Continue starts the next turn
+//   revealing  the card was confirmed and turns over, or it leaves after Continue
+//   revealed   the card shows whether it was right, Continue goes on
 const CHANGING = 'changing';
 const THINKING = 'thinking';
 const REVEALING = 'revealing';
@@ -33,6 +37,7 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
   const stage = $('play');
   const cardElement = role('play-card');
   const confirmButton = $('btn-confirm');
+  const teamList = role('game-turn');
   const timelineList = role('timelines');
 
   let game = null;
@@ -40,6 +45,8 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
   let step = CHANGING;
   // Position of the card that was just placed, or null.
   let placed = null;
+  // That card reached the timeline.
+  let hasLanded = false;
   // The music waits for the phone to be turned over.
   let isWaiting = false;
   let returnFocus = false;
@@ -54,12 +61,12 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
   const activeTimeline = () => timelines[timelines.length > 1 ? game.activeTeam : 0];
 
   function savedGame() {
-    const saved = localStore.getJson(GAME_KEY);
+    const saved = localStore.getJson(SETTING_KEYS.game);
     return logic.isValidGame(saved) ? saved : null;
   }
 
   function save() {
-    if (!localStore.setJson(GAME_KEY, game)) messages.show('page', 'common.storageError');
+    if (!localStore.setJson(SETTING_KEYS.game, game)) messages.show('page', 'common.storageError');
   }
 
   // ---------- Opening ----------
@@ -114,7 +121,7 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
     $('btn-flip').hidden = active;
     $('btn-next').hidden = active;
     confirmButton.hidden = !active;
-    role('game-turn').hidden = !isVisible;
+    teamList.hidden = !isVisible;
     timelineList.hidden = !isVisible;
   }
 
@@ -160,8 +167,11 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
     return timeline;
   }
 
+  // Where the team left its timeline, or the middle before its first turn.
+  const lastSlot = team => (Number.isInteger(team.slot) ? team.slot : Math.ceil(team.timeline.length / 2));
+
   // One timeline for the team whose turn it is, or one per team around the screen.
-  // isNewTurn: start in the middle of the timeline, otherwise the chosen position stays.
+  // isNewTurn: start where the team left its timeline, otherwise the chosen position stays.
   function renderTimelines(isNewTurn) {
     const allSides = showsAllSides();
     const teams = allSides ? game.teams : [logic.activeTeam(game)];
@@ -169,6 +179,7 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
     const isOpen = step === CHANGING || step === THINKING;
     const sides = allSides ? SIDES[teams.length] : ['bottom'];
     const chosenSlot = isNewTurn ? undefined : activeTimeline()?.slot();
+    const showsSameTeams = timelines.length === teams.length && (allSides || game.teams.length === 1);
     if (timelines.length !== teams.length) {
       timelines.forEach(timeline => timeline.destroy());
       timelines = teams.map(addTimeline);
@@ -183,21 +194,44 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
       timeline.setLabel(teamName(team.name, game.teams.indexOf(team)), `${team.timeline.length}/${game.target}`);
       timeline.render(team.timeline.map(card => ({ card: game.cards[card], value: game.keys[card].text })), {
         isOpen: isActiveTeam && isOpen,
-        startSlot: (isActiveTeam ? chosenSlot : undefined) ?? Math.ceil(team.timeline.length / 2),
-        placed: isActiveTeam ? placed : null
+        startSlot: (isActiveTeam ? chosenSlot : undefined) ?? lastSlot(team),
+        placed: isActiveTeam ? placed : null,
+        arriving: isActiveTeam && placed !== null && !hasLanded,
+        glide: isNewTurn && showsSameTeams
       });
     });
+  }
+
+  // One row with all teams and their number of cards.
+  function renderTeams() {
+    const items = game.teams.map((team, index) => {
+      const item = document.createElement('li');
+      item.className = 'game-team';
+      if (index === game.activeTeam) item.setAttribute('aria-current', 'true');
+      const name = document.createElement('span');
+      name.className = 'game-team-name';
+      name.textContent = teamName(team.name, index);
+      const count = document.createElement('span');
+      count.textContent = game.teams.length > 1 ? team.timeline.length : `${team.timeline.length}/${game.target}`;
+      item.append(name, count);
+      return item;
+    });
+    teamList.replaceChildren(...items);
+    // With many teams the row scrolls: keep the team whose turn it is in the middle.
+    const active = items[game.activeTeam];
+    teamList.scrollLeft = active.offsetLeft + active.offsetWidth / 2 - teamList.clientWidth / 2;
+  }
+
+  // Only for screen readers: everybody else sees the highlighted team and the frame around the card.
+  function announce(text) {
+    role('game-announcement').textContent = text;
   }
 
   function render({ isNewTurn = false } = {}) {
     if (!isActive()) return;
     applyMode();
     renderTimelines(isNewTurn);
-    const isAlone = game.teams.length === 1;
-    role('game-turn-name').textContent = isAlone ? activeName() : t('game.turnOf', { name: activeName() });
-    role('game-turn-scores').textContent = isAlone
-      ? t('game.cardCount', { count: logic.activeTeam(game).timeline.length, target: game.target })
-      : scoresText(game);
+    renderTeams();
   }
 
   // The same button confirms the position and then continues with the next turn.
@@ -227,10 +261,11 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
     cardElement.classList.add('is-changing');
     cardView.setFlipped(false);
     cardElement.classList.remove('is-correct', 'is-wrong', 'is-leaving');
-    messages.clear('game');
     placed = null;
+    hasLanded = false;
     setStep(CHANGING);
     render({ isNewTurn: true });
+    if (game.teams.length > 1) announce(t('game.turnOf', { name: activeName() }));
     const turnGame = game;
     const { current } = game;
     await delay(LEAVE_MS);
@@ -244,26 +279,66 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
   async function confirmPosition() {
     const confirmedGame = game;
     setStep(REVEALING);
+    messages.clear();
     const slot = activeTimeline().slot();
     const isCorrect = logic.placeCard(game, slot);
     if (isCorrect) placed = slot;
+    // The timeline stays where it is until the team's next turn.
+    logic.activeTeam(game).slot = isCorrect ? slot + 1 : slot;
     save();
     cardView.setFlipped(true);
     cardElement.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
-    messages.show('game', () => t(isCorrect ? 'game.correct' : 'game.wrong', {
-      name: activeName(), count: logic.activeTeam(game).timeline.length, target: game.target
-    }));
+    announce(t(isCorrect ? 'game.correct' : 'game.wrong'));
     await delay(PLACE_DELAY_MS);
     if (game !== confirmedGame) return;
     setStep(REVEALED);
     render();
   }
 
+  // Moves a copy of the card from the middle to its place in the timeline: a small jump, then a landing.
+  async function fly(target) {
+    const box = cardElement.getBoundingClientRect();
+    const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    const size = cardElement.offsetWidth;
+    const angle = ANGLES[stage.dataset.side];
+    const front = role('play-card-front-render');
+    const copy = document.createElement('canvas');
+    copy.className = 'flying-card';
+    copy.width = front.width;
+    copy.height = front.height;
+    copy.getContext('2d').drawImage(front, 0, 0);
+    copy.style.setProperty('--flying-size', `${size}px`);
+    document.body.append(copy);
+    cardElement.classList.add('is-changing');
+    const at = ({ x, y }, scale, tilt = 0) =>
+      ({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${angle + tilt}deg) scale(${scale})` });
+    const flight = copy.animate([
+      { ...at(middle, 1), easing: 'ease-out' },
+      { ...at(middle, 1.06, -3), offset: 0.25, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
+      at(target, target.size / size)
+    ], { duration: FLY_MS, fill: 'forwards' });
+    // Browsers pause animations of pages in the background, so do not wait for this one forever.
+    await Promise.race([flight.finished.catch(() => {}), delay(2 * FLY_MS)]);
+    copy.remove();
+  }
+
+  async function flyToTimeline() {
+    const target = activeTimeline().placedPosition();
+    if (target && cardElement.offsetWidth && !reducedMotion.matches) await fly(target);
+    cardElement.classList.add('is-changing');
+    hasLanded = true;
+    activeTimeline().land();
+    await delay(LANDED_MS);
+  }
+
   async function continueGame() {
     const continuedGame = game;
     setStep(REVEALING);
-    cardElement.classList.add('is-leaving');
-    await delay(LEAVE_MS);
+    if (placed !== null) await flyToTimeline();
+    else {
+      cardElement.classList.add('is-leaving');
+      await delay(LEAVE_MS);
+    }
     if (game !== continuedGame) return;
     logic.nextTurn(game);
     save();

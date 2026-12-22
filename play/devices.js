@@ -191,6 +191,11 @@ export function createDevices({ request, ownType, openApp, choice = OWN }) {
     working = id ? { id, name, type } : null;
   }
 
+  // The music turned out to play on this device, although Spotify said that it is missing.
+  function use(id) {
+    last = id ?? last;
+  }
+
   // Applies from the next play command on.
   function choose(value) {
     changes += 1;
@@ -217,7 +222,7 @@ export function createDevices({ request, ownType, openApp, choice = OWN }) {
   }
 
   return {
-    refresh, play, pause, choose, moveTo, rememberWorking, isAvailable,
+    refresh, play, pause, use, choose, moveTo, rememberWorking, isAvailable,
     listed: () => listed,
     choice: () => choice,
     commandMs: () => commandMs

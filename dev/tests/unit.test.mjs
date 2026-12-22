@@ -24,6 +24,8 @@ const {
 const { createCardsApi, isOldSchemaError, rowFromSong, songFromRow } = await import('../../js/cards-api.js');
 const library = await import('../../js/library.js');
 const { localStore } = await import('../../js/storage.js');
+const backup = await import('../../js/backup.js');
+const backupImport = await import('../../play/backup-import.js');
 const { createAuth } = await import('../../js/spotify-auth.js');
 const { createSpotifyApi } = await import('../../js/spotify-api.js');
 
@@ -192,6 +194,9 @@ test('the library survives broken entries and keeps its order', () => {
   library.updateSavedCard('card-b', saved => { saved.isrc = 'new'; });
   assert.equal(library.findPlaylist('b').state.songs[0].isrc, 'new');
   assert.equal(library.playlistSessionId('a', 'known'), 'known');
+  library.savePlaylist({ id: 'old', name: 'Old', state: { songs: [{ id: 'card-old' }] } });
+  localStorage.setItem('chrono_session_old', 's-old');
+  assert.equal(library.findSavedCard('card-old').sessionId, 's-old');
   library.removePlaylist('a');
   assert.equal(localStorage.getItem('chrono_session_a'), null);
   assert.deepEqual(JSON.parse(localStorage.getItem('chrono.playlistLibrary')).playlists.slice(0, 2), [broken, null]);
@@ -210,6 +215,101 @@ test('storage works from memory only while it is blocked', () => {
   assert.equal(localStore.set('key', 'saved'), true);
   localStorage.setItem('key', 'newer');
   assert.equal(localStore.get('key'), 'newer');
+});
+
+// ---------- backup.js and backup-import.js ----------
+
+const savedSong = (values = {}) => ({
+  id: 'MockCard01', url: 'https://example.org/play/?id=MockCard01', title: 'Song', artist: 'Artist', primaryArtist: 'Artist',
+  releaseDate: '6/1984', dateEdited: false, selected: true, cardColor: '#ff0000', ...values
+});
+const savedPlaylist = (id, name, { sessionId = `session-${id}`, songs = [savedSong()], settings = {} } = {}) =>
+  ({ id, name, state: { version: 1, playlistId: id, sessionId, playlistName: name, playlistUrl: '', songs, settings } });
+const fileText = content => JSON.stringify({ app: 'chrono', kind: 'backup', version: 1, playlists: [], settings: {}, ...content });
+const setLibrary = (...playlists) => localStorage.setItem(library.LIBRARY_KEY, JSON.stringify({ version: 1, playlists }));
+const importAll = content => {
+  const { added, changed } = backupImport.compare(content);
+  backupImport.write(backupImport.changesFor({ ...content, playlists: [...added, ...changed.map(({ playlist }) => playlist)] }));
+};
+
+test('an export holds what an import needs, but nothing unknown', async () => {
+  const songs = [savedSong({ unsaved: true, customData: { 'custom-1': 'x', other: 'y' }, accessToken: 'secret' })];
+  const entries = [savedPlaylist('a', 'Müsli & Mix!', { sessionId: null, songs }), { id: 'broken' }];
+  localStorage.setItem('chrono_session_a', 'session-a');
+  const { playlists, skipped } = backup.collectPlaylists(entries);
+  assert.deepEqual([playlists.length, skipped, playlists[0].state.sessionId], [1, 1, 'session-a']);
+  const date = new Date(2026, 0, 5);
+  assert.equal(backup.createFile({ playlists, date }).name, 'chrono-müsli-mix.json');
+  const file = backup.createFile({ playlists, settings: { language: 'de' }, date });
+  assert.equal(file.name, 'chrono-backup-2026-01-05.json');
+  assert.doesNotMatch(await file.text(), /secret|other|unsaved/); // an old file must not overwrite newer cards
+  const read = await backupImport.readFile(file);
+  assert.deepEqual(read, { playlists: JSON.parse(JSON.stringify(playlists)), settings: { language: 'de' } });
+  assert.deepEqual(read.playlists[0].state.songs[0].customData, { 'custom-1': 'x' });
+  const marked = backupImport.parse(fileText({ playlists: [savedPlaylist('a', 'A', { songs })] }));
+  assert.ok(!('unsaved' in marked.playlists[0].state.songs[0]));
+});
+
+test('files that are no export, damaged or too new are refused as a whole', () => {
+  const good = savedPlaylist('a', 'A');
+  for (const [code, text] of [
+    ['unreadable', '{broken'], ['foreign', '{}'], ['newer', fileText({ version: 2 })], ['empty', fileText({})],
+    ['invalid', fileText({ kind: 'other' })], ['invalid', fileText({ playlists: [good, good] })],
+    ['invalid', fileText({ playlists: [good, savedPlaylist('b', 'B', { songs: [] })] })],
+    ['invalid', fileText({ playlists: [savedPlaylist('../a', 'A')] })],
+    ['invalid', fileText({ playlists: [savedPlaylist('a', 'A', { songs: [savedSong({ id: 'x"><script>' })] })] })],
+    ['invalid', fileText({ settings: { clipSeconds: 3601 } })], ['invalid', fileText({ settings: { language: 'fr' } })]
+  ]) assert.throws(() => backupImport.parse(text), { name: 'BackupError', code }, text);
+  // The settings of a file with one playlist do not count, and damaged own settings are not exported.
+  assert.deepEqual(backupImport.parse(fileText({ kind: 'playlist', playlists: [good], settings: { language: 'de' } })).settings, {});
+  assert.deepEqual(backupImport.usableSettings({ language: 'fr', clipSeconds: 30, flipToPlay: null }), { clipSeconds: 30 });
+});
+
+test('an import adds and replaces playlists and keeps all others', () => {
+  const broken = { id: 7 };
+  setLibrary(savedPlaylist('a', 'A'), broken, savedPlaylist('b', 'B', { settings: { searchQuery: 'x' } }), savedPlaylist('c', 'C'));
+  const content = backupImport.parse(fileText({
+    playlists: [savedPlaylist('a', 'A2', { sessionId: 'another-session' }), savedPlaylist('b', 'B'), savedPlaylist('d', 'D')],
+    settings: { clipSeconds: 30 }
+  }));
+  const { added, identical, changed } = backupImport.compare(content);
+  assert.deepEqual([added, identical].map(list => list.map(({ name }) => name)), [['D'], ['B']]);
+  assert.deepEqual(changed.map(({ currentName, losesAccess }) => [currentName, losesAccess]), [['A', true]]);
+  importAll(content);
+  assert.deepEqual(library.readPlaylists().map(({ name }) => name), ['A2', 'B', 'C', 'D']);
+  assert.deepEqual(library.readLibrary().playlists[1], broken);
+  assert.equal(library.findPlaylist('b').state.settings.searchQuery, 'x'); // identical, so it was left alone
+  assert.equal(localStorage.getItem('chrono_session_a'), 'another-session');
+  assert.deepEqual(JSON.parse(localStorage.getItem('chrono.lastImport')).ids, ['d', 'a']);
+  assert.equal(localStorage.getItem('chrono.clipSeconds'), '30');
+});
+
+test('an unfinished game keeps where the teams left their timelines', () => {
+  const card = { spotify_id: 'a', artists: [] };
+  const teams = [{ name: '', timeline: [0], slot: 1 }, { name: '', timeline: [1], slot: 2 }, { name: '', timeline: [2] }];
+  const game = {
+    version: 1, cards: Array(4).fill(card), keys: Array(4).fill({ text: '1', value: 1 }), teams, target: 5, activeTeam: 0, current: 3, deck: []
+  };
+  const read = backupImport.parse(fileText({ settings: { game } })).settings.game;
+  assert.deepEqual(read.teams.map(({ slot }) => slot), [1, undefined, undefined]); // 2 is behind the end
+});
+
+test('an import that does not fit into the storage changes nothing', () => {
+  const setItem = localStorage.setItem;
+  localStorage.setItem = function (key, value) {
+    const others = [...this.items].filter(([other]) => other !== key).reduce((sum, [, text]) => sum + text.length, 0);
+    if (others + value.length > 100) throw new Error('full');
+    setItem.call(this, key, value);
+  };
+  localStorage.setItem('shrinks', 'x'.repeat(80));
+  localStorage.setItem('grows', 'x');
+  const before = new Map(localStorage.items);
+  // The old value of the first key only fits again once the second one is small.
+  const changes = [['shrinks', 'y'], ['grows', 'y'.repeat(80)], ['new', 'y'.repeat(50)]];
+  assert.throws(() => backupImport.write(changes), { code: 'storage' });
+  assert.deepEqual(new Set(localStorage.items), new Set(before));
+  localStorage.setItem(library.LIBRARY_KEY, '{broken');
+  assert.throws(() => backupImport.compare({ playlists: [savedPlaylist('b', 'B')] }), { code: 'library' });
 });
 
 // ---------- i18n.js ----------

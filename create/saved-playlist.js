@@ -1,25 +1,34 @@
 // Saves the playlist on screen in this browser and reads it back. The format must stay compatible:
 // playlists saved years ago still have to open, and js/library.js and the landing page read it too.
 
-import { CARD_FIELDS, defaultCardColor, MAX_CARD_DATA, readCustomData } from '../js/card-fields.js';
+import { entryFromState } from '../js/backup.js';
+import { CARD_FIELDS, defaultCardColor, MAX_CARD_DATA, MAX_CUSTOM_TYPES, readCustomData } from '../js/card-fields.js';
 import { splitArtists, spotifyTrackId } from '../js/format.js';
 import { t } from '../js/i18n.js';
-import { playlistSessionId, savePlaylist } from '../js/library.js';
+import {
+  LAST_IMPORT_KEY, LEGACY_PLAYLIST_KEY, nameKey, playlistSessionId, readPlaylists, savePlaylist
+} from '../js/library.js';
 import { localStore } from '../js/storage.js';
 import { say } from './messages.js';
 import { allFields, DEFAULT_SETTINGS, selectedFields, state } from './state.js';
 
-// One playlist without a Spotify ID, from versions before the library.
-const LEGACY_KEY = 'chrono.createPlaylistState';
 const SAVE_DELAY_MS = 250;
-export const MAX_CUSTOM_TYPES = 12;
 const BATCH_SIZES = ['all', '5', '10', '20', '50'];
 
 let saveTimer = 0;
 let isListed = false; // the playlist was saved in the library by this page
+let knownImport = null; // the last import at that time
 let isStopped = false;
 
-export const readLegacyPlaylist = () => localStore.getJson(LEGACY_KEY);
+export const readLegacyPlaylist = () => localStore.getJson(LEGACY_PLAYLIST_KEY);
+
+// ---------- Changes in other tabs ----------
+
+// True when the open playlist was imported from a file (in the play settings) since this page saved it.
+export const wasImportedElsewhere = () => isListed && localStore.get(LAST_IMPORT_KEY) !== knownImport &&
+  Boolean(localStore.getJson(LAST_IMPORT_KEY)?.ids?.includes(state.playlist.id));
+
+const wasRemovedElsewhere = () => isListed && !readPlaylists().some(({ id }) => id === state.playlist.id);
 
 // ---------- Saving ----------
 
@@ -52,6 +61,9 @@ function serialize() {
   };
 }
 
+// The playlist on screen as an entry of the library, for the export.
+export const currentEntry = () => entryFromState(serialize());
+
 // Returns false (after telling the user) when the playlist is only kept in memory.
 export function savePlaylistNow() {
   clearTimeout(saveTimer);
@@ -60,11 +72,13 @@ export function savePlaylistNow() {
   if (!state.songs.length || isStopped) return true;
   try {
     if (id) {
-      // Not when the user removed the playlist in another tab meanwhile: it would come back.
-      savePlaylist({ id, name, state: serialize() }, { onlyReplace: isListed });
+      // Saving the version on screen would bring back what the user removed or replaced in another tab.
+      if (wasImportedElsewhere() || wasRemovedElsewhere()) return true;
+      savePlaylist({ id, name, state: serialize() });
+      if (!isListed) knownImport = localStore.get(LAST_IMPORT_KEY);
       isListed = true;
-      localStore.remove(LEGACY_KEY);
-    } else if (!localStore.setJson(LEGACY_KEY, serialize())) {
+      localStore.remove(LEGACY_PLAYLIST_KEY);
+    } else if (!localStore.setJson(LEGACY_PLAYLIST_KEY, serialize())) {
       throw new Error('The browser storage is blocked or full.');
     }
     return true;
@@ -128,9 +142,6 @@ function upgradeSong({ peakChartName, ...song }, index) {
     isBlackAndWhite: song.isBlackAndWhite ?? state.settings.monochrome
   };
 }
-
-// The name of the edit secret for playlists without an ID.
-const nameKey = name => name.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 // Replaces the state with a saved playlist.
 export function restorePlaylist(saved) {

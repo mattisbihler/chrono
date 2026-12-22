@@ -29,6 +29,14 @@ async function place(page, { year, timeline }, correct) {
   await page.click('@Confirm position');
 }
 
+// Waits until the row at the top highlights this team with its number of cards.
+const seeTurn = (page, text) => page.see(text, '[data-role="game-turn"] [aria-current="true"]');
+// What a screen reader is told about a turn, and the frame around the card.
+const seeResult = async (page, text) => {
+  await page.see(text, '[data-role="game-announcement"]');
+  await page.until(name => document.querySelector('[data-role="play-card"]').classList.contains(name), `is-${text.toLowerCase()}`);
+};
+
 test('Game: teams take turns until one has enough cards', async page => {
   await openSetup(page);
   assert.equal(await page.get('@Cards to win', 'value'), '10');
@@ -37,22 +45,28 @@ test('Game: teams take turns until one has enough cards', async page => {
   await page.see('enter a whole number from 2 to 100');
   await page.fill({ '@Cards to win': '3' });
   await page.click('@Start game');
-  await page.see('Ada, it’s your turn');
-  await page.see('Ada: 1 · Team 2: 1');
+  await seeTurn(page, 'Ada 1');
+  await page.see('Ada 1 Team 2 1', '[data-role="game-turn"]');
   const first = await nextSong(page, 1);
   await page.hidden('@Turn over card', '@Next Card');
   assert.ok(!(await page.accessibility()).some(({ name }) => name.includes(first.year)), 'the song is given away');
   await place(page, first, true);
-  await page.see('Correct! Ada has 2 of 3 cards.');
-  await page.see('Ada: 2 · Team 2: 1');
+  await seeResult(page, 'Correct');
+  await seeTurn(page, 'Ada 2');
+  assert.equal(await page.get('#message', 'textContent'), ''); // the frame says enough
+  const slot = () => page.get('[role="slider"]', 'ariaValueNow');
+  const chosen = await slot();
   assert.ok((await page.accessibility()).some(({ name }) => name.includes(`Release date: ${first.year}`)), 'the card is not turned over');
   assert.equal((await page.requests('/me/player/play')).length, 1); // the next song waits for Continue
   await page.click('@Continue');
-  await page.see('Team 2, it’s your turn');
+  await seeTurn(page, 'Team 2 1');
   await place(page, await nextSong(page, 2), false);
-  await page.see('Wrong. Team 2 stays at 1 of 3 cards.');
+  await seeResult(page, 'Wrong');
+  await seeTurn(page, 'Team 2 1');
   await page.click('@Continue');
   const third = await nextSong(page, 3);
+  // The timeline is where the team left it: right behind the card it placed.
+  assert.equal(await slot(), String(Number(chosen) + 1));
   assert.deepEqual(third.timeline, [first.year, ...first.timeline].sort());
   await place(page, third, true);
   await page.click('@Continue');
@@ -70,15 +84,15 @@ test('Game: can be changed in the settings and continued after leaving', async p
   await page.click('@Play settings');
   await page.fill({ '@Name of Team 1': 'Grace', '@Cards to win': '5' });
   await page.click('@Back to play');
-  await page.see('Grace, it’s your turn');
+  await seeTurn(page, 'Grace 1');
   await page.reload();
   assert.deepEqual(await nextSong(page, 1), song);
   await place(page, song, true);
-  await page.see('Correct! Grace has 2 of 5 cards.');
+  await seeResult(page, 'Correct');
   await page.open('/play/#game-setup'); // left while the card was shown: the next team continues
   await page.see('Unfinished game: Chrono Mock Mix (Grace: 2 · Team 2: 1)');
   await page.click('@Continue game');
-  await page.see('Team 2, it’s your turn');
+  await seeTurn(page, 'Team 2 1');
   assert.notEqual((await nextSong(page, 1)).year, song.year);
 });
 

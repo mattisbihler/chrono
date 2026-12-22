@@ -13,6 +13,7 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 - **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, looks up earliest release dates via MusicBrainz and word counts via LRCLIB when you ask for it, and lays out cards with optional card data (song length, stats you research with the built-in AI prompt, and datapoints of your own with a name and icon) as a printable A4 PDF.
 - **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and triggers playback on this device (another one can be chosen in the play settings) without revealing song details on screen.
 - **Play Without Cards**: Plays the selected songs of a playlist on one device, no printing needed. Teams take turns placing each song in their own timeline; on a tablet, all timelines can be shown around the screen.
+- **Export and Import**: Saves all playlists and settings (play settings) or one playlist (create page) as a JSON file, as a backup or to continue on another device. The file includes the secret that allows editing the playlist's cards, so only share it with people you trust. It never contains Spotify sign-in data.
 - **Zero Backend Server**: Runs entirely as a static site backed by Supabase and Spotify's PKCE OAuth flow.
 
 ## Project Structure
@@ -71,7 +72,7 @@ Because Spotify apps in **Development Mode** are limited to 5 explicitly allowli
      - `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`: from step 1.
      - `SPOTIFY_CLIENT_ID`: your Spotify Client ID *(never a Client Secret)*.
      - `HOSTNAME`: the host the site is served from, e.g. `<your-username>.github.io`. It is used for the card QR code links.
-   - Set **Pages → Source** to **GitHub Actions**. Every push to `main` runs `.github/workflows/deploy.yml`, which fills these values into the placeholders (`YOUR_SUPABASE_URL`, `YOUR_SUPABASE_PUBLISHABLE_KEY`, `YOUR_SPOTIFY_CLIENT_ID`, `<YOUR-HOSTNAME>`) in `js/supabase.js`, `play/app.js` and `create/app.js`, leaves out the development files and publishes the site. Keep the placeholders in the committed files.
+   - Set **Pages → Source** to **GitHub Actions**. Every push to `main` runs `.github/workflows/deploy.yml`, which fills these values into the placeholders (`YOUR_SUPABASE_URL`, `YOUR_SUPABASE_PUBLISHABLE_KEY`, `YOUR_SPOTIFY_CLIENT_ID`, `<YOUR-HOSTNAME>`) in `js/supabase.js`, `play/app.js` and `create/app.js`, leaves out the development files, gives the scripts and styles a folder of their own (`v/<run>/`) so browsers never mix files of two deployments, and publishes the site. Keep the placeholders in the committed files.
 
 ## Legal & Disclaimer
 

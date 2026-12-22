@@ -24,6 +24,8 @@ function createStore(areaName) {
     // set and remove return false when the change is only kept in memory.
     set: (key, value) => write(key, String(value), area => area.setItem(key, value)),
     remove: key => write(key, null, area => area.removeItem(key)),
+    // Forgets what was only kept in memory, after the browser area was written directly.
+    reload: key => unsaved.delete(key),
     // Null when nothing is stored or the stored text is not JSON.
     getJson(key) {
       try { return JSON.parse(store.get(key)); } catch { return null; }

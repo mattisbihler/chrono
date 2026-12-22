@@ -2,23 +2,20 @@
 // Saving is not confirmed; a message below the control appears only when something went wrong.
 
 import { $, role } from '../js/dom.js';
-import { language, setLanguage, t } from '../js/i18n.js';
+import { language, refreshLanguage, setLanguage, t } from '../js/i18n.js';
 import { localStore } from '../js/storage.js';
 import * as motion from './motion.js';
+import { isClipLength, MAX_CLIP_SECONDS, SETTING_KEYS } from './saved-settings.js';
 
 const DEVICE_KEY = 'chrono.playDevice';
-const FLIP_TO_PLAY_KEY = 'chrono.flipToPlay';
-const CLIP_SECONDS_KEY = 'chrono.clipSeconds';
-const MAX_CLIP_SECONDS = 3600;
 const MOTION_CHECK_MS = 1500;
 
 // 'own', 'auto' or a Spotify device ID.
 export const savedDevice = () => localStore.get(DEVICE_KEY) || 'own';
 
-const isClipLength = seconds => Number.isInteger(seconds) && seconds >= 1 && seconds <= MAX_CLIP_SECONDS;
 // 0 for the whole song.
 function savedClipLength() {
-  const seconds = Number(localStore.get(CLIP_SECONDS_KEY));
+  const seconds = Number(localStore.get(SETTING_KEYS.clipSeconds));
   return isClipLength(seconds) ? seconds : 0;
 }
 
@@ -97,7 +94,7 @@ export function createSettings({ player, devices, turnOver, messages, onError })
 
   // ---------- Turning the phone over ----------
 
-  const wantsTurnOver = () => localStore.get(FLIP_TO_PLAY_KEY) === 'true';
+  const wantsTurnOver = () => localStore.get(SETTING_KEYS.flipToPlay) === 'true';
 
   function renderMotion() {
     const available = Boolean(hasMotionSensor);
@@ -143,7 +140,7 @@ export function createSettings({ player, devices, turnOver, messages, onError })
         flipToPlay.checked = false;
       }
     }
-    save('motion', FLIP_TO_PLAY_KEY, String(flipToPlay.checked));
+    save('motion', SETTING_KEYS.flipToPlay, String(flipToPlay.checked));
     renderMotion();
   }
 
@@ -161,7 +158,7 @@ export function createSettings({ player, devices, turnOver, messages, onError })
     role('clip-length-row').hidden = wholeSong.checked;
     clipLength.setAttribute('aria-invalid', String(seconds === null));
     if (seconds === null) say('clip', t('settings.clipInvalid', { max: MAX_CLIP_SECONDS }));
-    else save('clip', CLIP_SECONDS_KEY, String(seconds));
+    else save('clip', SETTING_KEYS.clipSeconds, String(seconds));
   }
 
   // Not while typing: "6" on the way to "60" would stop the song.
@@ -175,7 +172,34 @@ export function createSettings({ player, devices, turnOver, messages, onError })
     wholeSong.checked = seconds === 0;
     role('clip-length-row').hidden = seconds === 0;
     if (seconds) clipLength.value = String(seconds);
+    clipLength.setAttribute('aria-invalid', 'false');
     player.setClipLength(seconds);
+  }
+
+  // ---------- Export and import ----------
+
+  // The settings for an export of everything. Null for those that were never chosen.
+  function settingsToExport() {
+    const isSaved = key => localStore.get(key) !== null;
+    // Without a sensor, "off" says nothing about other devices.
+    const knowsTurnOver = wantsTurnOver() || (isSaved(SETTING_KEYS.flipToPlay) && !flipToPlay.disabled);
+    return {
+      language: localStore.get(SETTING_KEYS.language),
+      clipSeconds: isSaved(SETTING_KEYS.clipSeconds) ? savedClipLength() : null,
+      flipToPlay: knowsTurnOver ? wantsTurnOver() : null,
+      gameOptions: localStore.getJson(SETTING_KEYS.gameOptions),
+      game: localStore.getJson(SETTING_KEYS.game)
+    };
+  }
+
+  // Applies settings that an import has just saved. Game options and games are read when they are needed.
+  function applyImported() {
+    say();
+    initClipLength();
+    renderMotion();
+    // A song that waits for the phone to be turned over no longer has to.
+    if (!wantsTurnOver()) turnOver.cancel();
+    refreshLanguage();
   }
 
   // ---------- Setup ----------
@@ -206,6 +230,8 @@ export function createSettings({ player, devices, turnOver, messages, onError })
 
   return {
     refreshDevices,
+    settingsToExport,
+    applyImported,
     // Whether a song has to wait until the phone is turned over.
     needsTurnOver: () => wantsTurnOver() && hasMotionSensor !== false
   };

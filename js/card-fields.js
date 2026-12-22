@@ -161,6 +161,7 @@ export const CUSTOM_DATA_ICONS = [
 ];
 const FALLBACK_ICON = 'category';
 export const CUSTOM_DATA_LIMITS = { name: 30, value: 60 }; // characters
+export const MAX_CUSTOM_TYPES = 12; // per playlist
 
 const shorten = (value, length) =>
   (typeof value === 'string' ? Array.from(value.trim()).slice(0, length).join('') : '');

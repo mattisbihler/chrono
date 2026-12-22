@@ -1,13 +1,13 @@
 // "Card design": the card options, the datapoints shown on card fronts and the user's own datapoints.
 
-import { CUSTOM_DATA_ICONS, MAX_CARD_DATA } from '../js/card-fields.js';
+import { CUSTOM_DATA_ICONS, MAX_CARD_DATA, MAX_CUSTOM_TYPES } from '../js/card-fields.js';
 import { $, role } from '../js/dom.js';
 import { t } from '../js/i18n.js';
 import { invalidateAiPrompt } from './ai-research.js';
 import { scheduleCardPreview } from './card-preview.js';
 import { saveSong, scheduleSelectionSync } from './card-sync.js';
 import { sayAt } from './messages.js';
-import { MAX_CUSTOM_TYPES, setCardData } from './saved-playlist.js';
+import { setCardData } from './saved-playlist.js';
 import { renderSongList } from './song-list.js';
 import { state } from './state.js';
 

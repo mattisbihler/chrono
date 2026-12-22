@@ -126,6 +126,9 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `inactivedevice` | Play commands sent to a device that is not active answer 404 until playback is transferred to it with `PUT /v1/me/player` |
 | `silentplay` | The first play command answers 204 but nothing starts playing, like Spotify sometimes does |
 | `lateplayer` | Spotify reports a song as playing only 2.5 seconds after it started |
+| `verylateplayer` | Like `lateplayer`, but 8 seconds. The app shows an error at first and removes it once Spotify reports the song |
+| `relinked` | Spotify plays every song under another track ID, like it does when another version of the song is used in the user's country |
+| `playnotfound` | Play commands answer 404, but the song starts anyway |
 | `nomatch` | MusicBrainz finds nothing |
 | `mberror` | MusicBrainz answers 503 |
 | `lyricserror` | LRCLIB answers 503 |
@@ -150,6 +153,10 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | Play settings | <http://localhost:8080/play/#settings> |
 | Game without cards | Open a saved playlist on the create page and press the play button next to Download |
 | Unknown card | <http://localhost:8080/play/?id=Unknown123> |
+
+## Two devices
+
+`http://localhost:8080` and `http://127.0.0.1:8080` have separate browser storage, so they act like two devices, for example to export a playlist on one and import it on the other. If `127.0.0.1` does not answer, start a second server for it with `HOST=127.0.0.1 node dev/server.mjs`. The fake database is separate too: copy the `chrono.mock.supabase.cards` entry of `localStorage` to the other address to simulate the shared database.
 
 ## Card renderer preview
 

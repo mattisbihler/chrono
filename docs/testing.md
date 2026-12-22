@@ -1,7 +1,7 @@
 # Tests
 
 ```bash
-node --test dev/tests/*.test.mjs                                          # everything, about 40 seconds
+node --test dev/tests/*.test.mjs                                          # everything, about a minute
 node --test dev/tests/unit.test.mjs dev/tests/player.test.mjs             # only unit tests, under a second
 node --test --test-name-pattern="Game" dev/tests/app.test.mjs             # only browser tests with this name
 ```
@@ -18,10 +18,11 @@ They use the test runner of Node.js; there is nothing to install. Requirements:
 
 | File in `dev/tests/` | Content |
 | :--- | :--- |
-| `unit.test.mjs` | Shared modules in `js/`: formats, datapoints, database access, saved playlists, storage, Spotify requests and sign-in, both languages complete |
+| `unit.test.mjs` | Shared modules in `js/`: formats, datapoints, database access, saved playlists, export files, storage, Spotify requests and sign-in, both languages complete |
 | `player.test.mjs` | `play/player.js` and `play/devices.js` with a fake Spotify and mocked time |
 | `app.test.mjs` | Starts the browser tests in the files below |
 | `landing.mjs`, `create.mjs`, `play.mjs`, `game.mjs` | What a user does on each page, including saved data, the PDF and error cases |
+| `backup.mjs` | Export, import and playlists changed in another tab |
 | `screens.mjs` | Every main screen in five window sizes: nothing cut off, covered or without a name for screen readers |
 | `browser.mjs` | Not a test: starts the mock server and Chrome, and has the helpers |
 

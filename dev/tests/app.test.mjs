@@ -5,6 +5,7 @@ import { runTests } from './browser.mjs';
 import './play.mjs';
 import './create.mjs';
 import './game.mjs';
+import './backup.mjs';
 import './landing.mjs';
 import './screens.mjs';
 

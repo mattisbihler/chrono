@@ -11,14 +11,15 @@ import { localStore, sessionStore } from '../js/storage.js';
 import { initAiResearch, invalidateAiPrompt, renderAiResearch } from './ai-research.js';
 import { initCardDesign, renderCardDesign } from './card-design.js';
 import { initCardPreviews } from './card-preview.js';
-import { cardRow, hasCard, hasOwnCard, initCardSync, syncCards } from './card-sync.js';
+import { cardRow, hasCard, hasOwnCard, initCardSync, renewCardLinks, syncCards } from './card-sync.js';
 import { showSavedFilters } from './filters.js';
 import { initLookups } from './lookups.js';
 import { clearRowMessage, say } from './messages.js';
 import { createCardsPdf, shareOrDownloadPdf } from './pdf.js';
+import { initPlaylistExport } from './playlist-export.js';
 import { loadPreviewApi } from './preview-player.js';
 import {
-  isValidSavedPlaylist, readLegacyPlaylist, restorePlaylist, savePlaylistNow, scheduleSave, stopSaving
+  isValidSavedPlaylist, readLegacyPlaylist, restorePlaylist, savePlaylistNow, scheduleSave, stopSaving, wasImportedElsewhere
 } from './saved-playlist.js';
 import { initSongList, refreshSongList, renderSongList } from './song-list.js';
 import { loadSpotifyPlaylist } from './spotify-playlist.js';
@@ -79,6 +80,7 @@ function openSavedPlaylist(saved) {
     return;
   }
   restorePlaylist(saved);
+  renewCardLinks();
   showPlaylist();
 }
 
@@ -225,6 +227,13 @@ function onPageShow(event) {
   showForm();
 }
 
+// The open playlist was replaced by an import in another tab: shows that version.
+function onStorage() {
+  if (!wasImportedElsewhere()) return;
+  stopSaving();
+  location.replace(`${REDIRECT_URI}?${new URLSearchParams({ playlist: state.playlist.id })}`);
+}
+
 function initPage() {
   apply();
   initCardSync(CARD_URL_PREFIX);
@@ -233,6 +242,7 @@ function initPage() {
   initCardDesign();
   initAiResearch();
   initLookups();
+  initPlaylistExport();
   $('download').addEventListener('click', download);
   $('play-playlist').addEventListener('click', startGame);
   $('switch-account').addEventListener('click', () => signIn({ chooseAccount: true }));
@@ -244,6 +254,7 @@ function initPage() {
   ['input', 'change', 'click'].forEach(type => $('song-list').addEventListener(type, scheduleSave));
   window.addEventListener('pagehide', () => { isStored = savePlaylistNow(); });
   window.addEventListener('pageshow', onPageShow);
+  window.addEventListener('storage', onStorage);
 }
 
 async function init() {

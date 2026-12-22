@@ -31,6 +31,7 @@ Each item is a decision the user made. Do not reverse it.
 - The playing indicator uses the same pastel colors as the song cards. Card-data icons use the muted slate-blue color (section 7.6).
 - The back button on the create page uses the same component and styling as on the play page. The play page is the reference.
 - Playback goes to this device by default. The app then never searches for or switches to other devices. If Spotify is missing from the start, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings. Only when a connection that already worked drops, it first retries the same device silently for a few seconds.
+- Never show a device error while the song is playing. Before showing one, the app asks Spotify whether the song plays after all, and it keeps checking while the error is shown and removes the error once the song plays.
 - Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
 - If playback fails while the phone lies face down, play a short error sound. Browsers only allow this after the page was tapped once.
 - If Spotify no longer has the song of a scanned card, say so and keep the card on screen with a Fix card button. The form takes the Spotify link of the right song and optionally new values for the card's selected datapoints, and updates the card in Supabase; the printed title, artists and QR code stay. Only the browser that created the playlist can fix its cards, because `session_id` is the edit secret; elsewhere the message says so.
@@ -112,6 +113,7 @@ AI research:
 - The settings can require the phone to be turned face down before playback starts. Use device orientation events, and disable the setting when no accessible orientation sensor is available.
 - When the setting is on but the browser forgot the sensor permission (for example after a reload on an iPhone), ask for it again with a button on the card screen. Do not go back to the camera.
 - The play length is either the whole song or a custom whole number of seconds, starting at 1.
+- On phones and tablets whose browser supports it, a play setting shows the play page in full screen, without the address bar.
 - Play settings use the same bordered blocks as the export settings (Card design) on the create page.
 - Play settings do not confirm that a change was saved. Show a message only when something went wrong.
 
@@ -126,12 +128,22 @@ AI research:
 - Every team has its own timeline, which starts with one random card that counts towards the cards to win. Teams take turns; each song is played once.
 - The game looks like the play page with a timeline at the bottom. The middle of the timeline is where the new card goes. Cards grow near the middle, like in the Apple dock. There are no indicators above the timeline.
 - The timeline moves calmly: it follows a finger more slowly than one to one, and a flick moves it only a little further. With a mouse, buttons at both ends, the wheel and the arrow keys move it by one position. Phones that support it vibrate very briefly at each new position.
-- There is no button for turning over the card. A confirm button replaces Next card. Confirming turns the card over: a correct card gets a green frame and moves into the timeline, a wrong one gets a red frame and is discarded. The confirm button then becomes a Continue button, and the next song starts only when it is pressed.
+- There is no button for turning over the card. A confirm button replaces Next card. Confirming turns the card over: a correct card gets a green frame, a wrong one a red frame; no text says so. The confirm button then becomes a Continue button. Pressing it moves a correct card from the middle into its place in the timeline with a short, playful animation, or discards a wrong one, and starts the next song.
+- A timeline stays where its team left it. It does not go back to its middle when the next round starts.
+- One row at the top lists all teams with their number of cards. The team whose turn it is is highlighted; no text says whose turn it is.
 - Only the order counts. With equal values (as shown on the cards), both sides are correct.
 - The first team with enough cards wins. When all songs are played, the team with the most cards wins.
 - Turning the phone over before playback and the play length also apply to games.
 - Names, cards to win and the timeline layout can be changed in the play settings during a game. The setting for showing all timelines is always visible, and explains itself when it is not available.
 - On tablets, all timelines can be shown around the screen all the time: two teams opposite each other, up to four teams on four sides. The card is exactly in the middle of the screen and faces the team whose turn it is.
+
+### 2.10 Export and import of saved data
+
+- Play settings have one block to export everything (all playlists, the play settings and an unfinished game) and to import a file. The create page exports only the open playlist, in the menu Share playlist, which is closed by default, without any settings.
+- The file contains the session ID of each playlist, so another browser can edit the same cards. The text next to every export says that anyone with the file can edit the cards.
+- Never export Spotify tokens or sign-in data, the client ID, the playback device or cached lookups. Only the fields listed in `js/backup.js` (playlists) and `play/backup-import.js` (settings and game) are written and read.
+- Imported files are checked completely before anything is written, and an import that cannot be saved is undone completely.
+- An import adds playlists and never removes any. It asks before replacing a playlist with different content, and warns when this browser would lose the right to edit its current cards. An unfinished game in this browser is kept.
 
 ## 3. Working rules
 
@@ -244,7 +256,7 @@ The PDF is laid out in `create/pdf.js`. `calcPrintGrid({ margin, gap })` in `cre
 
 ### 7.10 Landing page
 
-- Black background from the dark theme, in the column and look of the create page. Top to bottom: Settings button at the top left, a modest CHRONO wordmark, a fan of three song cards, Play, Create New, the list of imported playlists.
+- Black background from the dark theme, in the column and look of the create page. Top to bottom: Settings button at the top left, a large CHRONO wordmark about as wide as the column, a fan of three song cards, Play, Create New, the list of imported playlists. In a tall window, the content below the Settings button is centered vertically.
 - The fan shows three popular songs, drawn with the shared card renderer so they look identical to generated cards. Its lower corners tuck behind Play; the cards never cover a control or text.
 - Songs and pastel colors of the fan are random without duplicates. They change on every reload of the landing page and stay the same when moving between pages. The songs are a fixed list in `landing-fan.js`.
 - The fan is decoration: hidden from screen readers, not focusable or clickable, without animation.
@@ -269,15 +281,17 @@ The PDF is laid out in `create/pdf.js`. `calcPrintGrid({ margin, gap })` in `cre
 
 ## 9. JavaScript and architecture
 
-- Every script is an ES module with one entry per page (`landing.js`, `play/app.js`, `create/app.js`) and one `init()`. The only classic scripts are the CDN libraries (Supabase, QR code). No globals for communication between modules.
+- Every script is an ES module with one entry per page (`landing.js`, `play/app.js`, `create/app.js`) and one `init()`. The only classic scripts are the CDN libraries (Supabase, QR code) and `js/reload-outdated.js`, which has to run before everything else. No globals for communication between modules.
 - Code that more than one page needs is in `js/`. These modules do not touch the page or the browser storage while they are imported, so tests can load them in Node.js.
 - These literals are replaced by `.github/workflows/deploy.yml` or `dev/server.mjs`. Keep them, unchanged, in these files:
   - `js/supabase.js`: `YOUR_SUPABASE_URL`, `YOUR_SUPABASE_PUBLISHABLE_KEY`
   - `play/app.js` and `create/app.js`: `YOUR_SPOTIFY_CLIENT_ID`, `https://accounts.spotify.com/authorize?`
   - `create/app.js`: `https://<YOUR-HOSTNAME>/chrono/play/?id=`, `https://open.spotify.com/embed/iframe-api/v1`
+- Each deployment has its own folder for scripts and styles (`v/<run>/`, made by `deploy.yml`), so browsers never mix two versions. Load scripts, styles and modules only with relative paths. `js/reload-outdated.js` stays outside that folder and reloads a page whose folder is gone.
 - Create and play have separate Spotify sign-ins: different scopes, token keys and storage (`sessionStorage` and `localStorage`).
 - Race rule: something newer can start during every `await` (another card, another song, leaving the view). Async flows remember which task they belong to, and check after each `await` that it is still the current one before they change state or the page.
 - Saving queue: on the create page, requests that change cards run one after the other through the queue in `create/card-sync.js`. An edit stays marked as `unsaved` until the database has its latest values, so it is sent again later when saving failed.
+- Export files: a new field of a saved playlist, song, setting or game has to be added in `js/backup.js` or `play/backup-import.js`, otherwise exports lose it. The `unsaved` mark of songs is left out on purpose: an old file must not overwrite newer cards. Files exported by older versions must still import.
 - Simple over clever: small functions, named constants at the top, no options or abstractions with a single user. Prefer pure functions for calculations.
 - Comments explain why, not what. Keep the ones about quirks of Spotify, Safari, iOS and Android: each stands for a bug that was fixed.
 - Use `async`/`await` with `try/catch`. Show a short, plain message in the page and log details with `console.error`, without tokens.

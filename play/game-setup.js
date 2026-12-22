@@ -6,9 +6,9 @@ import { t } from '../js/i18n.js';
 import { localStore } from '../js/storage.js';
 import { cardStats } from './card-view.js';
 import * as logic from './game-logic.js';
+import { SETTING_KEYS } from './saved-settings.js';
 
 const DECK_KEY = 'chrono.gameDeck';
-const OPTIONS_KEY = 'chrono.gameOptions';
 const MIN_SORTABLE_SONGS = 2;
 
 // Sides of the table by number of teams, clockwise, for the view that shows all timelines.
@@ -17,7 +17,7 @@ export const SIDES = { 2: ['bottom', 'top'], 3: ['bottom', 'left', 'top'], 4: ['
 export const tabletScreen = window.matchMedia('(min-width: 700px) and (min-height: 600px)');
 
 export const teamName = (name, index) => name.trim() || t('game.teamNumber', { number: index + 1 });
-export const scoresText = ({ teams }) => teams
+const scoresText = ({ teams }) => teams
   .map(({ name, timeline }, index) => `${teamName(name, index)}: ${timeline.length}`).join(' · ');
 
 // The songs handed over by the create page, or null.
@@ -29,7 +29,7 @@ function savedDeck() {
 }
 
 function savedOptions() {
-  const saved = localStore.getJson(OPTIONS_KEY) ?? {};
+  const saved = localStore.getJson(SETTING_KEYS.gameOptions) ?? {};
   return {
     names: Array.isArray(saved.names) ? saved.names.filter(name => typeof name === 'string') : [],
     target: logic.isTarget(saved.target) ? saved.target : logic.DEFAULT_TARGET,
@@ -193,7 +193,7 @@ export function createGameSetup({ savedGame, onStart, onChange }) {
     const chosen = { target: chosenTarget, allSides: allSides.checked };
     // Names of teams that sit out this game are kept for the next one.
     const allNames = [...teams, ...savedOptions().names.slice(teams.length)];
-    localStore.setJson(OPTIONS_KEY, { ...chosen, names: allNames, teamCount: teams.length });
+    localStore.setJson(SETTING_KEYS.gameOptions, { ...chosen, names: allNames, teamCount: teams.length });
     onStart(logic.createGame({
       ...chosen,
       names: teams,

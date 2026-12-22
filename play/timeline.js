@@ -134,11 +134,15 @@ export function createTimeline({ element, draw, describe }) {
 
   // cards: [{ card, value }] in timeline order. isOpen: a card can be placed here now.
   // placed: index of the card that was just placed; it is shown in the middle and marked.
-  function render(nextCards, { isOpen, startSlot = 0, placed = null }) {
+  // arriving: that card is still on its way, so only its gap is shown until land().
+  // glide: move to the position from where the strip is now, instead of jumping there.
+  function render(nextCards, { isOpen, startSlot = 0, placed = null, arriving = false, glide = false }) {
+    const previousLeft = track.scrollLeft;
     cards = nextCards;
     open = isOpen;
     element.classList.toggle('is-open', open);
     element.classList.toggle('is-placing', placed !== null);
+    element.classList.toggle('is-arriving', arriving);
     track.tabIndex = open ? 0 : -1;
     track.setAttribute('aria-valuemax', String(cards.length));
     const addSlot = () => {
@@ -160,14 +164,29 @@ export function createTimeline({ element, draw, describe }) {
     slot = Math.max(0, Math.min(cards.length, startSlot));
     redraw();
     showSlot();
-    settle(placed);
+    if (!glide || placed !== null || !track.clientWidth) {
+      settle(placed);
+      return;
+    }
+    track.scrollLeft = previousLeft;
+    layout();
+    glideTo(scrollFor(slotElements[slot]));
+  }
+
+  const isPlacedCard = card => card.classList.contains('is-new');
+
+  // The place of the card that was just placed: its middle on the screen and its width, or null.
+  function placedPosition() {
+    const box = cardElements.find(isPlacedCard)?.getBoundingClientRect();
+    if (!box?.width) return null;
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2, size: cardSize() * MAX_SCALE };
   }
 
   const cardSize = () => parseFloat(getComputedStyle(element).getPropertyValue('--timeline-card-size'));
   const redraw = () => cards.forEach(({ card }, index) => draw(cardElements[index], card, cardSize() * MAX_SCALE));
 
   // Scrolls to the current position without animation, for example after the size changed.
-  function settle(placed = cardElements.findIndex(card => card.classList.contains('is-new'))) {
+  function settle(placed = cardElements.findIndex(isPlacedCard)) {
     if (!track.clientWidth || !slotElements.length) return;
     stopGlide();
     const target = placed !== null && placed >= 0 ? cardElements[placed] : slotElements[slot];
@@ -254,6 +273,8 @@ export function createTimeline({ element, draw, describe }) {
     render,
     step,
     slot: () => slot,
+    placedPosition,
+    land: () => element.classList.remove('is-arriving'),
     setAngle: value => { angle = value; },
     setLabel(name, count) {
       part('timeline-name').textContent = name;

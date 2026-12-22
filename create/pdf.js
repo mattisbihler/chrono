@@ -1,6 +1,7 @@
 // The A4 PDF with the cards of the selected songs, written by hand: one lossless picture per page.
 
 import { drawCutMarks, PDF_DPI, pixelsForMillimeters } from '../js/card-renderer.js';
+import { downloadFile } from '../js/dom.js';
 import { t } from '../js/i18n.js';
 import {
   COVER, createCardPainter, loadCardIcons, PAGE_HEIGHT_MM, PAGE_WIDTH_MM, printGrid
@@ -13,7 +14,6 @@ const PAGE_HEIGHT = pixelsForMillimeters(PAGE_HEIGHT_MM);
 // Pages are drawn in bands: a canvas for a whole page (35 million pixels) stays empty on iPhones that
 // allow at most 16.7 million, and it needs a lot of memory.
 const BAND_HEIGHT = 1024;
-const URL_LIFETIME_MS = 60_000;
 
 // ---------- Pages ----------
 
@@ -169,11 +169,5 @@ export async function shareOrDownloadPdf(pdf) {
       if (error.name !== 'NotAllowedError') throw error;
     }
   }
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(pdf);
-  link.download = FILE_NAME;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), URL_LIFETIME_MS);
+  downloadFile(file);
 }

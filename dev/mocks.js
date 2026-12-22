@@ -37,6 +37,9 @@
     inactivedevice: 'Play commands to a device that is not active answer 404 until playback is transferred to it',
     silentplay: 'The first play command is accepted but nothing starts playing',
     lateplayer: 'Spotify reports a song as playing only 2.5 seconds after it started',
+    verylateplayer: 'Spotify reports a song as playing only 8 seconds after it started',
+    relinked: 'Spotify plays every song under another track ID, without saying which one was asked for',
+    playnotfound: 'Play commands answer 404, but the song starts anyway',
     nomatch: 'MusicBrainz finds no recordings',
     mberror: 'MusicBrainz answers 503',
     lyricserror: 'LRCLIB answers 503',
@@ -261,6 +264,14 @@
     event.preventDefault();
     openSpotify(true);
   }, true);
+  // relinked: the version of a song that Spotify plays in the user's country has its own ID.
+  const relinked = item => {
+    if (!is('relinked')) return item;
+    const id = item.id.replace(/^Mock/, 'Link');
+    return { ...item, id, uri: `spotify:track:${id}` };
+  };
+  const REPORT_DELAYS = { lateplayer: 2500, verylateplayer: 8000 };
+  const reportDelay = Math.max(0, ...Object.keys(REPORT_DELAYS).filter(is).map(name => REPORT_DELAYS[name]));
   const activeDevice = () => visibleDevices().find(device => device.is_active) || null;
   const progress = () => {
     if (!player.item) return 0;
@@ -322,7 +333,9 @@
     }
     if (method === 'GET' && (match = path.match(/^\/tracks\/([^/]+)$/))) {
       const item = isGone(match[1]) ? null : findTrack(match[1]);
-      return item ? json(200, { ...publicTrack(item), is_playable: true }) : spotifyError(404, 'Resource not found');
+      if (!item) return spotifyError(404, 'Resource not found');
+      const linkedFrom = is('relinked') ? { linked_from: { id: item.id, uri: item.uri, type: 'track' } } : {};
+      return json(200, { ...relinked(publicTrack(item)), ...linkedFrom, is_playable: true });
     }
     if (method === 'GET' && path === '/me/player/devices') {
       return json(200, { devices: visibleDevices() });
@@ -331,14 +344,14 @@
       const device = activeDevice();
       if (!player.item || !device) return new Response(null, { status: 204 });
       const progressMs = progress();
-      const reported = !is('lateplayer') || Date.now() - player.startedAt >= 2500;
+      const reported = Date.now() - player.startedAt >= reportDelay;
       return json(200, {
         device,
         is_playing: player.isPlaying && reported,
         progress_ms: progressMs,
         timestamp: Date.now(),
         currently_playing_type: 'track',
-        item: publicTrack(player.item)
+        item: relinked(publicTrack(player.item))
       });
     }
     if (method === 'PUT' && path === '/me/player') {
@@ -384,6 +397,7 @@
       player.isPlaying = true;
       player.startedAt = Date.now();
       if (dropStartsAt === Infinity) dropStartsAt = Date.now() + 5000;
+      if (is('playnotfound')) return spotifyError(404, 'Device not found');
       return new Response(null, { status: 204 });
     }
     return spotifyError(404, `Mock: no handler for ${method} ${url.pathname}`);

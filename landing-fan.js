@@ -77,12 +77,14 @@ function currentFan() {
 // ---------- Rendering ----------
 
 function drawCard(canvas, songIndex, colorIndex) {
+  const palette = readPalette();
+  if (!palette.font) return; // assets/site.css is still loading
+
   const size = Math.round(canvas.clientWidth * Math.max(window.devicePixelRatio, MIN_PIXEL_RATIO));
   if (!size || canvas.width === size) return;
   canvas.width = size;
   canvas.height = size;
 
-  const palette = readPalette();
   const [title, artist, year] = SONGS[songIndex];
   const { value: background, foreground } = CARD_COLORS[colorIndex];
   drawFront(canvas.getContext('2d', { alpha: false }), {
@@ -105,13 +107,17 @@ export function initFan() {
   const cards = fan.songs.map((_, index) => {
     const canvas = document.createElement('canvas');
     canvas.className = 'landing-fan-card';
+    canvas.width = 0; // not drawn yet; the default could be the right size already
     canvas.style.setProperty('--fan-position', index - (CARD_COUNT - 1) / 2);
     return canvas;
   });
   const draw = () => cards.forEach((canvas, index) => drawCard(canvas, fan.songs[index], fan.colors[index]));
 
   role('landing-fan').replaceChildren(...cards);
-  draw();
-  // The card size follows the window width, the pixel ratio follows the browser zoom.
+  // Some browsers (Safari) run this script before assets/site.css has loaded. The observer draws once the
+  // cards have their size, and again whenever it changes.
+  const observer = new ResizeObserver(draw);
+  cards.forEach(canvas => observer.observe(canvas));
+  // Browser zoom can change the pixel ratio without changing the card size.
   window.addEventListener('resize', draw);
 }

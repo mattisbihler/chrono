@@ -8,7 +8,7 @@ Chrono is a small static website (HTML, CSS, vanilla JavaScript modules; no buil
 
 ```bash
 node dev/server.mjs                        # run the app with mocks: http://localhost:8080/
-node --test dev/tests/*.test.mjs           # all tests, about 40 seconds
+node --test dev/tests/*.test.mjs           # all tests, about a minute
 node --test dev/tests/unit.test.mjs dev/tests/player.test.mjs             # only unit tests, under a second
 node --test --test-name-pattern="Game" dev/tests/app.test.mjs             # only browser tests with this name
 ```
@@ -32,9 +32,9 @@ The tests need Node.js 22.7 or newer, Google Chrome and internet access. More: [
 | Path | Content |
 | :--- | :--- |
 | `index.html`, `landing.js`, `landing-fan.js` | Landing page: imported playlists, decorative fan of cards |
-| `create/` | Playlist editor. `app.js` starts the page, `state.js` holds all data, `song-list.js` and `filters.js` the list, `card-design.js` the options, `ai-*.js` the AI research, `lookup*.js` MusicBrainz and LRCLIB, `card-sync.js` saves cards to the database, `saved-playlist.js` to the browser, `pdf.js` makes the PDF |
-| `play/` | Scanner and playback. `app.js` starts the page and connects the parts, `player.js` and `devices.js` control Spotify, `scanner.js` the camera, `settings.js` the play settings, `fix-card.js` repairs a card, `game*.js` and `timeline.js` the game |
-| `js/` | Shared by several pages: Spotify (`spotify-auth.js`, `spotify-api.js`), database (`supabase.js`, `cards-api.js`), datapoints (`card-fields.js`), card drawing (`card-renderer.js`), saved playlists (`library.js`), texts (`i18n.js`), small helpers |
+| `create/` | Playlist editor. `app.js` starts the page, `state.js` holds all data, `song-list.js` and `filters.js` the list, `card-design.js` the options, `ai-*.js` the AI research, `lookup*.js` MusicBrainz and LRCLIB, `card-sync.js` saves cards to the database, `saved-playlist.js` to the browser, `playlist-export.js` to a file, `pdf.js` makes the PDF |
+| `play/` | Scanner and playback. `app.js` starts the page and connects the parts, `player.js` and `devices.js` control Spotify, `scanner.js` the camera, `settings.js` the play settings, `fullscreen.js` full screen, `backup.js` and `backup-import.js` export and import, `fix-card.js` repairs a card, `game*.js` and `timeline.js` the game |
+| `js/` | Shared by several pages: Spotify (`spotify-auth.js`, `spotify-api.js`), database (`supabase.js`, `cards-api.js`), datapoints (`card-fields.js`), card drawing (`card-renderer.js`), saved playlists (`library.js`), export files (`backup.js`), texts (`i18n.js`), `reload-outdated.js` for pages from before a deployment, small helpers |
 | `assets/site.css` | All styles and design tokens |
 | `supabase/schema.sql` | Database schema and access rules |
 | `dev/` | Mock server, mocks and tests; not deployed |

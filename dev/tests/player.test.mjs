@@ -31,9 +31,10 @@ async function pass(milliseconds) {
 }
 
 // A Spotify with one song and one device. refuse: path without parameters -> error code of its next answers.
+// reportsFrom: the time until which it still names the song before. tracks: uri -> more details of a song.
 function setup() {
-  const spotify = { devices: [LAPTOP], uri: null, playing: false, startedAt: 0, delayMs: 0, refuse: {}, commands: [] };
-  const seen = { errors: [], clipEnds: 0 };
+  const spotify = { devices: [LAPTOP], uri: null, playing: false, startedAt: 0, delayMs: 0, reportsFrom: 0, tracks: {}, refuse: {}, commands: [] };
+  const seen = { errors: [], recoveries: 0, clipEnds: 0 };
 
   async function request(path, { method = 'GET', body } = {}) {
     const name = path.split('?')[0];
@@ -41,11 +42,12 @@ function setup() {
     if (spotify.delayMs) await new Promise(resolve => setTimeout(resolve, spotify.delayMs));
     if (spotify.refuse[name]) throw new SpotifyError(spotify.refuse[name]);
     if (name === '/me/player/devices') return { devices: spotify.devices };
-    if (name.startsWith('/tracks/')) return { is_playable: true };
+    if (name.startsWith('/tracks/')) return { is_playable: true, ...spotify.tracks[`spotify:track:${name.split('/').pop()}`] };
     if (method === 'GET') {
-      if (!spotify.devices.length || !spotify.uri) return null;
+      const uri = Date.now() < spotify.reportsFrom ? spotify.uriBefore : spotify.uri;
+      if (!spotify.devices.length || !uri) return null;
       return {
-        is_playing: spotify.playing, progress_ms: Date.now() - spotify.startedAt, item: { uri: spotify.uri, duration_ms: 200_000 }
+        is_playing: spotify.playing, progress_ms: Date.now() - spotify.startedAt, item: { uri, duration_ms: 200_000, ...spotify.tracks[uri] }
       };
     }
     if (!spotify.devices.length) throw new SpotifyError('notfound', { status: 404 });
@@ -62,6 +64,7 @@ function setup() {
     devices: createDevices({ request, ownType: 'Computer', openApp: () => false }),
     onChange() {},
     onError: error => seen.errors.push(error.code),
+    onRecover() { seen.recoveries += 1; },
     onClipEnd() { seen.clipEnds += 1; },
     onTrack() {}
   });
@@ -118,6 +121,98 @@ test('a song that does not start silences the one before it, but no music from e
     await assert.rejects(player.start(), { code: 'fail' });
     await pass(1000);
     assert.deepEqual([phase(), spotify.commands], ['idle', commands]);
+  }
+});
+
+test('an error about the device is no error while the song plays', async () => {
+  const { player, spotify, seen, phase } = await playing();
+  spotify.refuse['/me/player/play'] = 'notfound';
+  spotify.uri = NEXT_SONG; // Spotify started it anyway
+  player.load(NEXT_SONG);
+  const started = player.start();
+  await pass(20_000);
+  assert.equal(await started, true);
+  assert.deepEqual([phase(), player.state().foreign, spotify.playing, seen.errors], ['playing', false, true, []]);
+});
+
+test('a song that Spotify reports late removes the error, and is not paused as the one before it', async () => {
+  const { player, spotify, seen, phase } = await playing();
+  Object.assign(spotify, { uriBefore: SONG, reportsFrom: Date.now() + 14_000 });
+  player.load(NEXT_SONG);
+  await player.start();
+  await pass(12_000);
+  assert.deepEqual([phase(), seen.errors], ['idle', ['notplaying']]);
+  await pass(6000);
+  assert.deepEqual([phase(), seen.recoveries, spotify.playing], ['playing', 1, true]);
+  assert.ok(!spotify.commands.includes('pause'));
+});
+
+test('a song that never takes over silences the one before it in the end', async () => {
+  const { player, spotify, seen, phase } = await playing();
+  Object.assign(spotify, { uriBefore: SONG, reportsFrom: Infinity });
+  player.load(NEXT_SONG);
+  await player.start();
+  await pass(30_000);
+  assert.deepEqual([phase(), seen.errors, spotify.commands.filter(name => name === 'pause')], ['idle', ['notplaying'], ['pause']]);
+});
+
+test('a song that starts although Spotify refused it is not paused while the one before it is still reported', async () => {
+  const { player, spotify, seen, phase } = await playing();
+  spotify.refuse['/me/player/play'] = 'notfound';
+  Object.assign(spotify, { uri: NEXT_SONG, uriBefore: SONG, reportsFrom: Date.now() + 5000 });
+  player.load(NEXT_SONG);
+  const started = assert.rejects(player.start(), { code: 'noowndevice' });
+  await pass(12_000);
+  await started;
+  assert.deepEqual([phase(), seen.recoveries, spotify.playing], ['playing', 1, true]);
+  assert.ok(!spotify.commands.includes('pause'));
+});
+
+test('stopping after an error silences what may still be heard, but no music from elsewhere and no newer song', async () => {
+  const stopped = async (heard, pauses) => {
+    const { player, spotify, phase } = await playing();
+    spotify.refuse['/me/player/play'] = 'notfound';
+    player.load(NEXT_SONG);
+    const started = assert.rejects(player.start(), { code: 'noowndevice' });
+    await pass(6000);
+    await started;
+    spotify.uri = heard;
+    spotify.refuse = {};
+    spotify.delayMs = 200;
+    void player.stop();
+    player.load('spotify:track:three');
+    void player.start();
+    await pass(5000);
+    assert.equal(spotify.commands.filter(name => name === 'pause').length, pauses, heard);
+    assert.deepEqual([phase(), spotify.uri, spotify.playing, spotify.commands.at(-1)], ['playing', 'spotify:track:three', true, 'play']);
+  };
+  await stopped(SONG, 1);
+  await stopped(NEXT_SONG, 1);
+  await stopped('spotify:track:elsewhere', 0);
+});
+
+test('stopping a song that Spotify accepted but does not report yet pauses it', async () => {
+  const { player, spotify, seen } = setup();
+  Object.assign(spotify, { uriBefore: 'spotify:track:elsewhere', reportsFrom: Infinity });
+  player.load(SONG);
+  await player.start();
+  while (!seen.errors.length) await pass(50);
+  await player.stop();
+  assert.equal(spotify.playing, false);
+});
+
+test('recognizes the version of a song for another country, but no other song', async () => {
+  const LINKED = 'spotify:track:linked';
+  const song = { name: 'Song', artists: [{ id: 'artist' }] };
+  for (const [name, foreign] of [['Song', false], ['Another song', true]]) {
+    const { player, spotify, seen } = await playing();
+    spotify.tracks = { [NEXT_SONG]: song, [LINKED]: { ...song, name } };
+    player.load(NEXT_SONG);
+    await player.start();
+    await pass(3000);
+    spotify.uri = LINKED;
+    await pass(3000);
+    assert.deepEqual([player.state().foreign, seen.errors], [foreign, []]);
   }
 });
 

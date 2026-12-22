@@ -126,6 +126,23 @@ test('Play: refreshes the sign-in, waits when Spotify is busy, and tries again w
   await musicShown(page);
 });
 
+test('Play: shows no error while the song plays, whatever Spotify answers', async page => {
+  for (const mock of ['playnotfound', 'relinked']) {
+    await page.open(`${CARD}&mock=${mock}`);
+    await musicShown(page);
+    assert.equal(await page.get('#message', 'textContent'), '', mock);
+  }
+});
+
+test('Play: takes the error back when Spotify reports the song late', async page => {
+  expectPlaybackErrors(page);
+  await page.open(`${CARD}&mock=verylateplayer`);
+  await page.see('Spotify', '#message');
+  await musicShown(page); // without another tap
+  await page.until(() => !document.getElementById('message').textContent);
+  await page.hidden('@Open Spotify');
+});
+
 test('Play: signs in with another account, or explains that it was cancelled', async page => {
   expectPlaybackErrors(page);
   const changeAccount = async () => {
@@ -229,6 +246,27 @@ test('Settings: a play length stops the song, and Play starts it again', async p
   await page.click('@Play');
   await waitForPlays(page, 2);
   assert.doesNotMatch((await plays(page))[1].body, /position_ms/);
+});
+
+test('Settings: full screen comes back with the next tap, and leaving it turns the setting off', async page => {
+  await page.open('/play/#settings');
+  await page.shown('#play-settings');
+  await page.hidden('@Full screen'); // only for touch screens
+  await page.beforeLoad(() => {
+    const original = window.matchMedia;
+    window.matchMedia = query => (query === '(any-pointer: coarse)' ? { matches: true } : original.call(window, query));
+  });
+  await page.reload();
+  const isFull = wanted => page.until(state => Boolean(document.fullscreenElement) === state, wanted);
+  await page.click('@Full screen');
+  await isFull(true);
+  await page.reload();
+  await isFull(false);
+  await page.click('#play-settings .settings-title');
+  await isFull(true);
+  await page.eval(() => document.exitFullscreen());
+  await page.until(() => localStorage.getItem('chrono.fullscreen') === 'false');
+  assert.equal(await page.get('@Full screen', 'checked'), false);
 });
 
 test('Settings: the music waits until the phone is turned over', async page => {

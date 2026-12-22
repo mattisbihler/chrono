@@ -46,6 +46,15 @@ function enqueue(task) {
   return result;
 }
 
+// Resolves when no request is running or waiting any more, also not one that followed from another.
+export async function savesSettled() {
+  let settled = null;
+  while (settled !== queue) {
+    settled = queue;
+    await settled;
+  }
+}
+
 const customKeys = () => state.customTypes.map(({ key }) => key);
 const hasCustomValues = song => Object.keys(song.customData ?? {}).length > 0;
 
@@ -61,8 +70,13 @@ export const hasCard = song => Boolean(song.id && song.url);
 // False for cards that saving may replace with a new one, which has another QR code.
 export const hasOwnCard = song => hasCard(song) && song.sessionId === state.playlist.sessionId;
 
-const assignCard = (song, id) =>
-  Object.assign(song, { id, url: cardUrlPrefix + encodeURIComponent(id), sessionId: state.playlist.sessionId });
+const cardUrl = id => cardUrlPrefix + encodeURIComponent(id);
+const assignCard = (song, id) => Object.assign(song, { id, url: cardUrl(id), sessionId: state.playlist.sessionId });
+
+// The link in the QR code always belongs to the card, also in a playlist imported from a file.
+export function renewCardLinks() {
+  state.songs.filter(song => song.id).forEach(song => { song.url = cardUrl(song.id); });
+}
 
 // Gives a song its card from the database, with the values of the card unless the song was edited.
 function adoptCard(song, row) {

@@ -4,15 +4,20 @@
 
 import { localStore } from './storage.js';
 
-const LIBRARY_KEY = 'chrono.playlistLibrary';
-const SESSION_KEY_PREFIX = 'chrono_session_';
+export const LIBRARY_KEY = 'chrono.playlistLibrary';
+export const SESSION_KEY_PREFIX = 'chrono_session_';
+// Tells open create pages which playlists an import has just written: { at, ids }.
+export const LAST_IMPORT_KEY = 'chrono.lastImport';
+// One playlist without a Spotify ID, from versions before the library.
+export const LEGACY_PLAYLIST_KEY = 'chrono.createPlaylistState';
 const VERSION = 1;
 
 const isUsable = entry => typeof entry?.id === 'string' && typeof entry.name === 'string' &&
   Boolean(entry.state) && typeof entry.state === 'object';
 
 // The whole library, including entries that cannot be used: they must survive writing.
-function readLibrary() {
+// Throws when storage is blocked or the library is unreadable.
+export function readLibrary() {
   const library = JSON.parse(localStorage.getItem(LIBRARY_KEY)) ?? { version: VERSION, playlists: [] };
   if (library.version !== VERSION || !Array.isArray(library.playlists)) {
     throw new Error('The saved playlist library has an unknown format.');
@@ -34,11 +39,9 @@ export function findPlaylist(id) {
 }
 
 // Adds the playlist or replaces it in its place. Throws when it cannot be saved.
-// onlyReplace: does nothing when the playlist is not in the library any more.
-export function savePlaylist({ id, name, state }, { onlyReplace = false } = {}) {
+export function savePlaylist({ id, name, state }) {
   const library = readLibrary();
   const index = library.playlists.findIndex(entry => entry?.id === id);
-  if (index < 0 && onlyReplace) return;
   library.playlists.splice(index < 0 ? library.playlists.length : index, 1, { id, name, state });
   writeLibrary(library);
 }
@@ -53,22 +56,27 @@ export function removePlaylist(id) {
 
 // ---------- Edit secret ----------
 
+// Playlists without a Spotify ID use their name instead.
+export const nameKey = name => name.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+export const storedSessionId = playlistKey => localStore.get(SESSION_KEY_PREFIX + playlistKey);
+
 // The session ID of a playlist proves that its cards were created in this browser. Never log it.
 // known: the ID in the saved playlist, which wins over the stored one. Created on first use.
 export function playlistSessionId(playlistKey, known = null) {
-  const key = SESSION_KEY_PREFIX + playlistKey;
-  const stored = localStore.get(key);
+  const stored = storedSessionId(playlistKey);
   const sessionId = known || stored || crypto.randomUUID();
-  if (!stored) localStore.set(key, sessionId);
+  if (!stored) localStore.set(SESSION_KEY_PREFIX + playlistKey, sessionId);
   return sessionId;
 }
 
 // ---------- Single cards, for Fix card ----------
 
 function findSong(library, cardId) {
-  for (const { state } of library.playlists.filter(isUsable)) {
+  for (const { id, state } of library.playlists.filter(isUsable)) {
     const song = Array.isArray(state.songs) && state.songs.find(item => item?.id === cardId);
-    if (song) return { song, sessionId: song.sessionId || state.sessionId || null };
+    // Older saved playlists do not contain their session ID.
+    if (song) return { song, sessionId: song.sessionId || state.sessionId || storedSessionId(id) };
   }
   return null;
 }

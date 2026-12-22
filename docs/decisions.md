@@ -74,3 +74,7 @@ One line per decision by the user, oldest first. New entries go at the end; how 
 - 2026-12-21: Make the site usable on all common phones, tablets and computers (section 7.11).
 - 2026-12-21: Rewrite the app into ES modules with a small test suite: simpler code, bugs fixed, same look, as requested by the user.
 - 2026-12-21: Do not credit AI tools as author or co-author in commits, issues or pull requests.
+- 2026-12-21: In games, keep the timeline position between rounds, move a correct card into the timeline, show all teams in one row, and remove the messages for correct, wrong and saved; add a full screen setting (issue #60).
+- 2026-12-21: Enlarge the landing wordmark to about the column width, keep the fan's lower corners behind Play on wide screens, and center the content in tall windows (issue #61).
+- 2026-12-21: Do not show a device error while the song is playing, and remove it once the song plays (issue #62).
+- 2026-12-21: Export and import saved playlists and settings as a file, including the right to edit the cards (issue #63).

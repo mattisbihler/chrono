@@ -62,3 +62,18 @@ test('Language: follows the browser, and the setting applies to every page', asy
   await page.open('/play/?id=MockCard01');
   await page.shown('@Karte umdrehen');
 }, { language: 'de-DE' });
+
+test('Pages: load again, but only once, when a script of theirs no longer exists', async page => {
+  page.allowErrors(/ERR_BLOCKED|Failed to load/);
+  for (const [path, file] of [['/', '/landing.js'], ['/play/#settings', '/play/scanner.js'], ['/create/', '/js/format.js']]) {
+    await page.block(`*${file}`); // the page itself, or a script that another one imports
+    await page.open(path);
+    await page.until(() => performance.getEntriesByType('navigation')[0].type === 'reload' && document.readyState === 'complete');
+    const loadedAt = await page.eval(() => performance.timeOrigin);
+    await new Promise(done => setTimeout(done, 500));
+    assert.equal(await page.eval(() => performance.timeOrigin), loadedAt, 'reloads in a loop');
+    await page.block();
+    await page.reload();
+    await page.shown({ '/': '@Create new', '/play/#settings': '#play-settings', '/create/': '#playlist-form' }[path]);
+  }
+});
