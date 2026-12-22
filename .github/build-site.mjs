@@ -1,18 +1,38 @@
-// Builds one version of the site, for deploy.yml: node build-site.mjs <source folder> <target folder> <version>
+// Builds one version of the site, for deploy.yml: node build-site.mjs <source folder> <target folder> <version> [staged]
+// Staging builds pass as <staged> the number of their pull request, or main, and get a label that says so.
 // Pull requests are built with this file from main. It only copies and changes their files and must never
 // run them, because the workflow has access to the secrets.
 
 import fs from 'node:fs';
 import path from 'node:path';
 
-const [source, target, version] = process.argv.slice(2);
-if (!source || !target || !version) throw new Error('Usage: build-site.mjs <source> <target> <version>');
+const [source, target, version, staged] = process.argv.slice(2);
+if (!source || !target || !version) throw new Error('Usage: build-site.mjs <source> <target> <version> [staged]');
 
 const NOT_DEPLOYED = ['.git', '.github', 'dev', 'docs', 'skills', 'supabase', 'AGENTS.md'];
 const VERSIONED = ['assets', 'js', 'create', 'play', 'landing.js', 'landing-fan.js'];
 const PAGES = ['index.html', 'create/index.html', 'play/index.html'];
 
-const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SPOTIFY_CLIENT_ID, HOSTNAME } = process.env;
+// Added here, not in the app, so staging shows it for every pull request, however old its branch is.
+const STAGING_LABEL_CSS = `
+.staging-label {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  padding: var(--space-half) var(--space-2);
+  border: var(--line-width) solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--font-size-tiny);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+}
+@media print { .staging-label { display: none; } }
+`;
+
+const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SPOTIFY_CLIENT_ID, HOSTNAME, GITHUB_REPOSITORY } = process.env;
 const REPLACEMENTS = {
   'js/supabase.js': [
     ['YOUR_SUPABASE_URL', SUPABASE_URL],
@@ -46,6 +66,21 @@ for (const [file, pairs] of Object.entries(REPLACEMENTS)) {
     content = content.replaceAll(placeholder, () => value);
   }
   fs.writeFileSync(inTarget(file), content);
+}
+
+// Before versioning, so the styles of the label are part of the versioned copy.
+if (staged) {
+  const number = /^\d+$/.test(staged) ? staged : '';
+  const text = `Staging · ${number ? `PR #${number}` : 'main'} · ${version.slice(0, 7)}`;
+  const label = number
+    ? `<a class="staging-label" href="https://github.com/${GITHUB_REPOSITORY}/pull/${number}">${text}</a>`
+    : `<span class="staging-label">${text}</span>`;
+  fs.appendFileSync(inTarget('assets/site.css'), STAGING_LABEL_CSS);
+  for (const page of PAGES) {
+    const html = fs.readFileSync(inTarget(page), 'utf8');
+    if (!html.includes('</body>')) throw new Error(`${page}: </body> not found`);
+    fs.writeFileSync(inTarget(page), html.replace('</body>', () => `  ${label}\n</body>`));
+  }
 }
 
 // Browsers cache every file on its own for 10 minutes, so an old page could run with new scripts.

@@ -1,7 +1,11 @@
 // Unit tests of the shared modules in js/, without a browser: node --test dev/tests/unit.test.mjs
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 // In-memory localStorage and sessionStorage, installed before the modules use them.
 class FakeStorage {
@@ -416,4 +420,37 @@ test('signing in and returning', async t => {
   assert.ok(requests[0].body.get('code_verifier').length >= 43);
   assert.equal(signIn.isSignedIn(), true);
   await assert.rejects(signIn.finishLogin(new URLSearchParams({ code: 'c', state: 'wrong' })), hasCode('unverified'));
+});
+
+// ---------- .github/build-site.mjs ----------
+
+test('staging builds say which pull request they show, the live site does not', async t => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const out = await mkdtemp(join(tmpdir(), 'chrono-site-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  const env = {
+    ...process.env, SUPABASE_URL: 'https://example.test', SUPABASE_PUBLISHABLE_KEY: 'key',
+    SPOTIFY_CLIENT_ID: 'client', HOSTNAME: 'example.test', GITHUB_REPOSITORY: 'owner/chrono'
+  };
+  const build = async (name, ...staged) => {
+    const target = join(out, name);
+    execFileSync(process.execPath, [join(root, '.github/build-site.mjs'), root, target, 'abcdef123456', ...staged], { env });
+    const read = file => readFile(join(target, file), 'utf8');
+    return {
+      pages: await Promise.all(['index.html', 'create/index.html', 'play/index.html'].map(read)),
+      styles: await read('v/abcdef123456/assets/site.css')
+    };
+  };
+
+  const pullRequest = await build('pr', '76');
+  for (const page of pullRequest.pages) {
+    assert.match(page, /href="https:\/\/github\.com\/owner\/chrono\/pull\/76">Staging · PR #76 · abcdef1</);
+  }
+  assert.match(pullRequest.styles, /\.staging-label/);
+
+  const main = await build('main', 'main');
+  for (const page of main.pages) assert.match(page, />Staging · main · abcdef1</);
+
+  const live = await build('live');
+  for (const text of [...live.pages, live.styles]) assert.doesNotMatch(text, /staging-label/);
 });
