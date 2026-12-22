@@ -103,6 +103,8 @@ function installInPage() {
   let clipboard = '';
   if (navigator.clipboard) navigator.clipboard.writeText = async text => { clipboard = text; };
   Object.defineProperty(Navigator.prototype, 'share', { value: undefined });
+  // Newer versions of Chrome ask for permission, like iPhones. Tests of that use ?mock=motionpermission.
+  if (window.DeviceOrientationEvent) delete DeviceOrientationEvent.requestPermission;
 
   const isVisible = element => element.checkVisibility({ visibilityProperty: true }) && element.getBoundingClientRect().width > 0;
   const textOf = node => (node.nodeType === Node.TEXT_NODE ? node.textContent

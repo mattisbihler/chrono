@@ -709,13 +709,6 @@
     console.info(`[mock] Phone turned face ${faceDown ? 'down' : 'up'}`);
   };
   if (is('motion') || needsMotionPermission) {
-    // Not every browser has this event.
-    window.DeviceOrientationEvent ||= class extends Event {
-      constructor(type, { alpha, beta, gamma }) {
-        super(type);
-        Object.assign(this, { alpha, beta, gamma });
-      }
-    };
     if (needsMotionPermission) {
       window.DeviceOrientationEvent.requestPermission = async () => {
         if (motionAllowed) return 'granted';

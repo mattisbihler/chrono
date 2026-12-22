@@ -269,9 +269,11 @@ test('Settings: full screen comes back with the next tap, and leaving it turns t
   assert.equal(await page.get('@Full screen', 'checked'), false);
 });
 
-test('Settings: turning the phone over is unavailable in browsers without motion events', async page => {
+test('Settings: say whether the phone can be turned over, also when that is known at once', async page => {
+  await page.open('/play/?mock=motionpermission#settings'); // like iPhones
+  await page.see('When enabled, turn the screen face down to start playback.');
   await page.beforeLoad(() => { delete window.DeviceOrientationEvent; });
-  await page.open('/play/#settings');
+  await page.open('/play/?mock=ok#settings');
   await page.see('Unavailable: this device has no accessible motion sensor.');
 });
 
