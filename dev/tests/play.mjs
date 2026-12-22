@@ -108,6 +108,10 @@ test('Play: without Spotify it says so, and recovers once Spotify is open', asyn
   assert.equal(await page.eval(() => document.getElementById('equalizer').ariaHidden), 'true');
   assert.deepEqual(await plays(page), []);
   await page.open(`${CARD}&mock=sleepingdevice`);
+  await page.shown('@Open Spotify');
+  await page.eval(() => document.dispatchEvent(new Event('visibilitychange'))); // back before Spotify is connected
+  await page.until(() => testing.requests.filter(({ url }) => url.includes('/me/player/devices')).length >= 3);
+  await page.shown('@Open Spotify');
   await page.click('@Open Spotify');
   await page.shown('@Pause');
   await page.hidden('@Open Spotify');

@@ -88,6 +88,7 @@ export function createPlayer({ request, devices, onChange, onError, onRecover, o
   const setPosition = (ms, durationMs = progress.durationMs) => { progress = { ms, durationMs, at: performance.now() }; };
   const isSongOver = () => progress.durationMs > 0 && position() >= progress.durationMs - SONG_END_MS;
   const isClipOver = () => clipMs > 0 && (state.clipEnded || position() >= clipMs);
+  const shouldPlay = () => state.phase === 'playing' && !state.foreign && !isSongOver() && !isClipOver();
   const isSounding = () => ['starting', 'playing', 'resuming'].includes(state.phase);
   // A device error is shown. It only ends when the song plays.
   const hasDeviceError = () => state.phase === 'idle' && state.retryOnReturn;
@@ -173,8 +174,9 @@ export function createPlayer({ request, devices, onChange, onError, onRecover, o
     const ms = progress.ms;
     const song = { uris: [state.uri], ...(ms > 0 ? { position_ms: Math.round(ms) } : {}) };
     const onWaking = waking => { if (isCurrent()) change({ waking }); };
+    const isHeard = async () => Boolean(await runningReport());
     await enqueue(async () => {
-      if (isCurrent()) await devices.play(song, { ...options, isCurrent, onWaking });
+      if (isCurrent()) await devices.play(song, { ...options, isCurrent, isHeard, onWaking });
     });
     if (!isCurrent()) return false;
     // The music starts about when Spotify accepts the command.
@@ -220,11 +222,17 @@ export function createPlayer({ request, devices, onChange, onError, onRecover, o
     followPlayback();
   }
 
+  // Spotify's report when it plays the current song, otherwise null.
+  async function runningReport() {
+    const report = await request('/me/player').catch(() => null);
+    return report?.is_playing && await isOwnTrack(report.item) ? report : null;
+  }
+
   // Spotify sometimes plays the song although it answered that the device is missing, or reports it late.
   // Then there is no error: goes on with the running song. Resolves to false when it does not play.
   async function adoptRunning(isCurrent) {
-    const report = await request('/me/player').catch(() => null);
-    if (!report?.is_playing || !await isOwnTrack(report.item) || !isCurrent()) return false;
+    const report = await runningReport();
+    if (!report || !isCurrent()) return false;
     adopt(report);
     return true;
   }
@@ -272,8 +280,14 @@ export function createPlayer({ request, devices, onChange, onError, onRecover, o
     throw cause;
   }
 
+  // Checks an accepted song in the background. Problems go to onError.
+  function watchStart(isCurrent) {
+    confirmStart(isCurrent).catch(error => failStart(error, isCurrent)).catch(onError);
+  }
+
   // Starts the song. Resolves once Spotify accepted it; later problems go to onError.
-  async function start(positionMs = 0) {
+  // options: see devices.play().
+  async function start(positionMs = 0, options = {}) {
     const isCurrent = newCommand();
     stopPolling();
     reportsLateUntil = 0;
@@ -281,11 +295,11 @@ export function createPlayer({ request, devices, onChange, onError, onRecover, o
     setPosition(positionMs);
     change({ ...NO_SONG, uri: state.uri, phase: 'starting' });
     try {
-      if (!await sendPlay(isCurrent)) return false;
+      if (!await sendPlay(isCurrent, options)) return false;
     } catch (error) {
       return failStart(error, isCurrent);
     }
-    confirmStart(isCurrent).catch(error => failStart(error, isCurrent)).catch(onError);
+    watchStart(isCurrent);
     return true;
   }
 
@@ -322,15 +336,19 @@ export function createPlayer({ request, devices, onChange, onError, onRecover, o
       change(isDeviceError(error) ? { phase: 'idle', retryOnReturn: true } : { phase: 'paused' });
       throw error;
     }
-    followPlayback();
+    // Spotify also accepts this for an app that lost its connection. Until it is clear that the song plays,
+    // a poll must not take the old pause for a new one.
+    stopPolling();
+    watchStart(isCurrent);
     return true;
   }
 
   // Goes on with the song, or starts it again when Spotify does not have it (any more).
-  async function play() {
+  // justOpened: see devices.play().
+  async function play({ justOpened = false } = {}) {
     if (!state.uri || !['idle', 'paused'].includes(state.phase)) return false;
     if (state.phase === 'paused' && !state.foreign && !isClipOver()) return resume();
-    return start(isClipOver() || isSongOver() ? 0 : progress.ms);
+    return start(isClipOver() || isSongOver() ? 0 : progress.ms, { justOpened });
   }
 
   // ---------- Changing the song ----------
@@ -400,17 +418,28 @@ export function createPlayer({ request, devices, onChange, onError, onRecover, o
           adopt(report);
           onRecover();
         } else if (Date.now() >= reportsLateUntil) void silenceReplaced(isLatest);
-      } else if (report) applyReport(report, isOwn);
-      else handleMissingPlayer();
+      } else if (report && !await isLeftover(report)) {
+        if (isCurrent()) applyReport(report, isOwn);
+      } else if (isCurrent()) handleMissingPlayer();
     } catch (error) {
       if (error.code === 'auth' && isCurrent()) onError(error);
     }
   }
 
+  // When the Spotify app loses its connection, Spotify can go on reporting its song as paused. Without the
+  // device nobody paused it, so that counts as no player.
+  async function isLeftover(report) {
+    if (report.is_playing || !shouldPlay()) return false;
+    return !await devices.isConnected().catch(() => true);
+  }
+
   // isOwn: the reported song is the current one.
-  function applyReport({ item, is_playing: isPlaying, progress_ms: ms }, isOwn) {
+  function applyReport({ device, item, is_playing: isPlaying, progress_ms: ms }, isOwn) {
     missingReports = 0;
-    if (isOwn) setPosition(ms ?? 0, item.duration_ms ?? 0);
+    if (isOwn) {
+      setPosition(ms ?? 0, item.duration_ms ?? 0);
+      devices.report(device);
+    }
     change({
       phase: isPlaying ? 'playing' : 'paused',
       confirmed: true,
@@ -428,7 +457,7 @@ export function createPlayer({ request, devices, onChange, onError, onRecover, o
       recheckTimer = setTimeout(poll, MISSING_PLAYER_RECHECK_MS);
       return;
     }
-    if (state.phase === 'playing' && !state.foreign && !isSongOver() && !isClipOver()) {
+    if (shouldPlay()) {
       start(progress.ms).catch(onError); // the last position that Spotify confirmed
       return;
     }

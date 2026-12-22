@@ -32,6 +32,7 @@ async function pass(milliseconds) {
 
 // A Spotify with one song and one device. refuse: path without parameters -> error code of its next answers.
 // reportsFrom: the time until which it still names the song before. tracks: uri -> more details of a song.
+// leftover: without a device, it reports its song as paused. silent: it accepts play commands without playing.
 function setup() {
   const spotify = { devices: [LAPTOP], uri: null, playing: false, startedAt: 0, delayMs: 0, reportsFrom: 0, tracks: {}, refuse: {}, commands: [] };
   const seen = { errors: [], recoveries: 0, clipEnds: 0 };
@@ -45,30 +46,31 @@ function setup() {
     if (name.startsWith('/tracks/')) return { is_playable: true, ...spotify.tracks[`spotify:track:${name.split('/').pop()}`] };
     if (method === 'GET') {
       const uri = Date.now() < spotify.reportsFrom ? spotify.uriBefore : spotify.uri;
-      if (!spotify.devices.length || !uri) return null;
+      if (!uri || (!spotify.devices.length && !spotify.leftover)) return null;
       return {
-        is_playing: spotify.playing, progress_ms: Date.now() - spotify.startedAt, item: { uri, duration_ms: 200_000, ...spotify.tracks[uri] }
+        device: spotify.devices[0], is_playing: spotify.playing && spotify.devices.length > 0, progress_ms: Date.now() - spotify.startedAt, item: { uri, duration_ms: 200_000, ...spotify.tracks[uri] }
       };
     }
-    if (!spotify.devices.length) throw new SpotifyError('notfound', { status: 404 });
+    if (!spotify.devices.length || (spotify.gone && path.endsWith(`=${spotify.gone}`))) throw new SpotifyError('notfound', { status: 404 });
     if (name.endsWith('/pause')) spotify.playing = false;
-    if (name.endsWith('/play')) {
+    if (name.endsWith('/play') && !spotify.silent) {
       spotify.playing = true;
       if (body) Object.assign(spotify, { uri: body.uris[0], startedAt: Date.now() - (body.position_ms ?? 0) });
     }
     return null;
   }
 
+  const devices = createDevices({ request, ownType: 'Computer', openApp: () => false });
   const player = createPlayer({
     request,
-    devices: createDevices({ request, ownType: 'Computer', openApp: () => false }),
+    devices,
     onChange() {},
     onError: error => seen.errors.push(error.code),
     onRecover() { seen.recoveries += 1; },
     onClipEnd() { seen.clipEnds += 1; },
     onTrack() {}
   });
-  return { player, spotify, seen, phase: () => player.state().phase };
+  return { player, devices, spotify, seen, phase: () => player.state().phase };
 }
 
 async function playing() {
@@ -159,10 +161,10 @@ test('a song that never takes over silences the one before it in the end', async
 test('a song that starts although Spotify refused it is not paused while the one before it is still reported', async () => {
   const { player, spotify, seen, phase } = await playing();
   spotify.refuse['/me/player/play'] = 'notfound';
-  Object.assign(spotify, { uri: NEXT_SONG, uriBefore: SONG, reportsFrom: Date.now() + 5000 });
+  Object.assign(spotify, { uri: NEXT_SONG, uriBefore: SONG, reportsFrom: Date.now() + 8000 });
   player.load(NEXT_SONG);
   const started = assert.rejects(player.start(), { code: 'noowndevice' });
-  await pass(12_000);
+  await pass(15_000);
   await started;
   assert.deepEqual([phase(), seen.recoveries, spotify.playing], ['playing', 1, true]);
   assert.ok(!spotify.commands.includes('pause'));
@@ -274,6 +276,71 @@ test('a lost connection comes back on the same device, or is reported', async ()
   spotify.devices = [];
   await pass(12_000);
   assert.deepEqual([phase(), player.state().retryOnReturn, seen.errors], ['idle', true, ['noowndevice']]);
+});
+
+test('a lost connection that Spotify reports as a pause is restored, or reported without pressing Play', async () => {
+  for (const [returns, result] of [[true, ['playing', []]], [false, ['idle', ['noowndevice']]]]) {
+    const { player, spotify, seen, phase } = await playing();
+    Object.assign(spotify, { devices: [], leftover: true });
+    await pass(5000);
+    if (returns) spotify.devices = [LAPTOP];
+    await pass(8000);
+    assert.deepEqual([phase(), seen.errors], result);
+    assert.equal(player.state().retryOnReturn, !returns);
+  }
+});
+
+test('a pause in the Spotify app stays a pause', async () => {
+  const { spotify, seen, phase } = await playing();
+  spotify.playing = false;
+  await pass(10_000);
+  assert.deepEqual([phase(), spotify.commands, seen.errors], ['paused', ['play'], []]);
+});
+
+test('going on without any sound is tried once more, then reported', async () => {
+  const { player, spotify, seen, phase } = await playing();
+  await player.pause();
+  spotify.silent = true;
+  await player.play();
+  await pass(10_000);
+  assert.deepEqual([phase(), seen.errors], ['idle', ['notplaying']]);
+  assert.equal(spotify.commands.filter(name => name === 'play').length, 3);
+});
+
+test('a listed device that sleeps gets time to answer, also after the page was loaded again', async () => {
+  const { player, spotify, phase } = setup();
+  spotify.refuse = { '/me/player/play': 'notfound', '/me/player': 'notfound' };
+  player.load(SONG);
+  const started = player.start();
+  await pass(2000);
+  spotify.refuse = {};
+  await pass(3000);
+  assert.equal(await started, true);
+  assert.deepEqual([phase(), spotify.uri], ['playing', SONG]);
+});
+
+test('Spotify gets time to connect after it was opened, but an error at the start comes at once', async () => {
+  const { player, spotify, phase } = setup();
+  spotify.devices = [];
+  player.load(SONG);
+  await assert.rejects(player.start(), { code: 'noowndevice' });
+  const played = player.play({ justOpened: true });
+  await pass(2000);
+  spotify.devices = [LAPTOP];
+  await pass(3000);
+  assert.equal(await played, true);
+  assert.equal(phase(), 'playing');
+});
+
+test('finds a device by its name when it was never listed before its ID changed', async () => {
+  const { player, spotify, seen, phase, devices } = setup();
+  devices.choose('laptop'); // saved in the settings, so nothing looks for devices
+  player.load(SONG);
+  await player.start();
+  await pass(3000);
+  Object.assign(spotify, { devices: [{ ...LAPTOP, id: 'laptop-after-restart' }], uri: null, gone: 'laptop' });
+  await pass(8000);
+  assert.deepEqual([phase(), spotify.uri, seen.errors], ['playing', SONG, []]);
 });
 
 test('a long wait asked for by Spotify fails at once, and nothing is sent before it is over', async () => {

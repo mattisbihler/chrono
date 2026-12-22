@@ -31,6 +31,7 @@ Each item is a decision the user made. Do not reverse it.
 - The playing indicator uses the same pastel colors as the song cards. Card-data icons use the muted slate-blue color (section 7.6).
 - The back button on the create page uses the same component and styling as on the play page. The play page is the reference.
 - Playback goes to this device by default. The app then never searches for or switches to other devices. If Spotify is missing from the start, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings. Only when a connection that already worked drops, it first retries the same device silently for a few seconds.
+- When the connection is lost while a song should play, the error appears on its own, not only after pressing Play.
 - Never show a device error while the song is playing. Before showing one, the app asks Spotify whether the song plays after all, and it keeps checking while the error is shown and removes the error once the song plays.
 - Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
 - If playback fails while the phone lies face down, play a short error sound. Browsers only allow this after the page was tapped once.
