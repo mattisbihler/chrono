@@ -62,34 +62,25 @@
       <option value="single">1-sided (fold QR behind)</option>
     </select>
   </label>
-  <label>Printer padding (mm) <input type="number" id="printerPadding" step="0.5" min="0"></label>
-  <label>Frame gap (mm) <input type="number" id="frameGap" step="0.5" min="0"></label>
-  <label>Frame width (mm) <input type="number" id="frameWidth" step="0.1" min="0"></label>
-  <label>Bridge (mm) <input type="number" id="bridge" step="0.5" min="0"></label>
+  <label>Margin (mm) <input type="number" id="margin" step="0.5" min="0"></label>
+  <label>Gap (mm) <input type="number" id="gap" step="0.5" min="0"></label>
   <p id="sheetInfo"></p>
   <p>Inputs reset to PRINT_SPACING in card-renderer.js when it is saved; edit it there to change the PDF.</p>
 </section>
 <div id="sheet"><canvas id="sheetCanvas"></canvas></div>
 
-<script>
+<script type="module">
+import { CARD_COLORS, CARD_FIELDS } from './card-fields.js';
+
 /* ============================================================
    CONFIG – edit freely. Only this file is dev-only; the real
    layout lives in card-renderer.js, which this page reloads
    automatically whenever you save it.
    ============================================================ */
 const RENDERER_PATH = './card-renderer.js';   // change if the file lives elsewhere
-const PDF_DPI = 600;                           // must match card-renderer.js
 
-// Same colours as CARD_COLORS in app.js
-const CARD_COLORS = [
-  { value: '#e8f1f8', foreground: '#172f46' },
-  { value: '#f8e9e9', foreground: '#42252c' },
-  { value: '#f1f0d9', foreground: '#34351e' },
-  { value: '#e4f1e9', foreground: '#1d382b' },
-  { value: '#f1eaf5', foreground: '#392642' }
-];
 // Guesses for your CSS vars --print-bg / --print-fg / --qr-background
-const PRINT_BG = '#ffffff', PRINT_FG = '#000000', QR_BG = '#ffffff';
+const PRINT_BG = '#ffffff', PRINT_FG = '#111111', QR_BG = '#ffffff';
 
 const SAMPLE = {
   'release-date': '1985', duration: '3:45', 'shazam-tags': '12.4M',
@@ -97,7 +88,7 @@ const SAMPLE = {
   'word-count': '312', earnings: '$2.1M'
 };
 const ALL = Object.keys(SAMPLE);
-const stats = (...ids) => ids.map(id => ({ id, value: SAMPLE[id] }));
+const stats = (...ids) => ids.map(id => ({ icon: CARD_FIELDS.find(field => field.id === id).icon, value: SAMPLE[id] }));
 
 // Test cards – add, remove or tweak to stress-test your layout.
 const CASES = [
@@ -110,11 +101,11 @@ const CASES = [
   { name: 'Long title + artist', title: 'Supercalifragilisticexpialidocious (Remastered 2011 Deluxe Edition)',
     artist: 'Tyler, The Creator feat. Kali Uchis, Frank Ocean & Many Other Guests', entries: stats('release-date', 'duration', 'spotify-streams', 'peak-chart', 'word-count', 'earnings') },
   { name: 'Long values', title: 'Short', artist: 'Me',
-    entries: [{ id: 'release-date', value: '07/2025' }, { id: 'earnings', value: '$123.4 million' },
-              { id: 'units-sold', value: '1,234,567,890' }, { id: 'duration', value: '10:42:07' }] },
+    entries: [{ icon: 'calendar_today', value: '07/2025' }, { icon: 'attach_money', value: '$123.4 million' },
+              { icon: 'album', value: '1,234,567,890' }, { icon: 'schedule', value: '10:42:07' }] },
   { name: 'Custom datapoints', title: 'Neon Harbor', artist: 'The Velvet Static',
-    entries: [...stats('release-date'), { id: 'custom-1', icon: 'mood', value: 'Nostalgic' },
-              { id: 'custom-2', icon: 'public', value: 'Iceland' }] }
+    entries: [...stats('release-date'), { icon: 'mood', value: 'Nostalgic' },
+              { icon: 'public', value: 'Iceland' }] }
 ];
 /* ============================================================ */
 
@@ -142,20 +133,21 @@ function currentColors() {
   return { colors: { background: c.value, foreground: c.foreground }, monochrome: false };
 }
 
+let renderer = null; // the module card-renderer.js, imported again after every change
 let renderId = 0;
 async function render() {
   const id = ++renderId;
-  if (!window.chronoCardRenderer) return;
+  if (!renderer) return;
   try {
     await document.fonts.load('300 16px "Material Symbols Sharp"', 'calendar_today schedule search play_arrow album leaderboard lyrics attach_money mood public');
     if (id !== renderId) return;
 
-    const r = window.chronoCardRenderer;
+    const r = renderer;
     const size = r.pixelsForMillimeters(Number($('mm').value) || 52.5);
     const palette = { font: $('font').value, qrBackground: QR_BG, printBackground: PRINT_BG, printForeground: PRINT_FG };
     const { colors, monochrome } = currentColors();
     const zoom = Number($('zoom').value) || 320;
-    const pad = (20 * PDF_DPI / 96) / size * 100, inset = (16 * PDF_DPI / 96) / size * 100;
+    const pad = (20 * r.PDF_DPI / 96) / size * 100, inset = (16 * r.PDF_DPI / 96) / size * 100;
 
     grid.querySelectorAll('figure').forEach(fig => {
       const c = CASES[fig.dataset.index];
@@ -179,7 +171,7 @@ async function render() {
 }
 
 /* ---- PDF sheet: same layout as createCardsPdf in create/pdf.js with Spacing on ---- */
-const SPACING_INPUTS = ['printerPadding', 'frameGap', 'frameWidth', 'bridge'];
+const SPACING_INPUTS = ['margin', 'gap'];
 const SHEET_DPI = 150;
 
 function fillSpacingInputs(r) {
@@ -187,10 +179,9 @@ function fillSpacingInputs(r) {
 }
 
 function renderSheet(r, palette, monochrome) {
-  const spacing = { ...r.PRINT_SPACING };
-  SPACING_INPUTS.forEach(id => { spacing[id] = Math.max(0, Number($(id).value) || 0); });
-  const { margin, gap } = r.printSpacing(spacing);
-  // Same formula as calcPrintGrid in create/pdf.js.
+  const { PDF_DPI } = r;
+  const [margin, gap] = SPACING_INPUTS.map(id => Math.max(0, Number($(id).value) || 0));
+  // Same formula as calcPrintGrid in create/card-drawing.js.
   const cardSize = (210 - 2 * margin - 3 * gap) / 4;
   const rows = Math.floor((297 - 2 * margin + gap) / (cardSize + gap));
   $('sheetInfo').textContent = `card ${cardSize.toFixed(2)} mm, margin ${margin} mm, gap ${gap} mm, ${rows} rows`;
@@ -222,20 +213,18 @@ function renderSheet(r, palette, monochrome) {
         song: { title: c.title }, x, y, size, palette, iconColor: $('iconColor').value, colors,
         playlistName: $('playlist').value, entries: c.entries, artist: c.artist, monochrome
       });
-      r.drawFrame(context, { x, y, size, color: colors.background, spacing });
     }
   }
   if (mode !== 'duplex-back') {
     r.drawCutMarks(context, {
       pageWidth, pageHeight, margin, gap, cardSize, columns: 4, rows, color: PRINT_FG,
-      foldColumns: mode === 'single' ? [1, 3] : [], spacing
+      foldColumns: mode === 'single' ? [1, 3] : []
     });
   }
 }
 
-/* ---- live reload: poll card-renderer.js, re-run it when the text changes ---- */
-let lastSource = null, loadError = null;
-window.addEventListener('error', e => { loadError = `${e.message}  (line ${e.lineno})`; });
+/* ---- live reload: poll card-renderer.js, import it again when the text changes ---- */
+let lastSource = null;
 
 async function checkForChanges() {
   try {
@@ -244,19 +233,17 @@ async function checkForChanges() {
     const src = await res.text();
     if (src === lastSource) return;
     lastSource = src;
-    loadError = null;
-    const s = document.createElement('script');
-    s.textContent = src + '\n//# sourceURL=card-renderer.js';
-    document.head.append(s); s.remove();
-    if (loadError) {
-      showError('card-renderer.js has an error (showing the last working version):\n' + loadError);
+    try {
+      renderer = await import(`${RENDERER_PATH}?t=${Date.now()}`);
+    } catch (error) {
+      showError('card-renderer.js has an error (showing the last working version):\n' + error);
       statusEl.className = ''; statusEl.textContent = 'error in card-renderer.js';
-    } else {
-      fillSpacingInputs(window.chronoCardRenderer);
-      await render();
-      statusEl.className = 'ok';
-      statusEl.textContent = 'reloaded ' + new Date().toLocaleTimeString();
+      return;
     }
+    fillSpacingInputs(renderer);
+    await render();
+    statusEl.className = 'ok';
+    statusEl.textContent = 'reloaded ' + new Date().toLocaleTimeString();
   } catch (err) {
     statusEl.className = '';
     statusEl.textContent = 'cannot load card-renderer.js – serve the repository over http, e.g. node dev/server.mjs';

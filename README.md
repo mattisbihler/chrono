@@ -4,7 +4,6 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 
 ## Card Preview
 
-<!-- Replace the placeholder paths below with your own screenshots or card renders -->
 | Card Front | Card Back |
 | :---: | :---: |
 | ![Card Front](assets/card-front.png) | ![Card Back](assets/card-back.png) |
@@ -19,72 +18,40 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 
 ## Project Structure
 
+Plain HTML, CSS and JavaScript modules, without a build step or dependencies to install.
+
 ```text
 .
-├── index.html            # Landing page (landing.js, and landing-fan.js for the song cards)
-├── assets/site.css       # UI styling and print layout
-├── js/supabase.js        # Supabase client configuration
-├── js/card-renderer.js   # Canvas card renderer shared by create and play
-├── js/backup.js          # Export files: format, checks and merging, shared by create and play
-├── js/card-preview.html  # Dev-only page that live-previews card-renderer.js test cards
+├── index.html            # Landing page, with landing.js and landing-fan.js
+├── create/               # Playlist import, card-data editor and PDF export
+├── play/                 # Scanner, playback, play settings and games without cards
+├── js/                   # Modules shared by the pages: Spotify, database, card drawing, texts
+├── assets/               # Styles (site.css) and the pictures of this README
 ├── supabase/schema.sql   # Database schema and Row-Level Security policies
-├── create/               # Playlist import, card-data editor, and PDF export
-├── play/                 # QR camera scanner, blind playback, play settings (#settings), and games without cards (#game-setup)
-├── dev/                  # Local server with mocks (not deployed)
-└── docs/mock.md          # How the local mocks work
+├── dev/                  # Local server with mocks, and the tests (not deployed)
+├── docs/                 # Mocks, tests and the decision log (not deployed)
+└── AGENTS.md             # Starting point for contributors and AI agents
 ```
 
-## Running Locally with Mocks
+## Running Locally
 
-You can click through the whole app without a Spotify account, a Supabase project or network access to MusicBrainz. Requires [Node.js](https://nodejs.org/) 18 or newer; there is nothing to install.
+You can click through the whole app without a Spotify account or a Supabase project. Spotify, Supabase, MusicBrainz, LRCLIB and the camera are replaced with mocks. This requires [Node.js](https://nodejs.org/) 18 or newer and internet access for fonts and libraries; there is nothing to install.
 
 ```bash
 node dev/server.mjs
 ```
 
-Then open <http://localhost:8080/> (set `PORT` to use another port). For details, test data and how to extend the mocks, see [docs/mock.md](docs/mock.md).
+Then open <http://localhost:8080/>. [docs/mock.md](docs/mock.md) lists the screens, the test data and the error cases you can switch on.
 
-The server serves the repository unchanged on disk and rewrites a few things on the fly: it loads `dev/mocks.js` into every page instead of the Supabase library, fills in the placeholders in `js/supabase.js` and both `app.js` files, sends Spotify sign-in to a fake consent page, and replaces the Spotify preview player with `dev/spotify-iframe-api.js`. The deploy workflow deletes `dev/` before uploading, and the production HTML never references it. A yellow **MOCK** badge in the corner shows when mocks are active.
+## Testing
 
-What is mocked:
+The tests need Node.js 22.7 or newer, Google Chrome and internet access:
 
-- **Spotify sign-in**: both pages start out signed in. When the app asks for a new sign-in, a local *Mock Spotify sign-in* page offers **Agree** and **Cancel**.
-- **Spotify Web API**: any playlist link loads the test playlist *Chrono Mock Mix* (8 songs plus a local file that the app skips, served in pages of 5). It includes a very long title, a song with four artists, a year-only release date and accented names. Devices, playback state, play, pause and device transfer work against a fake player.
-- **Supabase**: a fake client stores cards in `localStorage`. Five cards exist from the start: `MockCard01` to `MockCard05` (the last one has custom datapoints).
-- **MusicBrainz**: returns matching recordings (including an earlier *live* version the app should ignore) for all test songs except *Glass Lanterns*, which has no match.
-- **Camera**: the scanner sees a generated QR code that cycles through all cards every 5 seconds. Add `?mockcam=MockCard02` to show one card only (`?mockcam=` to cycle again).
-- **Song previews**: the preview buttons on the create page work with a silent fake player.
+```bash
+node --test dev/tests/*.test.mjs
+```
 
-Try these pages:
-
-| Screen | URL |
-| :--- | :--- |
-| Landing | <http://localhost:8080/> |
-| Create (empty) | <http://localhost:8080/create/?new=1>, then paste any playlist link, e.g. `https://open.spotify.com/playlist/MockPlaylist01` |
-| Play (scanner) | <http://localhost:8080/play/> |
-| Play (card loaded) | <http://localhost:8080/play/?id=MockCard01> |
-| Play settings | <http://localhost:8080/play/#settings> |
-| Unknown card | <http://localhost:8080/play/?id=Unknown123> |
-
-Error cases are switched with `?mock=` on any page and stay on for the browser tab. Combine them with commas, e.g. `?mock=429,nomatch`.
-
-| `?mock=` | Effect |
-| :--- | :--- |
-| `401` | Spotify rejects access tokens issued before the switch; the app has to refresh them or sign in again |
-| `authfail` | Spotify rejects every token and every sign-in |
-| `403` | Every Spotify API call answers 403 (no access to the playlist, no Premium) |
-| `429` | The first call to each Spotify endpoint answers 429 with `Retry-After: 2` |
-| `500` | Every Spotify API call answers 503 |
-| `nodevices` | No Spotify playback devices |
-| `nomatch` | MusicBrainz finds nothing |
-| `mberror` | MusicBrainz answers 503 |
-| `dberror` | Every Supabase call fails |
-| `oldschema` | The database was not updated with the current `supabase/schema.sql` |
-| `unknowncard` | Supabase finds no card for any ID |
-| `nocamera` | Camera permission is denied |
-| `slow` | Every mocked call takes 1.5 seconds instead of 120 ms |
-| `ok` | Back to normal |
-| `reset` | Delete all local Chrono data (playlists, cards, tokens) and start fresh |
+They also run on GitHub for every pull request. See [docs/testing.md](docs/testing.md).
 
 ## Self-Hosting
 

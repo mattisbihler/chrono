@@ -1,110 +1,85 @@
-"use strict";
+// Landing page: the list of imported playlists and the decorative fan of cards.
 
-(() => {
-  const PLAYLIST_LIBRARY_KEY = 'chrono.playlistLibrary';
-  const PLAYLIST_SESSION_KEY_PREFIX = 'chrono_session_';
-  const LIBRARY_VERSION = 1;
-  const CREATE_URL = new URL('create/', document.baseURI);
-  const { t } = window.chronoI18n;
+import { role } from './js/dom.js';
+import { apply, refreshLanguage, t } from './js/i18n.js';
+import { readPlaylists, removePlaylist } from './js/library.js';
+import { initFan } from './landing-fan.js';
 
-  const elements = {};
+const list = role('playlist-library-list');
+const heading = document.getElementById('playlist-library-heading');
+const empty = role('playlist-library-empty');
+const status = role('playlist-library-status');
+const rowTemplate = role('playlist-library-row-template');
 
-  // ---------- Data ----------
+// The message goes below the heading, or into the row of a playlist that could not be removed.
+function showError(error, row = null) {
+  if (row) row.append(status);
+  else heading.after(status);
+  status.textContent = t('landing.readError');
+  status.hidden = false;
+  console.error('Could not read or change the playlist library.', error);
+}
 
-  function isValidPlaylist(playlist) {
-    return Boolean(playlist) &&
-      typeof playlist.id === 'string' &&
-      typeof playlist.name === 'string' &&
-      Boolean(playlist.state) &&
-      typeof playlist.state === 'object';
-  }
+function makeRow({ id, name }) {
+  const row = rowTemplate.content.firstElementChild.cloneNode(true);
+  const link = role('playlist-open', row);
+  const confirm = role('playlist-confirm', row);
+  const removeButton = role('playlist-remove', row);
+  link.href = `create/?playlist=${encodeURIComponent(id)}`;
+  link.textContent = name;
+  removeButton.setAttribute('aria-label', t('landing.removeNamed', { name }));
+  const question = t('landing.removeQuestion', { name });
+  role('playlist-question', row).textContent = question;
+  confirm.setAttribute('aria-label', question);
 
-  function readPlaylistLibrary() {
-    const saved = localStorage.getItem(PLAYLIST_LIBRARY_KEY);
-    if (!saved) return { version: LIBRARY_VERSION, playlists: [] };
-
-    const library = JSON.parse(saved);
-    if (library?.version !== LIBRARY_VERSION || !Array.isArray(library.playlists) ||
-        !library.playlists.every(isValidPlaylist)) {
-      throw new Error('The saved playlist library has an invalid format.');
-    }
-    return library;
-  }
-
-  function removePlaylist(playlistId) {
-    const library = readPlaylistLibrary();
-    const playlists = library.playlists.filter(playlist => playlist.id !== playlistId);
-    localStorage.setItem(PLAYLIST_LIBRARY_KEY, JSON.stringify({ ...library, playlists }));
+  // Removing also deletes the only key for changing the printed cards, so ask first.
+  removeButton.addEventListener('click', () => {
+    confirm.hidden = false;
+    role('playlist-keep', row).focus();
+  });
+  role('playlist-keep', row).addEventListener('click', () => {
+    confirm.hidden = true;
+    removeButton.focus();
+  });
+  role('playlist-confirm-remove', row).addEventListener('click', () => {
+    const index = [...list.children].indexOf(row);
     try {
-      localStorage.removeItem(`${PLAYLIST_SESSION_KEY_PREFIX}${playlistId}`);
+      removePlaylist(id);
     } catch (error) {
-      console.error('Unable to remove the saved playlist session.', error);
+      showError(error, row);
+      return;
     }
+    renderPlaylists();
+    const next = list.children[index] ?? list.lastElementChild;
+    (next ? role('playlist-open', next) : heading).focus();
+  });
+  return row;
+}
+
+function renderPlaylists() {
+  heading.after(status);
+  status.hidden = true;
+  status.textContent = '';
+  try {
+    list.replaceChildren(...readPlaylists().map(makeRow));
+    empty.hidden = list.children.length > 0;
+  } catch (error) {
+    list.replaceChildren();
+    empty.hidden = true;
+    showError(error);
   }
+}
 
-  // ---------- Rendering ----------
+function init() {
+  apply();
+  renderPlaylists();
+  initFan();
+  // The browser can show this page again as it was left, while other pages changed the list or the language.
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    refreshLanguage();
+    renderPlaylists();
+  });
+}
 
-  // row: the playlist row whose Remove failed; the message then shows inside that row.
-  function showLibraryError(error, row = null) {
-    if (row) row.append(elements.status);
-    else elements.heading.after(elements.status);
-    elements.status.textContent = t('landing.readError');
-    elements.status.hidden = false;
-    console.error('Unable to read the playlist library.', error);
-  }
-
-  function renderPlaylistRow(playlist) {
-    const row = elements.template.content.firstElementChild.cloneNode(true);
-    const openLink = row.querySelector('[data-role="playlist-open"]');
-    const removeButton = row.querySelector('[data-role="playlist-remove"]');
-    openLink.href = `${CREATE_URL.href}?playlist=${encodeURIComponent(playlist.id)}`;
-    openLink.textContent = playlist.name;
-    removeButton.dataset.playlistId = playlist.id;
-    removeButton.setAttribute('aria-label', t('landing.removeNamed', { name: playlist.name }));
-    return row;
-  }
-
-  function renderPlaylistLibrary() {
-    try {
-      const rows = readPlaylistLibrary().playlists.map(renderPlaylistRow);
-      elements.heading.after(elements.status);
-      elements.list.replaceChildren(...rows);
-      elements.empty.hidden = rows.length > 0;
-      elements.status.hidden = true;
-      elements.status.textContent = '';
-    } catch (error) {
-      showLibraryError(error);
-    }
-  }
-
-  // ---------- Events ----------
-
-  function handleListClick(event) {
-    const removeButton = event.target.closest('[data-role="playlist-remove"]');
-    if (!removeButton) return;
-
-    try {
-      removePlaylist(removeButton.dataset.playlistId);
-      renderPlaylistLibrary();
-    } catch (error) {
-      showLibraryError(error, removeButton.closest('li'));
-    }
-  }
-
-  function init() {
-    elements.list = document.querySelector('[data-role="playlist-library-list"]');
-    elements.empty = document.querySelector('[data-role="playlist-library-empty"]');
-    elements.status = document.querySelector('[data-role="playlist-library-status"]');
-    elements.heading = document.getElementById('playlist-library-heading');
-    elements.template = document.querySelector('[data-role="playlist-library-row-template"]');
-
-    elements.list.addEventListener('click', handleListClick);
-    renderPlaylistLibrary();
-    // Back from another page, restored by the browser: playlists may have been imported there.
-    window.addEventListener('pageshow', event => {
-      if (event.persisted) renderPlaylistLibrary();
-    });
-  }
-
-  init();
-})();
+init();

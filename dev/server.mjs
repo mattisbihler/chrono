@@ -213,6 +213,5 @@ server.on('error', error => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Chrono with mocks: http://${HOST}:${PORT}/`);
-  console.log('Error cases: add ?mock=401|authfail|403|429|500|nodevices|nomatch|mberror|dberror|oldschema|unknowncard|nocamera|slow' +
-    ' (comma-separated), ?mock=ok to clear, ?mock=reset to wipe local data. See docs/mock.md.');
+  console.log('Error cases: add ?mock=<name> to a page, see docs/mock.md.');
 });

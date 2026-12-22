@@ -14,6 +14,7 @@
 </head>
 <body>
   <main class="app-shell scanner-shell" data-view="scan">
+    <h1 class="visually-hidden">Chrono</h1>
     <header class="app-header" data-role="play-header">
       <a class="back" id="home" href="../" aria-label="Back to home" title="Back to home" data-i18n-aria-label="common.backHome" data-i18n-title="common.backHome"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
       <a class="back play-settings-link" href="#settings" data-role="play-settings-open" aria-label="Play settings" title="Play settings" data-i18n-aria-label="common.playSettings" data-i18n-title="common.playSettings">
@@ -144,7 +145,7 @@
         <a class="back" href="#play" data-role="play-settings-back" aria-label="Back to play" title="Back to play" data-i18n-aria-label="common.backPlay" data-i18n-title="common.backPlay">
           <span class="material-symbols-sharp" aria-hidden="true">arrow_back</span>
         </a>
-        <h1 class="play-settings-title" data-i18n="common.playSettings">Play settings</h1>
+        <h2 class="play-settings-title" data-i18n="common.playSettings">Play settings</h2>
       </header>
       <div class="page-content play-settings-content">
         <div class="game-options-slot" data-role="game-settings-slot" hidden></div>
@@ -165,11 +166,11 @@
             <input data-role="flip-to-play" type="checkbox" disabled>
             <span data-i18n="settings.flipToPlay">Turn your phone over before music starts playing</span>
           </label>
-          <p class="settings-help" data-role="motion-support" data-i18n="settings.motionChecking">Checking for a motion sensor…</p>
+          <p class="settings-help" data-role="motion-support">Checking for a motion sensor…</p>
           <p class="status" data-role="motion-status" role="status" aria-live="polite"></p>
         </div>
         <div class="settings-group clip-picker" role="group" aria-labelledby="clip-title">
-          <h2 class="settings-title" id="clip-title" data-i18n="settings.playLength">Play length</h2>
+          <h3 class="settings-title" id="clip-title" data-i18n="settings.playLength">Play length</h3>
           <label class="settings-toggle">
             <input data-role="whole-song" type="checkbox" checked>
             <span data-i18n="settings.wholeSong">Whole song</span>
@@ -197,7 +198,7 @@
           <p class="status" data-role="language-status" role="status" aria-live="polite"></p>
         </div>
         <div class="settings-group" role="group" aria-labelledby="backup-title">
-          <h2 class="settings-title" id="backup-title" data-i18n="backup.title">Playlists and settings</h2>
+          <h3 class="settings-title" id="backup-title" data-i18n="backup.title">Playlists and settings</h3>
           <p class="settings-help" data-i18n="backup.help">Export all playlists and settings of this browser as a file, as a backup or for another device. Import opens such a file, or a single playlist that somebody shared with you.</p>
           <p class="settings-help" data-i18n="backup.secretAll">Anyone with the file can edit your cards. Only share it with people you trust.</p>
           <div class="backup-actions">
@@ -222,7 +223,7 @@
         <a class="back" href="#play" data-role="fix-back" aria-label="Back to play" title="Back to play" data-i18n-aria-label="common.backPlay" data-i18n-title="common.backPlay">
           <span class="material-symbols-sharp" aria-hidden="true">arrow_back</span>
         </a>
-        <h1 class="play-settings-title" id="fix-title" data-i18n="fix.title">Fix card</h1>
+        <h2 class="play-settings-title" id="fix-title" data-i18n="fix.title">Fix card</h2>
       </header>
       <form class="page-content play-settings-content" data-role="fix-form" novalidate>
         <div class="settings-group">
@@ -253,20 +254,6 @@
     <canvas id="canvas" hidden></canvas>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="../js/i18n.js" defer></script>
-  <script src="../js/supabase.js" defer></script>
-  <script src="../js/card-renderer.js" defer></script>
-  <script src="../js/backup.js" defer></script>
-  <script src="fix-card.js" defer></script>
-  <script src="motion.js" defer></script>
-  <script src="error-sound.js" defer></script>
-  <script src="fullscreen.js" defer></script>
-  <script src="scanner.js" defer></script>
-  <script src="card-preview.js" defer></script>
-  <script src="game-logic.js" defer></script>
-  <script src="timeline.js" defer></script>
-  <script src="game.js" defer></script>
-  <script src="backup.js" defer></script>
-  <script src="app.js" defer></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

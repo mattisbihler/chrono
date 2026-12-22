@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
-  <main class="app-shell" data-view="create" data-color="color">
+  <main class="app-shell" data-view="create">
     <header class="create-toolbar" aria-label="Create controls" data-i18n-aria-label="create.controls">
       <div class="create-toolbar-primary">
         <a class="back" id="back" href="../" aria-label="Back to home" title="Back to home" data-i18n-aria-label="common.backHome" data-i18n-title="common.backHome"><span class="material-symbols-sharp" aria-hidden="true">arrow_back</span></a>
@@ -28,13 +28,14 @@
     </header>
     <section class="page-content">
       <form class="playlist-form" id="playlist-form" hidden>
-        <input id="playlist-url" type="url" autocomplete="url" spellcheck="false"
+        <input id="playlist-url" type="text" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false"
           placeholder="Paste Spotify playlist link..." aria-label="Spotify playlist link"
           data-i18n-placeholder="create.playlistPlaceholder" data-i18n-aria-label="create.playlistLink" required>
         <button id="generate" type="submit" data-i18n="create.loadPlaylist">Load playlist</button>
         <p class="playlist-hint" data-i18n="create.playlistHint">Only private playlists can be loaded. For a public playlist, open its ⋯ menu, choose Add to other playlist → New playlist, and paste the new playlist's link.</p>
       </form>
       <p class="status" id="status" role="status" aria-live="polite"></p>
+      <button id="switch-account" type="button" data-i18n="play.switchAccount" hidden>Use another account</button>
       <section class="song-list" id="song-list" hidden aria-label="Playlist songs" data-i18n-aria-label="create.songs">
         <details class="export-settings">
           <summary data-i18n="create.exportSettings">Card design<span class="export-settings-icon material-symbols-sharp" aria-hidden="true">keyboard_arrow_right</span></summary>
@@ -60,7 +61,7 @@
                 <label class="card-data-option"><input type="checkbox" data-card-data value="units-sold"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">album</span><span data-option-name data-i18n="create.option.unitsSold">Units sold*</span></span></label>
                 <label class="card-data-option"><input type="checkbox" data-card-data value="peak-chart"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">leaderboard</span><span data-option-name data-i18n="create.option.peakChart">Peak chart position*</span></span></label>
                 <div class="card-data-option-row">
-                  <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">lyrics</span><span data-option-name data-i18n="create.option.wordCount">Song word count*</span></span></label>
+                  <label class="card-data-option"><input type="checkbox" data-card-data value="word-count"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">lyrics</span><span data-option-name data-i18n="create.option.wordCount">Song word count</span></span></label>
                   <button class="data-pull-button" type="button" data-role="data-pull" data-type="word-count" aria-label="Look up word counts" title="Look up word counts" data-i18n-aria-label="pull.wordCount" data-i18n-title="pull.wordCount"><span class="material-symbols-sharp" aria-hidden="true">download</span></button>
                 </div>
                 <label class="card-data-option"><input type="checkbox" data-card-data value="earnings"><span class="card-data-option-content"><span class="card-data-option-icon material-symbols-sharp" aria-hidden="true">attach_money</span><span data-option-name data-i18n="create.option.earnings">Estimated earnings*</span></span></label>
@@ -73,6 +74,7 @@
               <div class="data-pull-progress" id="data-pull-progress" hidden>
                 <p class="data-pull-label" id="data-pull-label"></p>
                 <div class="data-pull-track" id="data-pull-bar" role="progressbar" aria-labelledby="data-pull-label" aria-valuemin="0"></div>
+                <button id="data-pull-stop" type="button" data-i18n="pull.stop">Cancel lookup</button>
               </div>
               <p class="status" id="data-pull-status" role="status" aria-live="polite"></p>
               <div class="custom-data-confirm" id="custom-data-confirm" role="group" aria-labelledby="custom-data-question" hidden>
@@ -132,7 +134,7 @@
                 <select id="ai-batch" aria-label="Prompt batch" data-i18n-aria-label="create.promptBatch"></select>
               </label>
               <button id="copy-ai-prompt" type="button" data-i18n="create.copyPrompt">Copy batch research prompt</button>
-              <p class="status ai-prompt-status" id="ai-prompt-status" role="status" aria-live="polite"></p>
+              <p class="status" id="ai-prompt-status" role="status" aria-live="polite"></p>
               <div class="ai-response" id="ai-response" hidden>
                 <textarea id="ai-years" rows="5"
                   placeholder="Paste the sourced JSON array for this batch..."
@@ -170,7 +172,7 @@
           </button>
           <div class="song-search-wrap">
             <input class="song-search" id="song-search" type="search"
-              placeholder="Filter songs or artists..." aria-label="Filter songs or artists"
+              placeholder="Search..." aria-label="Filter songs or artists"
               data-i18n-placeholder="create.searchPlaceholder" data-i18n-aria-label="create.searchLabel">
             <button class="song-search-clear" id="clear-song-search" type="button"
               aria-label="Clear search" title="Clear search" data-i18n-aria-label="create.clearSearch" data-i18n-title="create.clearSearch" hidden>
@@ -210,10 +212,6 @@
   </main>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="../js/i18n.js" defer></script>
-  <script src="../js/supabase.js"></script>
-  <script src="../js/card-renderer.js"></script>
-  <script src="../js/backup.js" defer></script>
-  <script src="app.js" type="module"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
