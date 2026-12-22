@@ -8,9 +8,12 @@ const TRANSFER_DELAY_MS = 500;
 // How often and how long to look for a device after opening the Spotify app.
 const WAKE_INTERVAL_MS = 750;
 const WAKE_ATTEMPTS = 10;
-// A device that already played and disappeared: look for it again this long.
+// A device that already played and disappeared: look for it again this often, for about 4 seconds. Counted,
+// not timed, because a phone that is locked meanwhile stops the page.
 const RECONNECT_INTERVAL_MS = 750;
-const RECONNECT_MS = 4000;
+const RECONNECT_ATTEMPTS = 6;
+// The Spotify app can sleep in the background: Spotify lists it, but it takes seconds to answer.
+const ANSWER_ATTEMPTS = 5;
 // "This device", "Automatic" or a Spotify device ID.
 const OWN = 'own';
 const AUTO = 'auto';
@@ -40,6 +43,8 @@ export function createDevices({ request, ownType, openApp, choice = OWN }) {
   let last = null;
   // The device that last played music on this page, as { id, name, type }.
   let working = null;
+  // The device that Spotify last named as the one that plays.
+  let reported = null;
   let changes = 0;
   // How long the last command took.
   let commandMs = 0;
@@ -67,20 +72,33 @@ export function createDevices({ request, ownType, openApp, choice = OWN }) {
   const isAvailable = () => Boolean(choice === OWN ? ownDevice(listed)
     : choice === AUTO ? preferredDevice(listed) : listed.some(device => device.id === choice));
 
-  // Looks for the device that worked before. After RECONNECT_MS it counts as gone, and the next
-  // attempt starts from scratch.
-  async function findWorking(isCurrent) {
-    const deadline = Date.now() + RECONNECT_MS;
-    while (working && isCurrent()) {
-      const devices = await refresh();
-      // Spotify can give a device a new ID when its app restarts, so the name and type count too.
-      const found = devices.find(device => device.id === working?.id) ??
-        devices.find(device => working && isSameDevice(device, working));
+  // Calls find with the listed devices until it returns one.
+  async function lookFor(find, isCurrent) {
+    for (let attempt = 1; isCurrent(); attempt += 1) {
+      const found = find(await refresh());
       if (found) return found;
-      if (Date.now() >= deadline) working = null;
-      else await delay(RECONNECT_INTERVAL_MS);
+      if (attempt >= RECONNECT_ATTEMPTS) break;
+      await delay(RECONNECT_INTERVAL_MS);
     }
     return null;
+  }
+
+  // Spotify can give a device a new ID when its app restarts, so the name and type count too.
+  const findSame = (devices, wanted) => devices.find(device => device.id === wanted.id) ??
+    devices.find(device => isSameDevice(device, wanted));
+
+  // Looks for the device that worked before. If it stays away, it counts as gone, and the next attempt
+  // starts from scratch.
+  async function findWorking(isCurrent) {
+    const found = working && await lookFor(devices => working && findSame(devices, working), isCurrent);
+    if (!found && isCurrent()) working = null;
+    return found;
+  }
+
+  // Whether Spotify still lists the device that got the last command.
+  async function isConnected() {
+    const devices = await refresh();
+    return last === null || Boolean(findSame(devices, working ?? { id: last }));
   }
 
   // Best effort: opens the Spotify app, so that it registers as a device.
@@ -101,11 +119,12 @@ export function createDevices({ request, ownType, openApp, choice = OWN }) {
   }
 
   // "This device" never waits for or switches to another device: without an earlier connection it looks
-  // once and fails right away.
-  async function target(isCurrent) {
+  // once and fails right away. Only when Spotify was probably just opened, it gives it time to connect.
+  async function target(isCurrent, justOpened) {
     if (choice === AUTO) return preferredDevice(await refresh())?.id ?? last;
     if (choice !== OWN) return choice;
-    const own = working ? await findWorking(isCurrent) : ownDevice(await refresh());
+    const own = working ? await findWorking(isCurrent)
+      : justOpened ? await lookFor(ownDevice, isCurrent) : ownDevice(await refresh());
     if (!own) throw new SpotifyError('noowndevice');
     return own.id;
   }
@@ -151,15 +170,17 @@ export function createDevices({ request, ownType, openApp, choice = OWN }) {
   }
 
   // Plays song ({ uris, position_ms }). resume: the last device still has it, just continue there.
+  // justOpened: the user comes back to the page, probably after opening Spotify.
   // isCurrent: false once something newer was asked; then nothing more is sent.
+  // isHeard(): whether the song plays, although Spotify said that the device is missing.
   // onWaking(true or false): the Spotify app is being opened.
-  async function play(song, { resume = false, transferFirst = false, isCurrent, onWaking }) {
+  async function play(song, { resume = false, transferFirst = false, justOpened = false, isCurrent, isHeard, onWaking }) {
     const tryOn = (id, ...rest) => {
       if (!isCurrent()) throw new SpotifyError('cancelled');
       return playOn(id, ...rest);
     };
     const goesOn = resume && last !== null;
-    const first = goesOn ? last : await target(isCurrent);
+    const first = goesOn ? last : await target(isCurrent, justOpened);
     if (await tryOn(first, goesOn ? undefined : song, transferFirst)) return;
     if (choice === AUTO) {
       const other = preferredDevice((await refresh()).filter(device => device.id !== first));
@@ -168,9 +189,16 @@ export function createDevices({ request, ownType, openApp, choice = OWN }) {
       if (woken && await tryOn(woken.id, song)) return;
       throw new SpotifyError('nodevice');
     }
-    // The device forgot what it was playing, so send the song and its position.
-    const found = await findWorking(isCurrent);
-    if (found && await tryOn(found.id, song, true)) return;
+    // A device that Spotify lists is open, even if it did not play on this page yet.
+    working ??= justOpened ? { id: first } : (await refresh()).find(device => device.id === first) ?? null;
+    for (let attempt = 1; attempt <= ANSWER_ATTEMPTS; attempt += 1) {
+      const found = await findWorking(isCurrent);
+      // Sending a song that plays again would interrupt it. The player goes on with it after the error.
+      if (!found || await isHeard()) break;
+      // The device forgot what it was playing, so send the song and its position.
+      if (await tryOn(found.id, song, true)) return;
+      if (attempt < ANSWER_ATTEMPTS) await delay(RECONNECT_INTERVAL_MS);
+    }
     throw new SpotifyError(choice === OWN ? 'noowndevice' : 'deviceunavailable');
   }
 
@@ -187,13 +215,18 @@ export function createDevices({ request, ownType, openApp, choice = OWN }) {
 
   // The last device plays music. If it disappears, only this one is looked for.
   function rememberWorking() {
-    const { id, name, type } = listed.find(device => device.id === last) ?? { id: last };
+    const { id, name, type } = [...listed, reported].find(device => device?.id === last) ?? { id: last };
     working = id ? { id, name, type } : null;
   }
 
   // The music turned out to play on this device, although Spotify said that it is missing.
   function use(id) {
     last = id ?? last;
+  }
+
+  // Spotify named the device that plays. Its name finds it again when its ID changes.
+  function report(device) {
+    reported = device ?? null;
   }
 
   // Applies from the next play command on.
@@ -222,7 +255,7 @@ export function createDevices({ request, ownType, openApp, choice = OWN }) {
   }
 
   return {
-    refresh, play, pause, use, choose, moveTo, rememberWorking, isAvailable,
+    refresh, play, pause, use, report, isConnected, choose, moveTo, rememberWorking, isAvailable,
     listed: () => listed,
     choice: () => choice,
     commandMs: () => commandMs

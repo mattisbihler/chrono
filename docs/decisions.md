@@ -79,3 +79,4 @@ One line per decision by the user, oldest first. New entries go at the end; how 
 - 2026-12-21: Do not show a device error while the song is playing, and remove it once the song plays (issue #62).
 - 2026-12-21: Export and import saved playlists and settings as a file, including the right to edit the cards (issue #63).
 - 2026-12-22: Deploy the most recently updated open pull request to `/chrono/staging/` on the live domain, so it can be tried before merging.
+- 2026-12-22: When Spotify is lost while a song should play, show the error on its own instead of only after pressing Play.

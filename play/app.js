@@ -401,14 +401,15 @@ async function waitForTurnOver() {
   return result === true;
 }
 
-async function togglePlayback() {
+// justOpened: see devices.play().
+async function togglePlayback({ justOpened = false } = {}) {
   const { phase } = player.state();
   // The button shows Play while the song loads, so a tap must not pause it.
   if (phase === 'starting' || phase === 'resuming') return;
   if (phase !== 'playing' && settings.needsTurnOver() && !await waitForTurnOver()) return;
   messages.clear('device', 'playback', 'page');
   try {
-    await (phase === 'playing' ? player.pause() : player.play());
+    await (phase === 'playing' ? player.pause() : player.play({ justOpened }));
   } catch (error) {
     showPlaybackError(error);
   }
@@ -556,11 +557,11 @@ async function resumeAfterReturn() {
   // It may already play in the Spotify app. Starting it again would interrupt it.
   await player.poll();
   if (document.hidden || currentView() !== 'play') return;
-  if (player.state().retryOnReturn && !turnOver.isWaiting()) await togglePlayback();
+  if (player.state().retryOnReturn && !turnOver.isWaiting()) await togglePlayback({ justOpened: true });
 }
 
 function bindEvents() {
-  pauseButton.addEventListener('click', togglePlayback);
+  pauseButton.addEventListener('click', () => togglePlayback());
   $('btn-next').addEventListener('click', nextCard);
   $('btn-flip').addEventListener('click', () => cardView.setFlipped(!cardView.isFlipped()));
   window.addEventListener('chrono:languagechange', renderPlayer);
