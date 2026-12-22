@@ -18,7 +18,7 @@ They use the test runner of Node.js; there is nothing to install. Requirements:
 
 | File in `dev/tests/` | Content |
 | :--- | :--- |
-| `unit.test.mjs` | Shared modules in `js/`: formats, datapoints, database access, saved playlists, export files, storage, Spotify requests and sign-in, both languages complete |
+| `unit.test.mjs` | Shared modules in `js/`: formats, datapoints, database access, saved playlists, export files, storage, Spotify requests and sign-in, both languages complete; the staging label of the site build |
 | `player.test.mjs` | `play/player.js` and `play/devices.js` with a fake Spotify and mocked time |
 | `app.test.mjs` | Starts the browser tests in the files below |
 | `landing.mjs`, `create.mjs`, `play.mjs`, `game.mjs` | What a user does on each page, including saved data, the PDF and error cases |
