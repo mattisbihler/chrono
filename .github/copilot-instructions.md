@@ -14,7 +14,7 @@ Read this whole file before changing anything.
 Chrono is a small static website that creates Spotify song QR cards and plays them with a phone camera scanner.
 
 - Stack: HTML, CSS, vanilla JavaScript. No framework, no build step, no package manager.
-- Hosting: GitHub Pages at https://mattisbihler.github.io/chrono/ (the repository is private, but the Pages site is public).
+- Hosting: GitHub Pages at https://mattisbihler.github.io/chrono/ (the repository is private, but the Pages site is public). The most recently updated open pull request is at `/chrono/staging/`, on the same domain and with the same database (see README, Staging).
 - Pages: `index.html` (landing), `play/` (scanner and Spotify playback), `create/` (playlist editor, card options, printing).
 - Shared styles: `assets/site.css` (design tokens, screen styles, print layout).
 - The Spotify client ID is public and lives in `play/app.js` and `create/app.js`. Never add a client secret.
@@ -43,7 +43,7 @@ Each item below is a decision the user made. Do not reverse it.
 
 ### 2.2 Spotify authentication
 
-- Redirect URIs must match exactly, including scheme, host, path, and trailing slash: `https://mattisbihler.github.io/chrono/play/` and `https://mattisbihler.github.io/chrono/create/`. Do not change them in code without asking, because they must also match the Spotify dashboard.
+- Redirect URIs must match exactly, including scheme, host, path, and trailing slash: `https://mattisbihler.github.io/chrono/play/` and `https://mattisbihler.github.io/chrono/create/`, and the same two under `/chrono/staging/`. Do not change them in code without asking, because they must also match the Spotify dashboard.
 - Keep the public client ID in each `app.js`. Never add a secret.
 - When Spotify rejects an account that is not on the app's allowlist, say so, keep the card on screen and offer another account. Do not show the Premium message.
 - Do not log tokens, display tokens, or put tokens in URLs.
@@ -493,3 +493,4 @@ Run this before reporting a change as done:
 - 2026-12-20: Save which datapoints are shown with the cards; the turned-over play card shows only selected, non-null values, at most 8 (issue #18).
 - 2026-12-20: Add a game without printed cards (section 2.9), with green and red for its card reveal (issue #44).
 - 2026-12-21: Make the site usable on all common phones, tablets and computers (section 7.11).
+- 2026-12-22: Deploy the most recently updated open pull request to `/chrono/staging/` on the live domain, so it can be tried before merging.
