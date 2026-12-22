@@ -141,8 +141,7 @@ const KEY_CODES = { Delete: 46, ArrowLeft: 37, ArrowRight: 39, f: 70 };
 // A page with its own empty storage.
 async function newPage({ language = 'en-US', userAgent = '' }) {
   const { browserContextId } = await send('Target.createBrowserContext');
-  // In its own window: Chrome on Linux can treat tabs behind another one as hidden.
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true });
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
   const { frameTree } = await call('Page.getFrameTree');
@@ -218,7 +217,7 @@ async function newPage({ language = 'en-US', userAgent = '' }) {
         const value = await page.eval(run, ...args).catch(error => { problem = error.message; });
         if (value) return value;
       }
-      const text = await page.eval(() => `${location.href} (${document.visibilityState})\n${document.body.innerText}`).catch(() => '');
+      const text = await page.eval(() => `${location.href}\n${document.body.innerText}`).catch(() => '');
       assert.fail(`Waited too long for ${run} with ${JSON.stringify(args)}\n${problem}\nConsole: ${errors.join('\n')}\nPage: ${text}`);
     },
     shown: (...targets) => page.until(names => names.every(testing.find), targets),

@@ -36,6 +36,7 @@ test('Backup: everything exported comes back in an empty browser, with the setti
   await page.chooseFile(FILE_INPUT, text);
   await page.see('Schon aktuell: „Chrono Mock Mix“.', STATUS);
   await page.see('Das nicht beendete Spiel in diesem Browser wurde behalten.', STATUS);
+  await page.see('Nicht verfügbar: Dieses Gerät hat keinen zugänglichen Bewegungssensor.'); // moves the link down
   await page.leave('@Chrono Mock Mix öffnen');
   await page.shown('#song-list');
 });

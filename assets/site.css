@@ -398,8 +398,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   color: var(--text);
   font-size: var(--landing-logo-size);
   line-height: var(--line-height-tight);
-  text-align: center;
   white-space: nowrap;
+  display: grid;
+  place-content: center; /* wide system fonts reach into the page margins on both sides instead of widening the page */
 }
 
 /* Decorative fan of song cards. The lower corners of the outer cards tuck behind the Play button. */
@@ -1016,8 +1017,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   .landing .landing-wordmark {
     min-height: var(--control-height);
     margin: calc(-1 * (var(--control-height) + var(--space-3))) var(--control-height) var(--space-0);
-    display: grid;
-    place-content: center;
   }
 
   .scanner-shell:is([data-view="scan"], [data-view="play"]) { max-width: none; }
