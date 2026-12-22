@@ -1,12 +1,20 @@
 name: Deploy Chrono to GitHub Pages
 
+# Every run publishes the whole site: main at /chrono/, and the most recently updated open pull
+# request at /chrono/staging/ (main again when none is open).
+
 on:
   push:
     branches: ["main"]
+  # Runs this file from main, never the one of the pull request, so it may use the secrets and deploy.
+  pull_request_target:
+    branches: ["main"]
+    types: [opened, reopened, synchronize, closed]
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
   pages: write
   id-token: write
 
@@ -14,78 +22,68 @@ concurrency:
   group: "pages"
   cancel-in-progress: false
 
+env:
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+  SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+  HOSTNAME: ${{ secrets.HOSTNAME }}
+
 jobs:
   deploy:
+    # Merging also pushes to main, which already starts a run.
+    if: ${{ !github.event.pull_request.merged }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout main
+        id: main
         uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
 
-      - name: Inject secrets into static JS files
+      - name: Build the live site
+        run: node main/.github/build-site.mjs main _site "${{ steps.main.outputs.commit }}"
+
+      # In a public repository anyone can open a pull request from a fork, and its code would run on the
+      # same domain as the live site, with access to its sign-ins. Those are left out.
+      - name: Find the pull request for staging
+        id: pr
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
-          HOSTNAME: ${{ secrets.HOSTNAME }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FORKS_ALLOWED: ${{ github.event.repository.private }}
         run: |
-          node -e '
-            // Fill in the placeholders; fail the deploy if a secret or placeholder is missing.
-            const fs = require("fs");
-            const replacements = {
-              "js/supabase.js": [
-                ["YOUR_SUPABASE_URL", process.env.SUPABASE_URL],
-                ["YOUR_SUPABASE_PUBLISHABLE_KEY", process.env.SUPABASE_PUBLISHABLE_KEY],
-              ],
-              "play/app.js": [
-                ["YOUR_SPOTIFY_CLIENT_ID", process.env.SPOTIFY_CLIENT_ID],
-              ],
-              "create/app.js": [
-                ["YOUR_SPOTIFY_CLIENT_ID", process.env.SPOTIFY_CLIENT_ID],
-                ["<YOUR-HOSTNAME>", process.env.HOSTNAME],
-              ],
-            };
-            for (const [file, pairs] of Object.entries(replacements)) {
-              let content = fs.readFileSync(file, "utf8");
-              for (const [placeholder, value] of pairs) {
-                if (!value) throw new Error(`Missing secret for ${placeholder}`);
-                if (!content.includes(placeholder)) throw new Error(`${file}: placeholder ${placeholder} not found`);
-                content = content.replaceAll(placeholder, value);
-              }
-              fs.writeFileSync(file, content, "utf8");
-            }
-          '
+          number=$(gh pr list --state open --base main --limit 100 --json number,updatedAt,isCrossRepository --jq '
+            map(select(env.FORKS_ALLOWED == "true" or (.isCrossRepository | not)))
+            | sort_by(.updatedAt) | last | .number // empty')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "Staging: ${number:+pull request #}${number:-main, no open pull request}" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Remove files the site does not need
-        run: rm -rf dev docs skills supabase AGENTS.md
+      # A broken pull request must not stop the live site from being deployed; the last step reports it.
+      - name: Checkout the pull request
+        id: staging
+        if: steps.pr.outputs.number
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ steps.pr.outputs.number }}/head
+          path: staging
+          persist-credentials: false
+          allow-unsafe-pr-checkout: true # its files are only copied, never run
 
-      # Browsers cache every file on its own for 10 minutes, so an old page could run with new scripts.
-      # A folder per deployment keeps them together; js/reload-outdated.js handles pages whose folder is gone.
-      - name: Give this deployment its own asset folder
+      - name: Build staging
+        id: build
+        continue-on-error: true
+        env:
+          SOURCE: ${{ steps.pr.outputs.number && 'staging' || 'main' }}
+          VERSION: ${{ steps.pr.outputs.number && steps.staging.outputs.commit || steps.main.outputs.commit }}
         run: |
-          node -e '
-            const fs = require("fs");
-            const path = require("path");
-            const folder = `v/${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`;
-            for (const source of ["assets", "js", "create", "play", "landing.js", "landing-fan.js"]) {
-              fs.cpSync(source, `${folder}/${source}`, { recursive: true, filter: file => !file.endsWith(".html") });
-            }
-            for (const page of ["index.html", "create/index.html", "play/index.html"]) {
-              const base = path.posix.dirname(page);
-              let count = 0;
-              const html = fs.readFileSync(page, "utf8").replace(/(src|href)="([^":?#]+\.(?:js|css))"/g, (match, name, url) => {
-                const file = path.posix.join(base, url);
-                if (file === "js/reload-outdated.js") return match; // must exist for pages of every deployment
-                if (!fs.existsSync(`${folder}/${file}`)) throw new Error(`${page}: ${url} not found`);
-                count += 1;
-                return `${name}="${path.posix.relative(base, `${folder}/${file}`)}"`;
-              });
-              if (!count) throw new Error(`${page}: no scripts or styles found`);
-              fs.writeFileSync(page, html, "utf8");
-            }
-          '
+          node main/.github/build-site.mjs "$SOURCE" staging-site "$VERSION"
+          mv staging-site _site/staging
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -93,8 +91,14 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "."
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Report a failed staging build
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "::error::The live site was deployed, but staging could not be built. See the step Build staging."
+          exit 1

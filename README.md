@@ -65,6 +65,7 @@ Because Spotify apps in **Development Mode** are limited to 5 explicitly allowli
    - Add your exact Redirect URIs (including trailing slashes):
      - `https://<YOUR-HOSTNAME>/chrono/play/`
      - `https://<YOUR-HOSTNAME>/chrono/create/`
+     - `https://<YOUR-HOSTNAME>/chrono/staging/play/` and `https://<YOUR-HOSTNAME>/chrono/staging/create/`, to sign in on staging (see below)
    - Add up to 5 player emails under **User Management**.
    - The card links assume the site lives under `/chrono/`, so keep the repository name `chrono`.
 3. **Configure & Deploy (GitHub Pages)**
@@ -72,7 +73,16 @@ Because Spotify apps in **Development Mode** are limited to 5 explicitly allowli
      - `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`: from step 1.
      - `SPOTIFY_CLIENT_ID`: your Spotify Client ID *(never a Client Secret)*.
      - `HOSTNAME`: the host the site is served from, e.g. `<your-username>.github.io`. It is used for the card QR code links.
-   - Set **Pages → Source** to **GitHub Actions**. Every push to `main` runs `.github/workflows/deploy.yml`, which fills these values into the placeholders (`YOUR_SUPABASE_URL`, `YOUR_SUPABASE_PUBLISHABLE_KEY`, `YOUR_SPOTIFY_CLIENT_ID`, `<YOUR-HOSTNAME>`) in `js/supabase.js`, `play/app.js` and `create/app.js`, leaves out the development files, gives the scripts and styles a folder of their own (`v/<run>/`) so browsers never mix files of two deployments, and publishes the site. Keep the placeholders in the committed files.
+   - Set **Pages → Source** to **GitHub Actions**. Every push to `main` runs `.github/workflows/deploy.yml`, which fills these values into the placeholders (`YOUR_SUPABASE_URL`, `YOUR_SUPABASE_PUBLISHABLE_KEY`, `YOUR_SPOTIFY_CLIENT_ID`, `<YOUR-HOSTNAME>`) in `js/supabase.js`, `play/app.js` and `create/app.js`, leaves out the development files, gives the scripts and styles a folder of their own (`v/<commit>/`) so browsers never mix files of two deployments, and publishes the site. Keep the placeholders in the committed files.
+
+### Staging
+
+The most recently updated open pull request is deployed to `https://<YOUR-HOSTNAME>/chrono/staging/`, so it can be tried with the real services before merging. It is updated on every push to the pull request; without an open pull request, staging shows `main`. The summary of the workflow run says which one it shows.
+
+- Staging uses the same database, saved playlists, settings and Spotify sign-in as the live site. Test in a separate browser profile, or export your playlists first.
+- Its QR codes open the live site. Its scanner reads all cards.
+- Changes to `.github/build-site.mjs`, `deploy.yml` and `supabase/schema.sql` only take effect after merging (and running the schema).
+- In a public repository, GitHub blocks the trigger `pull_request_target` until you allow it, and pull requests from forks are never deployed.
 
 ## Legal & Disclaimer
 

@@ -12,7 +12,7 @@ Read this file before changing anything. It records decisions the user has alrea
 Chrono is a small static website that turns Spotify playlists into QR song cards and plays them by scanning the cards with a phone.
 
 - Stack: HTML, CSS and vanilla JavaScript modules. No framework, no build step, no package manager.
-- Hosting: GitHub Pages at https://mattisbihler.github.io/chrono/ (the repository is private, but the site is public).
+- Hosting: GitHub Pages at https://mattisbihler.github.io/chrono/ (the repository is private, but the site is public). The most recently updated open pull request is at `/chrono/staging/`, on the same domain and with the same database (see README, Staging).
 - Pages: `index.html` (landing), `play/` (scanner, playback, play settings, games without cards), `create/` (playlist editor, card design, PDF).
 - Services: Spotify (sign-in, Web API, embeds), Supabase (cards), MusicBrainz (release dates), LRCLIB (word counts).
 
@@ -39,7 +39,7 @@ Each item is a decision the user made. Do not reverse it.
 
 ### 2.2 Spotify authentication
 
-- Redirect URIs must match exactly, including scheme, host, path and trailing slash: `https://mattisbihler.github.io/chrono/play/` and `https://mattisbihler.github.io/chrono/create/`. The code uses the address of the page. Do not change this without asking, because the URIs must also match the Spotify dashboard.
+- Redirect URIs must match exactly, including scheme, host, path and trailing slash: `https://mattisbihler.github.io/chrono/play/` and `https://mattisbihler.github.io/chrono/create/`, and the same two under `/chrono/staging/`. The code uses the address of the page. Do not change this without asking, because the URIs must also match the Spotify dashboard.
 - The client ID is public and belongs in each `app.js`, committed as the placeholder `YOUR_SPOTIFY_CLIENT_ID` (section 9). Never add a client secret.
 - When Spotify rejects an account that is not on the app's allowlist, say so, keep the card on screen and offer another account. Do not show the Premium message.
 - Do not log tokens, display tokens, or put tokens in URLs.
@@ -283,11 +283,11 @@ The PDF is laid out in `create/pdf.js`. `calcPrintGrid({ margin, gap })` in `cre
 
 - Every script is an ES module with one entry per page (`landing.js`, `play/app.js`, `create/app.js`) and one `init()`. The only classic scripts are the CDN libraries (Supabase, QR code) and `js/reload-outdated.js`, which has to run before everything else. No globals for communication between modules.
 - Code that more than one page needs is in `js/`. These modules do not touch the page or the browser storage while they are imported, so tests can load them in Node.js.
-- These literals are replaced by `.github/workflows/deploy.yml` or `dev/server.mjs`. Keep them, unchanged, in these files:
+- These literals are replaced by `.github/build-site.mjs` (run by `deploy.yml`) or `dev/server.mjs`. Keep them, unchanged, in these files:
   - `js/supabase.js`: `YOUR_SUPABASE_URL`, `YOUR_SUPABASE_PUBLISHABLE_KEY`
   - `play/app.js` and `create/app.js`: `YOUR_SPOTIFY_CLIENT_ID`, `https://accounts.spotify.com/authorize?`
   - `create/app.js`: `https://<YOUR-HOSTNAME>/chrono/play/?id=`, `https://open.spotify.com/embed/iframe-api/v1`
-- Each deployment has its own folder for scripts and styles (`v/<run>/`, made by `deploy.yml`), so browsers never mix two versions. Load scripts, styles and modules only with relative paths. `js/reload-outdated.js` stays outside that folder and reloads a page whose folder is gone.
+- Each deployment has its own folder for scripts and styles (`v/<commit>/`, made by `build-site.mjs`), so browsers never mix two versions. Load scripts, styles and modules only with relative paths. `js/reload-outdated.js` stays outside that folder and reloads a page whose folder is gone.
 - Create and play have separate Spotify sign-ins: different scopes, token keys and storage (`sessionStorage` and `localStorage`).
 - Race rule: something newer can start during every `await` (another card, another song, leaving the view). Async flows remember which task they belong to, and check after each `await` that it is still the current one before they change state or the page.
 - Saving queue: on the create page, requests that change cards run one after the other through the queue in `create/card-sync.js`. An edit stays marked as `unsaved` until the database has its latest values, so it is sent again later when saving failed.

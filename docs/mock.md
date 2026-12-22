@@ -164,7 +164,7 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 
 ## Rules
 
-- Mocks must never reach the live site. The deploy workflow (`.github/workflows/deploy.yml`) deletes `dev/` before the upload. Never reference `dev/` from the HTML, JavaScript or CSS files that get deployed.
+- Mocks must never reach the live site. The deployment (`.github/build-site.mjs`) leaves `dev/` out. Never reference `dev/` from the HTML, JavaScript or CSS files that get deployed.
 - Keep the app code free of mock switches. Fake behaviour belongs in `dev/`, and the server's rewrites connect it to the app.
 - Never put real credentials or tokens in the mocks. Keep test data fictional.
 - Use plain JavaScript and Node built-ins only: no build step and no dependencies.
