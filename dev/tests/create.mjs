@@ -231,17 +231,16 @@ test('Create: card options start off, change the previews and are kept', async p
   await facing('QR code for Neon Harbor');
   await page.key('ArrowRight', ['keyUp']);
   await facing('Chrono Mock Mix: Front of');
-  await page.click('#cover-mode', '[data-role="cover-preview"]');
-  await facing('Front of the cover card: Chrono Mock Mix');
-  for (let turn = 0; turn < 6; turn += 1) await page.key('ArrowLeft', ['keyDown']);
-  await facing('Back of the cover card');
+  await page.click('#cover-mode');
+  await page.hidden('[data-role="cover-preview"]');
+  assert.equal(await page.eval(() => document.querySelectorAll('[data-role="card-preview"] canvas').length), 2);
   await page.click('#color-mode', '#duplex-mode', '#artist-mode', '#spacing-mode', '@Show year only on cards');
   await savedCards(page, 'Saltwater Radio', { is_black_and_white: true, show_single_artist: true });
   await page.open(SAVED);
   await page.click('@Card design');
   assert.equal(await options(), 'tttttfMonth');
-  await page.shown('@Show month and year on cards', '@Front of the cover card: Chrono Mock Mix');
-  assert.deepEqual(await cornerColors(), Array(4).fill('255,255,255'));
+  await page.shown('@Show month and year on cards');
+  assert.deepEqual(await cornerColors(), Array(2).fill('255,255,255'));
 });
 
 test('Create: the AI prompt follows the batch, the datapoints and the date format', async page => {
@@ -355,11 +354,18 @@ test('Create: Download makes a one-sided PDF and leaves the list alone', async p
 test('Create: two-sided, spaced and cover PDFs have mirrored backs and the right pages', async page => {
   await page.loadPlaylist();
   await page.click('@Card design', '#duplex-mode', '#cover-mode');
+  const [, backOneField] = await downloadPdf(page);
+  await page.click(datapoint('duration'));
   const [front, back, ...more] = await downloadPdf(page);
   assert.equal(more.length, 0);
-  // The cover comes first, and its colored back is behind it.
-  assert.deepEqual([1, 54, 106, 159].map(x => front(x, 1)), ['#e8f1f8', '#e8f1f8', '#f8e9e9', '#f1f0d9']);
-  assert.deepEqual([1, 54, 106, 159].map(x => back(x, 1)), ['#ffffff', '#ffffff', '#ffffff', '#e8f1f8']);
+  // The cover comes first; both sides use several diagonal pastel stripes.
+  const stripeSamples = color => new Set(Array.from({ length: 9 }, (_, index) => color(5 + index * 5, 5 + index * 5)));
+  assert.ok(stripeSamples(front).size > 1);
+  assert.ok(stripeSamples(back).size > 1);
+  const instructionPixelsChanged = Array.from({ length: 25 }, (_, y) => Array.from({ length: 25 }, (_, x) =>
+    back(2 + x * 2, 2 + y * 2) !== backOneField(2 + x * 2, 2 + y * 2)
+  ).filter(Boolean).length).reduce((sum, changed) => sum + changed, 0);
+  assert.ok(instructionPixelsChanged > 10);
   // The ninth card is alone in the third row, with its QR code in the last column.
   const printed = color => [0, 1, 2, 3].filter(column => Array.from({ length: 50 }, (_, x) => color(column * 52.5 + x + 1, 131)).some(value => value !== '#ffffff'));
   assert.deepEqual([printed(front), printed(back)], [[0], [3]]);

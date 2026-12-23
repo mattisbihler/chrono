@@ -74,15 +74,13 @@ const CARD_STYLE = {
     }
   },
   cover: {                       // optional first card of a deck: playlist name, and how to play on its back
-    frameSize: 0.84,             // front: share of the card inside the logo frame
-    logoFontSize: 13,
-    titleInset: 24,              // front: left and right inset of the playlist name
-    title: { fontWeight: 700, fontSize: pt(22), minFontSize: pt(9), maxLines: 4, lineHeightFactor: 1.05 },
-    titleDividerGap: 10,
-    dividerWidth: 64,
-    heading: { fontWeight: 700, fontSize: pt(12), minFontSize: pt(8), centerY: 22 },
-    dividerTop: 35,              // back: below the heading
-    steps: { top: 46, bottom: 8, iconSize: 20, iconWeight: 300, iconGap: 9, fontSize: pt(8), fontWeight: 600, lineHeight: 12.5, maxLines: 2 }
+    logoFontSize: 10,
+    logoY: 16,
+    titleInset: 26,              // front: left and right inset of the playlist name
+    title: { fontWeight: 700, fontSize: pt(16), minFontSize: pt(8), maxLines: 4, lineHeightFactor: 1.05 },
+    heading: { fontWeight: 700, fontSize: pt(10), minFontSize: pt(7), centerY: 23 },
+    dividerTop: 34,              // back: below the heading
+    steps: { top: 43, bottom: 12, iconSize: 16, iconWeight: 300, iconGap: 8, fontSize: pt(7), fontWeight: 600, lineHeight: 11, maxLines: 2 }
   }
 };
 
@@ -357,64 +355,77 @@ function drawFrontContent(context, size, {
   });
 }
 
-// The line with the small square marker in its middle, as on the card fronts.
-function drawCoverDivider(context, centerX, top, width, colors) {
-  const { divider } = CARD_STYLE.front;
-  context.strokeStyle = colors.foreground;
-  context.lineWidth = divider.lineWidth;
-  context.beginPath();
-  context.moveTo(centerX - width / 2, top + divider.lineY);
-  context.lineTo(centerX + width / 2, top + divider.lineY);
-  context.stroke();
-  const marker = [centerX - divider.markerSize / 2, top + divider.markerY, divider.markerSize, divider.markerSize];
+function drawCoverStripes(context, size, palette, colors, stripeColors) {
   context.fillStyle = colors.background;
-  context.fillRect(...marker);
-  context.strokeRect(...marker);
+  context.fillRect(0, 0, size, size);
+  context.save();
+  context.beginPath();
+  context.rect(0, 0, size, size);
+  context.clip();
+  const width = size / stripeColors.length;
+  stripeColors.forEach((color, index) => {
+    context.fillStyle = palette.printBackground === colors.background ? palette.printForeground : color;
+    if (palette.printBackground === colors.background) context.globalAlpha = index % 2 ? 0.12 : 0;
+    const left = index * width;
+    context.beginPath();
+    context.moveTo(left, 0);
+    context.lineTo(left + width, 0);
+    context.lineTo(left + width - size, size);
+    context.lineTo(left - size, size);
+    context.closePath();
+    context.fill();
+  });
+  context.restore();
 }
 
-// Front of the cover card: the playlist name inside the frame with the CHRONO logos.
-export function drawCoverFront(context, { x, y, size, palette, colors, title }) {
+// Front of the cover card: the playlist name with the CHRONO logo at the top.
+export function drawCoverFront(context, { x, y, size, palette, colors, stripeColors, title }) {
   onReferenceCard(context, x, y, size, referenceSize => {
     const style = CARD_STYLE.cover;
     const center = referenceSize / 2;
-    context.fillStyle = colors.background;
-    context.fillRect(0, 0, referenceSize, referenceSize);
-    drawLogoFrame(context, center, referenceSize * style.frameSize / 2, style.logoFontSize, colors.foreground, palette);
+    drawCoverStripes(context, referenceSize, palette, colors, stripeColors);
+    context.font = `400 ${style.logoFontSize}px ${palette.font}`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = colors.foreground;
+    context.fillText('CHRONO', center, style.logoY);
 
     const { style: fitted, font, lines } =
       fitTitle(context, title, referenceSize - 2 * style.titleInset, style.title, palette.font);
-    const { divider } = CARD_STYLE.front;
-    const height = lines.length * fitted.lineHeight + style.titleDividerGap + divider.height;
+    const height = lines.length * fitted.lineHeight;
     const top = center - height / 2;
     context.font = font;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = colors.foreground;
     lines.forEach((text, index) => context.fillText(text, center, top + fitted.lineHeight * (index + 0.5)));
-    drawCoverDivider(context, center, top + height - divider.height, style.dividerWidth, colors);
   });
 }
 
 // Back of the cover card: a heading and one row with an icon per step. steps: [{ icon, text }].
-export function drawCoverBack(context, { x, y, size, palette, colors, iconColor, heading, steps }) {
+export function drawCoverBack(context, { x, y, size, palette, colors, stripeColors, iconColor, heading, steps }) {
   onReferenceCard(context, x, y, size, referenceSize => {
     const style = CARD_STYLE.cover;
-    const { insetX } = CARD_STYLE.front;
+    const insetX = CARD_STYLE.front.insetX + 5;
     const contentWidth = referenceSize - 2 * insetX;
-    context.fillStyle = colors.background;
-    context.fillRect(0, 0, referenceSize, referenceSize);
+    drawCoverStripes(context, referenceSize, palette, colors, stripeColors);
 
     context.fillStyle = colors.foreground;
     context.textAlign = 'center';
     const headingText = fitValue(context, heading, contentWidth, style.heading, palette.font);
     context.textBaseline = 'middle';
     context.fillText(headingText, referenceSize / 2, style.heading.centerY);
-    drawCoverDivider(context, referenceSize / 2, style.dividerTop, contentWidth, colors);
+    context.strokeStyle = colors.foreground;
+    context.lineWidth = 0.6;
+    context.beginPath();
+    context.moveTo(referenceSize / 2 - contentWidth / 2, style.dividerTop);
+    context.lineTo(referenceSize / 2 + contentWidth / 2, style.dividerTop);
+    context.stroke();
 
     const { top, bottom, iconSize, iconWeight, iconGap, fontSize, fontWeight, lineHeight, maxLines } = style.steps;
     const rowHeight = (referenceSize - top - bottom) / steps.length;
     const textLeft = insetX + iconSize + iconGap;
-    steps.forEach(({ icon, text }, index) => {
+    steps.forEach(({ icon, text, fontSize: stepFontSize = fontSize, lineHeight: stepLineHeight = lineHeight, maxLines: stepMaxLines = maxLines }, index) => {
       const centerY = top + rowHeight * (index + 0.5);
       // An icon fills a square of its font size that stands on the baseline. Its name is not measured:
       // Safari would measure the letters.
@@ -424,13 +435,13 @@ export function drawCoverBack(context, { x, y, size, palette, colors, iconColor,
       context.fillStyle = iconColor;
       context.fillText(icon, insetX + iconSize / 2, centerY + iconSize / 2);
 
-      context.font = `${fontWeight} ${fontSize}px ${palette.font}`;
+      context.font = `${fontWeight} ${stepFontSize}px ${palette.font}`;
       context.textAlign = 'left';
       context.fillStyle = colors.foreground;
-      const lines = wrapText(context, text, referenceSize - insetX - textLeft, maxLines);
+      const lines = wrapText(context, text, referenceSize - insetX - textLeft, stepMaxLines);
       const baselineOffset = centredBaseline(context, 'x', 0);
       lines.forEach((line, lineIndex) => context.fillText(
-        line, textLeft, centerY + (lineIndex - (lines.length - 1) / 2) * lineHeight + baselineOffset
+        line, textLeft, centerY + (lineIndex - (lines.length - 1) / 2) * stepLineHeight + baselineOffset
       ));
     });
   });

@@ -3,7 +3,7 @@
 import { pixelsForMillimeters } from '../js/card-renderer.js';
 import { role } from '../js/dom.js';
 import { t } from '../js/i18n.js';
-import { COVER, createCardPainter, loadCardIcons, printGrid } from './card-drawing.js';
+import { createCardPainter, loadCardIcons, printGrid } from './card-drawing.js';
 import { sayAt } from './messages.js';
 import { selectedSongs, state } from './state.js';
 
@@ -28,23 +28,16 @@ function makeFace(side, label, draw) {
 async function renderCardPreviews() {
   const currentRender = ++renderId;
   const song = selectedSongs()[0] ?? state.songs[0];
-  const { coverCard } = state.settings;
-  role('cover-preview').hidden = !coverCard;
   try {
     await loadCardIcons(t('common.materialSymbols'));
     if (currentRender !== renderId) return;
     const painter = createCardPainter();
     const { title, artist } = song;
-    const playlist = state.playlist.name;
-    const makeFaces = (card, frontLabel, backLabel) => [
-      makeFace('front', frontLabel, (context, size) => painter.front(context, card, 0, 0, size)),
-      makeFace('back', backLabel, (context, size) => painter.back(context, card, 0, 0, size))
-    ];
     role('card-preview-scene').replaceChildren(
-      ...makeFaces(song, t('create.previewFront', { playlist, title, artist }), t('create.previewBack', { title, artist }))
-    );
-    role('cover-preview-scene').replaceChildren(
-      ...(coverCard ? makeFaces(COVER, t('create.coverFront', { playlist }), t('create.coverBack')) : [])
+      makeFace('front', t('create.previewFront', { playlist: state.playlist.name, title, artist }),
+        (context, size) => painter.front(context, song, 0, 0, size)),
+      makeFace('back', t('create.previewBack', { title, artist }),
+        (context, size) => painter.back(context, song, 0, 0, size))
     );
     sayAt('card-preview-status', '');
   } catch (error) {
@@ -105,6 +98,5 @@ function makeTurnable(preview, scene) {
 
 export function initCardPreviews() {
   makeTurnable(role('card-preview'), role('card-preview-scene'));
-  makeTurnable(role('cover-preview'), role('cover-preview-scene'));
   role('card-preview').closest('details').addEventListener('toggle', scheduleCardPreview);
 }
