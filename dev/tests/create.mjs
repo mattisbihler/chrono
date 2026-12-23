@@ -362,6 +362,11 @@ test('Create: two-sided, spaced and cover PDFs have mirrored backs and the right
   const stripeSamples = color => new Set(Array.from({ length: 9 }, (_, index) => color(5 + index * 5, 5 + index * 5)));
   assert.ok(stripeSamples(front).size > 1);
   assert.ok(stripeSamples(back).size > 1);
+  const bottomRightStripeSamples = color => new Set(Array.from({ length: 5 }, (_, index) =>
+    color(32 + index * 3, 35 + index * 2)
+  ));
+  assert.ok(bottomRightStripeSamples(front).size > 1);
+  assert.ok(bottomRightStripeSamples(back).size > 1);
   const instructionPixelsChanged = Array.from({ length: 25 }, (_, y) => Array.from({ length: 25 }, (_, x) =>
     back(2 + x * 2, 2 + y * 2) !== backOneField(2 + x * 2, 2 + y * 2)
   ).filter(Boolean).length).reduce((sum, changed) => sum + changed, 0);

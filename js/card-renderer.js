@@ -80,7 +80,7 @@ const CARD_STYLE = {
     title: { fontWeight: 700, fontSize: pt(16), minFontSize: pt(8), maxLines: 4, lineHeightFactor: 1.05 },
     heading: { fontWeight: 700, fontSize: pt(10), minFontSize: pt(7), centerY: 23 },
     dividerTop: 34,              // back: below the heading
-    steps: { top: 43, bottom: 12, iconSize: 16, iconWeight: 300, iconGap: 8, fontSize: pt(7), fontWeight: 600, lineHeight: 11, maxLines: 2 }
+    steps: { top: 43, bottom: 12, iconSize: 16, iconWeight: 300, iconGap: 8, fontSize: pt(6), fontWeight: 600, lineHeight: 10, maxLines: 2 }
   }
 };
 
@@ -363,10 +363,13 @@ function drawCoverStripes(context, size, palette, colors, stripeColors) {
   context.rect(0, 0, size, size);
   context.clip();
   const width = size / stripeColors.length;
-  stripeColors.forEach((color, index) => {
+  const stripeCount = Math.ceil(2 * size / width);
+  for (let band = 0; band < stripeCount; band += 1) {
+    const index = band % stripeColors.length;
+    const color = stripeColors[index];
     context.fillStyle = palette.printBackground === colors.background ? palette.printForeground : color;
     if (palette.printBackground === colors.background) context.globalAlpha = index % 2 ? 0.12 : 0;
-    const left = index * width;
+    const left = band * width;
     context.beginPath();
     context.moveTo(left, 0);
     context.lineTo(left + width, 0);
@@ -374,7 +377,7 @@ function drawCoverStripes(context, size, palette, colors, stripeColors) {
     context.lineTo(left - size, size);
     context.closePath();
     context.fill();
-  });
+  }
   context.restore();
 }
 

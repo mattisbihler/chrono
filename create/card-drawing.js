@@ -22,7 +22,7 @@ const COVER_STEPS = [
   { icon: 'flip', key: 'cover.check' },
   { icon: 'emoji_events', key: 'cover.win' }
 ];
-const COVER_FIELD_STEP = { icon: 'swap_vert', key: 'cover.chooseField', fontSize: 8, lineHeight: 9, maxLines: 3 };
+const COVER_FIELD_STEP = { icon: 'swap_vert', key: 'cover.chooseField', maxLines: 3 };
 
 // The print grid (section 6 of the project rules), in mm. Pure; check it from the console:
 // calcPrintGrid({ margin: 6, gap: 4 })
