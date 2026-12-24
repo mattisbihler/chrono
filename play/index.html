@@ -149,18 +149,7 @@
       </header>
       <div class="page-content play-settings-content">
         <div class="game-options-slot" data-role="game-settings-slot" hidden></div>
-        <section class="settings-group" aria-label="Spotify playback device" data-i18n-aria-label="settings.device">
-          <div class="device-picker">
-            <label for="device-select" data-i18n="settings.playOn">Play on</label>
-            <select id="device-select" aria-label="Spotify playback device" data-i18n-aria-label="settings.device">
-              <option value="own" data-i18n="settings.thisDevice">This device</option>
-              <option value="auto" data-i18n="settings.automatic">Automatic</option>
-            </select>
-            <button class="device-refresh" id="btn-refresh-devices" type="button" data-i18n="settings.refreshDevices">Refresh devices</button>
-            <p class="status device-status" data-role="device-status" role="status" aria-live="polite"></p>
-          </div>
-          <div class="play-message-slot" data-role="settings-message-slot"></div>
-        </section>
+        <div class="play-message-slot" data-role="settings-message-slot"></div>
         <div class="settings-group">
           <label class="settings-toggle" data-role="motion-setting">
             <input data-role="flip-to-play" type="checkbox" disabled>
@@ -248,8 +237,7 @@
     </section>
     <div class="play-message" data-role="play-message">
       <p class="status" id="message" role="status" aria-live="polite"></p>
-      <a class="button open-spotify" data-role="open-spotify" href="https://open.spotify.com/" hidden data-i18n="play.openSpotify">Open Spotify</a>
-      <button class="open-spotify" type="button" data-role="message-action" hidden></button>
+      <button class="message-action" type="button" data-role="message-action" hidden></button>
     </div>
     <canvas id="canvas" hidden></canvas>
   </main>

@@ -16,11 +16,10 @@ test('Play: a card link plays the song and shows it only on the turned-over card
   await page.shown('@Pause');
   await musicShown(page);
   const [{ url, body }] = await plays(page);
-  assert.match(url + body, /device_id=mock-laptop.*spotify:track:MockTrack0000000000001/); // on this device
+  assert.match(url + body, /device_id=mock-chrono.*spotify:track:MockTrack0000000000001/); // in the page itself
   assert.doesNotMatch(await names(page) + await page.eval(() => document.title + document.body.innerText), SONG);
   await page.click('@Pause');
   await page.shown('@Play');
-  await page.until(() => testing.requests.some(request => request.url.includes('/me/player/pause')));
   await page.click('@Play', '@Pause', '@Turn over card');
   await page.shown('@Turn card back');
   assert.match(await names(page), /Front of Neon Harbor by The Velvet Static\. Release date: 1984, Song length: 4:01, Spotify streams: 1\.3M/);
@@ -39,26 +38,7 @@ test('Play: scans one card after the other', async page => {
   await page.eval(() => sessionStorage.setItem('chrono.mock.camera', 'MockCard03'));
   await page.click('@Next Card');
   await waitForCard(page, 'MockCard03');
-  assert.equal((await page.requests('/me/player/pause')).length, 1);
   assert.doesNotMatch(await names(page), /Dust and Copper/);
-});
-
-test('Play: Next does not wait for Spotify, and the last song cannot disturb the next one', async page => {
-  await page.open(`${CARD}&mockcam=MockCard03`);
-  await musicShown(page);
-  await page.eval(() => {
-    const { fetch } = window;
-    window.fetch = async (url, options) => {
-      if (String(url).includes('/pause')) await new Promise(done => setTimeout(done, 3000)).then(() => { window.isPaused = true; });
-      return fetch(url, options);
-    };
-  });
-  await page.click('@Next Card');
-  await page.shown('#scan');
-  assert.equal(await page.eval(() => window.isPaused), undefined);
-  await waitForCard(page, 'MockCard03');
-  assert.equal(await page.eval(() => window.isPaused), true); // sent in order, so the new song is not paused
-  assert.equal(await page.eval(() => document.getElementById('play').hidden), false);
 });
 
 test('Play: a song that does not start is not scanned again and again', async page => {
@@ -73,7 +53,7 @@ test('Play: a song that does not start is not scanned again and again', async pa
   await page.see('Spotify Premium is required for playback.', '#message');
   await page.shown('#scan');
   await new Promise(done => setTimeout(done, 2500));
-  assert.equal((await page.requests('/me/player/devices')).length, 1); // looks for the device once
+  assert.equal((await page.requests('/me/player/play')).length, 0);
 });
 
 test('Play: explains unknown cards, a missing camera, database and Premium', async page => {
@@ -92,29 +72,49 @@ test('Play: explains unknown cards, a missing camera, database and Premium', asy
   }
 });
 
-test('Play: never switches to another device on its own', async page => {
+test('Play: without a connection to Spotify it says so, and Play tries again', async page => {
   expectPlaybackErrors(page);
-  await page.open(CARD); // on a tablet, while Spotify is only open on a laptop and a phone
-  await page.see('Spotify is not open on this device.', '#message');
-  await page.shown('@Open Spotify', '@Play');
-  assert.deepEqual(await plays(page), []);
-}, { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36' });
-
-test('Play: without Spotify it says so, and recovers once Spotify is open', async page => {
-  expectPlaybackErrors(page);
-  await page.open(`${CARD}&mock=nodevices`);
-  await page.see('Spotify is not open on this device.', '#message');
-  await page.shown('@Open Spotify', '@Play');
+  await page.open(`${CARD}&mock=sdkfail`);
+  await page.see('Could not connect to Spotify.', '#message');
+  await page.shown('@Play');
   assert.equal(await page.eval(() => document.getElementById('equalizer').ariaHidden), 'true');
   assert.deepEqual(await plays(page), []);
-  await page.open(`${CARD}&mock=sleepingdevice`);
-  await page.shown('@Open Spotify');
-  await page.eval(() => document.dispatchEvent(new Event('visibilitychange'))); // back before Spotify is connected
-  await page.until(() => testing.requests.filter(({ url }) => url.includes('/me/player/devices')).length >= 3);
-  await page.shown('@Open Spotify');
-  await page.click('@Open Spotify');
+  await page.eval(() => sessionStorage.removeItem('chrono.mock.scenario'));
+  await page.open(CARD);
   await page.shown('@Pause');
-  await page.hidden('@Open Spotify');
+});
+
+test('Play: a browser that wants a tap starts the music with Play', async page => {
+  await page.open(`${CARD}&mock=autoplayblocked`);
+  await page.see('Press play to start the music.', '#message');
+  await page.click('@Play');
+  await page.shown('@Pause');
+  await musicShown(page);
+  assert.equal(await page.get('#message', 'textContent'), '');
+  assert.equal((await plays(page)).length, 1); // the song was already there
+});
+
+test('Play: goes on after a break in which Spotify forgot the song', async page => {
+  await page.open(`${CARD}&mock=longpause`);
+  await musicShown(page);
+  await new Promise(done => setTimeout(done, 1200));
+  await page.click('@Pause', '@Play');
+  await waitForPlays(page, 2);
+  await musicShown(page);
+  await page.shown('@Pause');
+  assert.ok(JSON.parse((await plays(page)).at(-1).body).position_ms > 500, 'the song started over');
+  assert.equal(await page.get('#message', 'textContent'), '');
+});
+
+test('Play: signs in again when the last sign-in did not allow the player', async page => {
+  await page.open('/play/?mock=ok');
+  await page.eval(() => localStorage.setItem('scope', 'user-modify-playback-state'));
+  await page.open(CARD);
+  await page.shown('#mock-approve');
+  assert.match(await page.eval(() => decodeURIComponent(location.search)), /scope=streaming\+user-read-email\+user-read-private/);
+  await page.click('#mock-approve');
+  await waitForCard(page, 'MockCard01');
+  await page.shown('@Pause');
 });
 
 test('Play: refreshes the sign-in, waits when Spotify is busy, and tries again when nothing plays', async page => {
@@ -131,20 +131,11 @@ test('Play: refreshes the sign-in, waits when Spotify is busy, and tries again w
 });
 
 test('Play: shows no error while the song plays, whatever Spotify answers', async page => {
-  for (const mock of ['playnotfound', 'relinked']) {
+  for (const mock of ['lateplayer', 'relinked']) {
     await page.open(`${CARD}&mock=${mock}`);
     await musicShown(page);
-    assert.equal(await page.get('#message', 'textContent'), '', mock);
+    await page.until(() => document.getElementById('pause-icon').textContent === 'pause' && !document.getElementById('message').textContent);
   }
-});
-
-test('Play: takes the error back when Spotify reports the song late', async page => {
-  expectPlaybackErrors(page);
-  await page.open(`${CARD}&mock=verylateplayer`);
-  await page.see('Spotify', '#message');
-  await musicShown(page); // without another tap
-  await page.until(() => !document.getElementById('message').textContent);
-  await page.hidden('@Open Spotify');
 });
 
 test('Play: signs in with another account, or explains that it was cancelled', async page => {
@@ -199,24 +190,6 @@ test('Play: a card whose song is gone can be fixed in the browser that made it',
   assert.deepEqual([card.spotify_id, card.title, card.release_date], ['MockTrack0000000000005', 'Neon Harbor', '09/1991']);
   await page.open('/create/?playlist=MockPlaylist01');
   assert.equal(await page.get('@Song 1 release date', 'value'), '09/1991');
-});
-
-test('Settings: the chosen device plays, and Back returns to the card', async page => {
-  await page.open(CARD);
-  await page.shown('@Pause');
-  await page.click('@Play settings');
-  const options = await page.until(() => {
-    const { options: list, value } = document.getElementById('device-select');
-    return list.length > 2 && [value, ...[...list].map(option => option.text)];
-  });
-  assert.deepEqual(options, ['own', 'This device', 'Automatic', 'Mock Laptop · active', 'Mock Phone · phone']); // no restricted TV
-  await page.choose('#device-select', 'mock-phone');
-  await page.until(() => localStorage.getItem('chrono.playDevice') === 'mock-phone');
-  await page.click('@Back to play');
-  await page.shown('@Pause');
-  await page.open(CARD);
-  await page.shown('@Pause');
-  assert.match((await plays(page))[0].url, /device_id=mock-phone/);
 });
 
 test('Settings: stay open while a card loads and starts', async page => {
@@ -302,9 +275,7 @@ test('Settings: the music waits until the phone is turned over', async page => {
   await page.eval(() => localStorage.removeItem('chrono.flipToPlay'));
   await turnOn('motionpermission');
   await page.see('Your browser needs your permission', '#message'); // forgotten since the settings page
-  await page.click('@Play settings'); // loads the devices, which must not remove the question on the card
-  await page.until(() => document.getElementById('device-select').options.length > 2);
-  await page.click('@Back to play');
+  await page.click('@Play settings', '@Back to play'); // must not remove the question on the card
   await page.click('@Allow motion sensor');
   await turnPhoneOver();
   await page.open(`${CARD}&mock=motiondenied`);
@@ -312,7 +283,7 @@ test('Settings: the music waits until the phone is turned over', async page => {
   await page.see('Motion sensor access was denied.', '#message');
 });
 
-test('Play: reconnects silently to the same device after a short drop', async page => {
+test('Play: reconnects silently after a short drop', async page => {
   await page.open(`${CARD}&mock=connectiondrop`);
   await musicShown(page);
   await page.eval(() => {
@@ -322,17 +293,16 @@ test('Play: reconnects silently to the same device after a short drop', async pa
   });
   await waitForPlays(page, 2);
   await musicShown(page);
-  const { url, body } = (await plays(page)).at(-1);
-  assert.match(url, /device_id=mock-laptop/);
+  const { body } = (await plays(page)).at(-1);
   assert.ok(JSON.parse(body).position_ms > 1000, 'the song started over');
   assert.equal(await page.eval(() => window.messages), '');
 });
 
-test('Play: says so when the connection stays lost, and continues once Spotify is open', async page => {
+test('Play: says so when the connection stays lost, and continues with Play', async page => {
   expectPlaybackErrors(page);
   await page.open(`${CARD}&mock=connectionlost`);
   await musicShown(page);
-  await page.see('Spotify is not open on this device.', '#message');
-  await page.click('@Open Spotify');
+  await page.see('Could not connect to Spotify.', '#message');
+  await page.click('@Play');
   await page.shown('@Pause');
 });

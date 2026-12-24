@@ -243,7 +243,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 
 /* Form fields. Each component adds its own size and spacing. */
 .playlist-form input,
-.device-picker select,
 .language-picker select,
 .clip-length input,
 .fix-field input,
@@ -258,7 +257,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
   color: var(--text);
 }
-.device-picker select,
 .language-picker select,
 .clip-length input,
 .fix-field input,
@@ -270,7 +268,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .fix-field input, .game-field select, .game-field input:not([type="checkbox"]) { width: var(--full-size); }
 .playlist-form input:hover,
-.device-picker select:hover,
 .language-picker select:hover,
 .clip-length input:hover,
 .fix-field input:hover,
@@ -598,17 +595,6 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   background: var(--surface);
   color: var(--text);
 }
-.device-picker {
-  width: var(--full-size);
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--space-2) var(--space-3);
-  text-align: left;
-}
-/* Next to the button, the name of the device would be cut off. */
-@media (max-width: 479px) {
-  .device-picker { grid-template-columns: minmax(0, 1fr); }
-}
 .play-settings { flex: 1; display: flex; flex-direction: column; }
 .play-settings-content { justify-content: flex-start; gap: var(--space-3); padding-top: var(--space-5); }
 /* Same blocks as the export settings on the create page. */
@@ -633,17 +619,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-align: center;
 }
 .clip-picker .settings-toggle span { font-weight: inherit; }
-.device-picker label, .language-picker label { grid-column: 1 / -1; font-weight: var(--font-weight-bold); }
+.language-picker label { grid-column: 1 / -1; font-weight: var(--font-weight-bold); }
 .clip-length label { color: var(--text-muted); font-size: var(--font-size-small); }
 .settings-title { margin: var(--space-0); font-size: inherit; font-weight: var(--font-weight-bold); }
 .clip-length { display: grid; gap: var(--space-2); }
-.device-refresh {
-  padding: var(--space-2) var(--space-3);
-  border-color: var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--font-size-small);
-}
 .equalizer {
   height: var(--space-8);
   display: flex;
@@ -674,8 +653,8 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .fix-field { display: grid; gap: var(--space-2); color: var(--text-muted); font-size: var(--font-size-small); }
 .fix-field input { font-size: var(--font-size-body); }
 
-/* Playback message and its Open Spotify link: below the camera square, or below the card controls.
-   The scanner, card and message are absolute, not fixed: on short screens the page scrolls to the link. */
+/* Playback message and its button: below the camera square, or below the card controls.
+   The scanner, card and message are absolute, not fixed: on short screens the page scrolls to the button. */
 .play-message {
   position: absolute;
   top: calc(50% - var(--viewfinder-shift) + var(--viewfinder-half-size) + var(--space-4));
@@ -691,7 +670,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .scanner-shell[data-view="play"] .play-message {
   top: calc(50% - var(--viewfinder-shift) + var(--viewfinder-half-size) + var(--space-4) + var(--control-height) + var(--space-4));
 }
-/* In play settings the message sits below the device picker. */
+/* In play settings the message sits above the settings. */
 .play-message-slot:empty, .play-message-slot:has(.status:empty) { display: none; }
 .play-message-slot .play-message {
   position: static;
@@ -701,8 +680,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   text-align: left;
   transform: none;
 }
-.device-status { grid-column: 1 / -1; }
-.open-spotify {
+.message-action {
   display: inline-flex;
   align-items: center;
   padding: var(--space-0) var(--space-4);

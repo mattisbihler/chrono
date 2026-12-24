@@ -19,8 +19,8 @@ const SCREENS = {
   },
   play: async page => {
     page.allowErrors(/Spotify playback request failed/);
-    await page.open('/play/?id=MockCard04&mock=nodevices');
-    await page.shown('@Open Spotify');
+    await page.open('/play/?id=MockCard04&mock=sdkfail');
+    await page.see('Could not connect to Spotify.', '#message');
   },
   settings: async page => {
     await page.open('/play/#settings');

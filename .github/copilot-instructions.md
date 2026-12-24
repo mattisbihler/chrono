@@ -14,7 +14,7 @@ Chrono is a small static website that turns Spotify playlists into QR song cards
 - Stack: HTML, CSS and vanilla JavaScript modules. No framework, no build step, no package manager.
 - Hosting: GitHub Pages at https://mattisbihler.github.io/chrono/ (the repository is private, but the site is public). The most recently updated open pull request is at `/chrono/staging/`, on the same domain and with the same database (see README, Staging).
 - Pages: `index.html` (landing), `play/` (scanner, playback, play settings, games without cards), `create/` (playlist editor, card design, PDF).
-- Services: Spotify (sign-in, Web API, embeds), Supabase (cards), MusicBrainz (release dates), LRCLIB (word counts).
+- Services: Spotify (sign-in, Web API, Web Playback SDK, embeds), Supabase (cards), MusicBrainz (release dates), LRCLIB (word counts).
 
 ## 2. Protected decisions
 
@@ -30,10 +30,9 @@ Each item is a decision the user made. Do not reverse it.
 - The play button has a 1px `--border` outline, like the frame around the QR code.
 - The playing indicator uses the same pastel colors as the song cards. Card-data icons use the muted slate-blue color (section 7.6).
 - The back button on the create page uses the same component and styling as on the play page. The play page is the reference.
-- Playback goes to this device by default. The app then never searches for or switches to other devices. If Spotify is missing from the start, it shows the error and Open Spotify right away, and says that another device or Automatic can be chosen in the play settings. Only when a connection that already worked drops, it first retries the same device silently for a few seconds.
-- When the connection is lost while a song should play, the error appears on its own, not only after pressing Play.
-- Never show a device error while the song is playing. Before showing one, the app asks Spotify whether the song plays after all, and it keeps checking while the error is shown and removes the error once the song plays.
-- Only with Automatic selected: if no Spotify device is available, the app tries to open the Spotify app and retry. This is best effort; do not promise it will work.
+- The website plays the songs itself with Spotify's Web Playback SDK and shows up in Spotify as the device Chrono. It needs no Spotify app and has no device choice (issue #86).
+- Playback is as seamless as possible. A lost connection is first restored silently at the same position, and Play sends the song again when the player forgot it during a break. Where the browser wants a tap before the sound starts, say "press play". The screen stays on while music plays.
+- Never show a connection error while the song is playing: remove it once the song plays.
 - If playback fails while the phone lies face down, play a short error sound. Browsers only allow this after the page was tapped once.
 - If Spotify no longer has the song of a scanned card, say so and keep the card on screen with a Fix card button. The form takes the Spotify link of the right song and optionally new values for the card's selected datapoints, and updates the card in Supabase; the printed title, artists and QR code stay. Only the browser that created the playlist can fix its cards, because `session_id` is the edit secret; elsewhere the message says so.
 - While a song loads, the button shows the play icon. The playing indicator is hidden while loading or without a Spotify connection, expands from nothing when the music starts, and shows small grey bars when paused. The music counts as started when Spotify accepts the play command, because Spotify can report the song as playing seconds later. If it turns out that nothing plays, the indicator is hidden again.
@@ -41,6 +40,7 @@ Each item is a decision the user made. Do not reverse it.
 ### 2.2 Spotify authentication
 
 - Redirect URIs must match exactly, including scheme, host, path and trailing slash: `https://mattisbihler.github.io/chrono/play/` and `https://mattisbihler.github.io/chrono/create/`, and the same two under `/chrono/staging/`. The code uses the address of the page. Do not change this without asking, because the URIs must also match the Spotify dashboard.
+- The play page asks for the permissions of the Web Playback SDK. A sign-in with other permissions is renewed. `user-read-playback-state` stays, because the live site and staging share the sign-in.
 - The client ID is public and belongs in each `app.js`, committed as the placeholder `YOUR_SPOTIFY_CLIENT_ID` (section 9). Never add a client secret.
 - When Spotify rejects an account that is not on the app's allowlist, say so, keep the card on screen and offer another account. Do not show the Premium message.
 - Do not log tokens, display tokens, or put tokens in URLs.
@@ -142,7 +142,7 @@ AI research:
 
 - Play settings have one block to export everything (all playlists, the play settings and an unfinished game) and to import a file. The create page exports only the open playlist, in the menu Share playlist, which is closed by default, without any settings.
 - The file contains the session ID of each playlist, so another browser can edit the same cards. The text next to every export says that anyone with the file can edit the cards.
-- Never export Spotify tokens or sign-in data, the client ID, the playback device or cached lookups. Only the fields listed in `js/backup.js` (playlists) and `play/backup-import.js` (settings and game) are written and read.
+- Never export Spotify tokens or sign-in data, the client ID or cached lookups. Only the fields listed in `js/backup.js` (playlists) and `play/backup-import.js` (settings and game) are written and read.
 - Imported files are checked completely before anything is written, and an import that cannot be saved is undone completely.
 - An import adds playlists and never removes any. It asks before replacing a playlist with different content, and warns when this browser would lose the right to edit its current cards. An unfinished game in this browser is kept.
 

@@ -11,7 +11,7 @@ Chrono is a lightweight web app for generating and playing a custom music-timeli
 ## Features
 
 - **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, looks up earliest release dates via MusicBrainz and word counts via LRCLIB when you ask for it, and lays out cards with optional card data (song length, stats you research with the built-in AI prompt, and datapoints of your own with a name and icon) as a printable A4 PDF.
-- **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and triggers playback on this device (another one can be chosen in the play settings) without revealing song details on screen.
+- **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and plays the song right on the website, without the Spotify app and without revealing song details on screen (Spotify Premium required).
 - **Play Without Cards**: Plays the selected songs of a playlist on one device, no printing needed. Teams take turns placing each song in their own timeline; on a tablet, all timelines can be shown around the screen.
 - **Export and Import**: Saves all playlists and settings (play settings) or one playlist (create page) as a JSON file, as a backup or to continue on another device. The file includes the secret that allows editing the playlist's cards, so only share it with people you trust. It never contains Spotify sign-in data.
 - **Zero Backend Server**: Runs entirely as a static site backed by Supabase and Spotify's PKCE OAuth flow.
@@ -61,7 +61,7 @@ Because Spotify apps in **Development Mode** are limited to 5 explicitly allowli
    - Create a free Supabase project and run `supabase/schema.sql` in the SQL Editor. The script can be run again after it changes: it upgrades the existing table and keeps all cards. Until then the site still works, but custom datapoints and the selection of shown datapoints are not saved to the database, and cards whose song is gone from Spotify cannot be fixed.
    - Note your project URL and **publishable (anon) key** *(never use a `service_role` or secret key)*.
 2. **Spotify Developer App**
-   - Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) *(requires Spotify Premium)* with the **Web API** enabled.
+   - Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) *(requires Spotify Premium)* with the **Web API** and the **Web Playback SDK** enabled.
    - Add your exact Redirect URIs (including trailing slashes):
      - `https://<YOUR-HOSTNAME>/chrono/play/`
      - `https://<YOUR-HOSTNAME>/chrono/create/`

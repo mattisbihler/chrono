@@ -14,6 +14,7 @@ Open <http://localhost:8080/>. Set `PORT` to use another port. Requires Node.js 
 | :--- | :--- |
 | `dev/server.mjs` | Static server (Node built-ins only) that serves the repo and rewrites a few files on the fly. Only `GET` and `HEAD`; hidden files and folders (such as `.git`) and anything outside the repository answer 403 |
 | `dev/mocks.js` | Fakes for Spotify (sign-in and Web API), Supabase, MusicBrainz, LRCLIB, the camera and the motion sensor, plus the test data |
+| `dev/spotify-player.js` | Stands in for Spotify's Web Playback SDK; its silent fake player is in `dev/mocks.js` |
 | `dev/spotify-iframe-api.js` | Silent fake of the Spotify iFrame API used by the song preview buttons on the create page |
 
 ## How it works
@@ -25,6 +26,7 @@ The files on disk stay unchanged. `dev/server.mjs` rewrites them while serving:
 - **`create/app.js` and `play/app.js`:**
   - replaces `YOUR_SPOTIFY_CLIENT_ID` with `mock-client-id`;
   - points the Spotify sign-in URL to `/dev/authorize`, a local fake consent page with **Agree** and **Cancel**;
+  - `play/app.js` only: replaces the Web Playback SDK URL with `/dev/spotify-player.js`;
   - `create/app.js` only: replaces the card URL prefix with `http://localhost:<port>/play/?id=`, and the Spotify iFrame API URL with `/dev/spotify-iframe-api.js`.
 
 `dev/mocks.js` overrides `window.fetch` for `accounts.spotify.com/api/token`, `api.spotify.com`, `musicbrainz.org` and `lrclib.net`, and passes every other request through. It also:
@@ -44,11 +46,10 @@ These texts have to stay in exactly these files, not in the shared modules in `j
 - `GET /v1/playlists/{id}/items`: returns items in pages of at most 5, to exercise paging.
 - `GET /v1/playlists/{id}?fields=name`.
 - `GET /v1/tracks/{id}`: the test song with that ID, otherwise `404`.
-- `GET /v1/me/player/devices`: returns a laptop, a phone and a restricted TV.
-- `GET /v1/me/player`: returns `204` until something has played.
-- `PUT /v1/me/player`, `/v1/me/player/play` and `/v1/me/player/pause`: drive a fake player that tracks the current song, the active device and progress. It starts empty on every page load.
+- `GET /v1/me`: a mock user.
+- `PUT /v1/me/player/play?device_id=`: starts a song on the fake player, `404` while that player is not connected.
 
-**Opening the Spotify app:** clicks on links to `spotify:` or `https://open.spotify.com` (the play page's **Open Spotify** link) are intercepted, so the page never leaves. About 1.5 seconds later the mock fires a `visibilitychange` event, as if the user came back from Spotify. Phone browsers (for example the browser pane's mobile viewport) also try a hidden `spotify://` frame, which the mock notices too. Either one makes the devices appear with `?mock=sleepingdevice`.
+**Spotify Web Playback SDK:** a fake player that connects like the real one, tracks the current song and progress, and sends `ready`, `not_ready`, `player_state_changed`, `autoplay_failed` and the error events. It plays no audio.
 
 **Supabase** (`chrono.mock.supabase.cards` in `localStorage`)
 
@@ -115,20 +116,19 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `500` | Every Spotify API call answers 503 |
 | `unregistered` | Sign-in works, but every Spotify API call answers 403 because the account is not on the Spotify app's allowlist |
 | `trackgone` | Spotify no longer has the first song, *Neon Harbor*. Load a playlist on the create page first and open its card to fix it; `MockCard01` belongs to another browser and cannot be fixed. Link of another song: `https://open.spotify.com/track/MockTrack0000000000005` |
-| `connectiondrop` | The playing device disappears 5 seconds after playback starts and is back 4 seconds later |
-| `connectionlost` | The playing device disappears 5 seconds after playback starts, until **Open Spotify** is used |
+| `connectiondrop` | The player loses its connection 5 seconds after playback starts and has it again 4 seconds later |
+| `connectionlost` | The player loses its connection 5 seconds after playback starts, until the next tap |
+| `longpause` | After a pause the player has forgotten the song and Spotify no longer knows it, like after a long break |
 | `motion` | A motion sensor. Press **F** (or call `chronoMocks.turnOver()` in the console) to turn the phone over |
 | `motionpermission` | Like `motion`, but the sensor needs permission after every page load, which can only be requested by a tap, like on iPhones |
 | `motiondenied` | Like `motionpermission`, but the permission is always denied |
 | `cameraresize` | The camera starts with a portrait picture and switches to landscape after 0.4 seconds |
-| `nodevices` | No Spotify playback devices |
-| `sleepingdevice` | No Spotify devices until the app tries to open Spotify (the hidden `spotify://` frame on phones, or the **Open Spotify** link); 1.5 seconds later the devices appear |
-| `inactivedevice` | Play commands sent to a device that is not active answer 404 until playback is transferred to it with `PUT /v1/me/player` |
+| `sdkfail` | The player cannot connect to Spotify |
+| `unsupported` | The browser cannot play protected audio |
 | `silentplay` | The first play command answers 204 but nothing starts playing, like Spotify sometimes does |
-| `lateplayer` | Spotify reports a song as playing only 2.5 seconds after it started |
-| `verylateplayer` | Like `lateplayer`, but 8 seconds. The app shows an error at first and removes it once Spotify reports the song |
+| `autoplayblocked` | Sound only starts after a tap, like on iPhones |
+| `lateplayer` | The player reports a song as playing only 6 seconds after it started |
 | `relinked` | Spotify plays every song under another track ID, like it does when another version of the song is used in the user's country |
-| `playnotfound` | Play commands answer 404, but the song starts anyway |
 | `nomatch` | MusicBrainz finds nothing |
 | `mberror` | MusicBrainz answers 503 |
 | `lyricserror` | LRCLIB answers 503 |
