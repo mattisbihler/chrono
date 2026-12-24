@@ -71,6 +71,8 @@ test('Game: teams take turns until one has enough cards', async page => {
   await place(page, third, true);
   await page.click('@Continue');
   await page.see('Ada wins with 3 cards!');
+  assert.equal(await page.eval(() => document.querySelectorAll('[data-role="game-confetti"] span').length), 36);
+  assert.equal(await page.eval(() => document.querySelector('#game-result-view h2')), null);
   await page.click('@New game');
   assert.equal(await page.get('@Name of Team 1', 'value'), 'Ada');
   await page.leave('@Back to playlist');

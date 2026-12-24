@@ -16,6 +16,7 @@ const PLACE_DELAY_MS = 700;
 const LEAVE_MS = 400;
 const FLY_MS = 650;
 const LANDED_MS = 450;
+const CONFETTI_PIECES = 36;
 // How far the timelines around the table are turned, in degrees.
 const ANGLES = { bottom: 0, left: 90, top: 180, right: -90 };
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -362,7 +363,21 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
     messages.clear();
     stopMusic();
     renderResult();
+    dropConfetti();
     show('game-result');
+  }
+
+  // One short shower behind the result. New pieces each time, so the animation starts again.
+  function dropConfetti() {
+    role('game-confetti').replaceChildren(...Array.from({ length: CONFETTI_PIECES }, (_, index) => {
+      const piece = document.createElement('span');
+      // Spread evenly across the width, with some chance, so there are no clumps.
+      piece.style.setProperty('--confetti-x', `${(index + Math.random()) / CONFETTI_PIECES * 100}%`);
+      piece.style.setProperty('--confetti-delay', `${Math.random()}s`);
+      piece.style.setProperty('--confetti-drift', `${Math.random() * 80 - 40}px`);
+      piece.style.setProperty('--confetti-turn', `${Math.random() * 720 - 360}deg`);
+      return piece;
+    }));
   }
 
   function renderResult() {
