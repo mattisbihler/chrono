@@ -58,6 +58,8 @@ test('Game: teams take turns until one has enough cards', async page => {
   const chosen = await slot();
   assert.ok((await page.accessibility()).some(({ name }) => name.includes(`Release date: ${first.year}`)), 'the card is not turned over');
   assert.equal((await page.requests('/me/player/play')).length, 1); // the next song waits for Continue
+  const shownCards = () => page.eval(() => document.querySelectorAll('[role="slider"] [role="img"]').length);
+  assert.equal(await shownCards(), first.timeline.length); // the timeline changes only after Continue
   await page.click('@Continue');
   await seeTurn(page, 'Team 2 1');
   await place(page, await nextSong(page, 2), false);

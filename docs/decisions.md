@@ -81,6 +81,7 @@ One line per decision by the user, oldest first. New entries go at the end; how 
 - 2026-12-22: Deploy the most recently updated open pull request to `/chrono/staging/` on the live domain, so it can be tried before merging.
 - 2026-12-22: Show on every staging page which pull request is staged.
 - 2026-12-22: When Spotify is lost while a song should play, show the error on its own instead of only after pressing Play.
+- 2026-12-24: In games, make timeline cards bigger and the middle card smaller, and change the timeline only after Continue (issue #75).
 - 2026-12-23: Update the cover card design: remove its on-screen preview, use a smaller playlist title and a single top logo without a divider, add diagonal multi-color stripes, and explain choosing a data field before games when multiple fields are selected (issue #74).
 - 2026-12-24: Remove the "Game over" title from the game result and show the winning team with pastel confetti (issue #73).
 - 2026-12-24: Use the same wide top bar on every page, and two columns for play settings and game setup in wide windows (issue #78).
