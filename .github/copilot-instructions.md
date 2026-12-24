@@ -269,6 +269,7 @@ The PDF is laid out in `create/pdf.js`. `calcPrintGrid({ margin, gap })` in `cre
 
 - The site must be usable on all common screens: phones (from 320 px wide, upright and sideways), tablets and computers. Nothing is cut off, overlaps or scrolls sideways, except rows that are meant to scroll.
 - The song list has as many columns as fit. The order of the create page stays the same on every screen.
+- The top bar is the same on every page: it spans the page up to `--container-wide`, with its buttons at both edges. Other content stays in a centered column; in wide windows the play settings and the game setup use two columns.
 
 ## 8. Data, APIs and security
 

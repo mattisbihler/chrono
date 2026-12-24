@@ -1,20 +1,60 @@
 # Chrono
 
-Chrono is a lightweight web app for generating and playing a custom music-timeline card game using your own Spotify playlists. Convert any playlist into printable QR-code cards stamped with original release years and optional trivia, then scan them with your phone for blind playback—keeping track titles, artists, and cover art hidden while players guess.
+**A music guessing party game made from your own Spotify playlists.**
 
-## Card Preview
+You hear a song, but you don't see which one. When was it released? Put it in the right place among the songs you already have, so that your row of cards runs from the oldest to the newest. Whoever collects enough cards first wins.
 
 | Card Front | Card Back |
 | :---: | :---: |
 | ![Card Front](assets/card-front.png) | ![Card Back](assets/card-back.png) |
 
+## What is this?
+
+Chrono is a website that turns a Spotify playlist into a game. You can play it in two ways:
+
+- **With printed cards:** Chrono makes a PDF of cards to print and cut out. One side of a card has a QR code (a square pattern your phone's camera can read), the other side the title, the artist and the year. Someone scans the code with a phone, the song starts, and nobody can see its name until the card is turned over.
+- **Without cards:** Everyone plays on one phone or tablet. The app plays a song, the team chooses where it belongs in its row, and the app says whether that was right.
+
+### How a game night works
+
+1. Choose a Spotify playlist, for example your favorite party songs.
+2. Load it into Chrono. It fills in the title, artist and release date of every song, and you can correct them.
+3. Print the cards, or skip printing and start a game right away.
+4. Play: listen, guess, place the card.
+
+### What you need
+
+- A **Spotify Premium** account to play the music.
+- A phone, tablet or computer with a web browser. There is no app to install.
+- A printer and scissors, only if you want real cards.
+
+Spotify only lets a few invited accounts use a small app like this one. To play with your own account, someone has to set up their own copy of Chrono, see [Self-Hosting](#self-hosting). It takes some technical knowledge.
+
 ## Features
 
-- **Printable Card Creator (`/create`)**: Imports tracks from your Spotify playlists, looks up earliest release dates via MusicBrainz and word counts via LRCLIB when you ask for it, and lays out cards with optional card data (song length, stats you research with the built-in AI prompt, and datapoints of your own with a name and icon) as a printable A4 PDF.
-- **Blind QR Scanner (`/play`)**: Scans card QR codes using your phone's camera and triggers playback on this device (another one can be chosen in the play settings) without revealing song details on screen.
-- **Play Without Cards**: Plays the selected songs of a playlist on one device, no printing needed. Teams take turns placing each song in their own timeline; on a tablet, all timelines can be shown around the screen.
-- **Export and Import**: Saves all playlists and settings (play settings) or one playlist (create page) as a JSON file, as a backup or to continue on another device. The file includes the secret that allows editing the playlist's cards, so only share it with people you trust. It never contains Spotify sign-in data.
-- **Zero Backend Server**: Runs entirely as a static site backed by Supabase and Spotify's PKCE OAuth flow.
+- **Card creator:** loads a playlist and makes a printable A4 PDF. Cards can also show facts such as song length, chart position or your own entries, and an optional cover card with the rules.
+- **Scanner:** reads a card with the camera and plays its song without showing what it is.
+- **Game without cards:** for 1 to 8 players or teams. On a tablet, every team can see its row of cards around the screen.
+- **Backup and sharing:** saves your playlists and settings as a file, to keep or to open on another device. Anyone with that file can change your cards, so only share it with people you trust. It never contains your Spotify sign-in.
+- **English and German.**
+
+## Built with Claude Code
+
+This project was built using [Claude Code](https://claude.com/claude-code), Anthropic's AI coding tool.
+
+## For developers
+
+Chrono is a static website in plain HTML, CSS and JavaScript modules: no framework, no build step and no dependencies to install. It has no server of its own.
+
+| Service | What Chrono uses it for |
+| :--- | :--- |
+| Spotify | Sign-in (OAuth with PKCE), loading playlists and playing songs |
+| Supabase | Database of the cards behind the QR codes |
+| MusicBrainz | Original release dates, on request |
+| LRCLIB | Word counts of lyrics, on request |
+| GitHub Pages | Hosting |
+
+The pages are the landing page (`index.html`), the card creator (`create/`) and the scanner and game (`play/`). [AGENTS.md](AGENTS.md) describes what each file does.
 
 ## Project Structure
 

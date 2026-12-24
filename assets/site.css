@@ -73,7 +73,8 @@
 
   /* Layout and components */
   --container-max: 480px;
-  --container-wide: 1120px;      /* song list on tablets and computers */
+  --container-wide: 1120px;      /* every page and its top bar; the song list uses all of it */
+  --column-width: calc(var(--container-max) - 2 * var(--space-page)); /* content of the other views */
   --song-row-min-width: 340px;   /* the song list has as many columns as fit */
   --viewport-height: 100dvh;
   --full-size: 100%;
@@ -322,7 +323,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 /* Page shell (all pages), header and back button (play and create) */
 .app-shell, .landing {
   width: var(--full-size);
-  max-width: var(--container-max);
+  max-width: var(--container-wide);
   min-height: var(--viewport-height);
   margin: var(--space-0) auto;
   padding: max(var(--space-page), env(safe-area-inset-top)) var(--page-right) max(var(--space-page), env(safe-area-inset-bottom)) var(--page-left);
@@ -357,6 +358,13 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   justify-content: center;
   gap: var(--space-5);
   padding-bottom: var(--space-8);
+}
+
+/* The top bar spans the page, so its buttons sit in the same place everywhere. The content below stays in a column. */
+.page-content, .landing > :not(.app-header) {
+  width: var(--full-size);
+  max-width: var(--column-width);
+  margin-inline: auto;
 }
 
 /* Secondary text: labels, hints and messages. */
@@ -394,7 +402,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .landing { gap: var(--space-8); }
 
 .landing-wordmark {
-  margin: auto var(--space-0) var(--space-0); /* with .playlist-library: centers the content in a tall window */
+  margin-block: auto var(--space-0); /* with .playlist-library: centers the content in a tall window */
   color: var(--text);
   font-size: var(--landing-logo-size);
   line-height: var(--line-height-tight);
@@ -1009,6 +1017,22 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   overflow-wrap: anywhere;
 }
 
+/* Wide windows: settings and the game setup use two columns. */
+@media (min-width: 960px) {
+  .page-content.is-columns {
+    display: block;
+    max-width: calc(2 * var(--column-width) + var(--space-3));
+    columns: 2;
+    column-gap: var(--space-3);
+  }
+  .page-content.is-columns > * {
+    margin-bottom: var(--space-3);
+    break-inside: avoid;
+  }
+  .page-content.is-columns > button { width: var(--full-size); }
+  .page-content.is-columns > .game-playlist { column-span: all; text-align: center; }
+}
+
 /* Phones held sideways: the top-bar buttons move to the corners, messages go beside the card. */
 @media (orientation: landscape) and (max-height: 500px) {
   .landing { gap: var(--space-3); }
@@ -1016,7 +1040,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   /* On one line with the Settings button. */
   .landing .landing-wordmark {
     min-height: var(--control-height);
-    margin: calc(-1 * (var(--control-height) + var(--space-3))) var(--control-height) var(--space-0);
+    margin: calc(-1 * (var(--control-height) + var(--space-3))) auto var(--space-0);
   }
 
   .scanner-shell:is([data-view="scan"], [data-view="play"]) { max-width: none; }
@@ -1135,8 +1159,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   padding: var(--space-3) var(--space-4);
 }
 .playlist-form button { width: var(--full-size); }
-.app-shell[data-view="list"] { max-width: var(--container-wide); }
-.app-shell[data-view="list"] .page-content { justify-content: flex-start; gap: var(--space-3); }
+.app-shell[data-view="list"] .page-content { max-width: none; justify-content: flex-start; gap: var(--space-3); }
 .app-shell[data-view="list"] .page-content > .status { margin-top: var(--space-3); }
 .app-shell[data-view="list"] .page-content > .status:empty { display: block; }
 .song-list {
