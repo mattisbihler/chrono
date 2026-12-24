@@ -81,3 +81,4 @@ One line per decision by the user, oldest first. New entries go at the end; how 
 - 2026-12-22: Deploy the most recently updated open pull request to `/chrono/staging/` on the live domain, so it can be tried before merging.
 - 2026-12-22: Show on every staging page which pull request is staged.
 - 2026-12-22: When Spotify is lost while a song should play, show the error on its own instead of only after pressing Play.
+- 2026-12-24: Use the same wide top bar on every page, and two columns for play settings and game setup in wide windows (issue #78).
