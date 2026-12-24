@@ -20,6 +20,8 @@ export function createDevices({ request, web, choice }) {
   let chosen = choice && choice !== 'auto' ? choice : OWN;
   // The song last sent to another device, and whether Spotify has named it since.
   let sent = null;
+  // The device did not react: move playback to it before the next song is sent.
+  let isStuck = false;
   const isOwn = () => chosen === OWN;
 
   const devices = { onState() {}, onLost() {}, onBlocked() {}, onError() {} };
@@ -43,18 +45,25 @@ export function createDevices({ request, web, choice }) {
     }
   }
 
+  // A sleeping device can ignore commands until playback is moved to it. The next command tells whether it worked.
+  const wake = () => request('/me/player', { method: 'PUT', body: { device_ids: [chosen], play: false } }).catch(() => {});
+
   async function playElsewhere(uri, positionMs, isCurrent) {
     const body = { uris: [uri], ...(positionMs > 0 ? { position_ms: Math.round(positionMs) } : {}) };
+    if (isStuck) {
+      isStuck = false;
+      await wake();
+    }
     for (let attempt = 1; isCurrent(); attempt += 1) {
       try {
         await send('play', body);
         sent = { uri, at: Date.now(), isNamed: false };
         return true;
       } catch (error) {
-        if (error.code !== 'notfound') throw error;
+        // A device that wakes up can also answer with a server error.
+        if (error.code !== 'notfound' && !(error.status >= 500)) throw error;
         if (attempt >= PLAY_ATTEMPTS) throw new SpotifyError('deviceunavailable');
-        const wake = { device_ids: [chosen], play: false };
-        await request('/me/player', { method: 'PUT', body: wake }).catch(() => {}); // the next attempt tells
+        await wake();
         await delay(RETRY_MS);
       }
     }
@@ -92,15 +101,20 @@ export function createDevices({ request, web, choice }) {
   return Object.assign(devices, {
     list,
     choice: () => chosen,
+    isElsewhere: () => !isOwn(),
     choose(value) {
       chosen = value;
       sent = null;
+      isStuck = false;
       // Ready before the next song. A problem shows up with that song.
       if (isOwn()) web.connect().catch(() => {});
     },
     // Another device needs no connection, but an account that cannot be used shows up here too.
     connect: () => (isOwn() ? web.connect() : list()),
-    reset: () => { if (isOwn()) web.reset(); },
+    reset: () => {
+      if (isOwn()) web.reset();
+      else isStuck = true;
+    },
     play: (uri, positionMs, isCurrent) => (isOwn() ? web.play : playElsewhere)(uri, positionMs, isCurrent),
     pause: () => (isOwn() ? web.pause() : pauseElsewhere()),
     // Without a song sent there, going on would play whatever the device had last.

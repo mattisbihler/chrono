@@ -22,6 +22,8 @@ const GRACE_MS = 1500;
 const LATE_START_MS = 10_000;
 // After a play command, check this often whether the song plays.
 const CHECK_DELAYS_MS = [250, 250, 500, 1000, 1000, 1000];
+// Another device, such as a speaker, can take much longer to start or to go on, and to say that it did.
+const REMOTE_DELAYS_MS = [250, 250, 500, 1000, 1000, 1000, 2000, 2000, 2000, 2000];
 // Going on takes no time. When it does not happen, the song is sent again.
 const RESUME_DELAYS_MS = [250, 250, 500];
 // This close to its end, a song that stopped is over.
@@ -84,6 +86,7 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
   const isSounding = () => ['starting', 'playing', 'resuming'].includes(state.phase);
   // A connection error is shown. It only ends when the song plays.
   const hasConnectionError = () => state.phase === 'idle' && state.retryOnReturn;
+  const delaysFor = own => (web.isElsewhere?.() ? REMOTE_DELAYS_MS : own);
   // Spotify can play another version of a song, the one for the user's country.
   const isOwn = report => report.uri === state.uri || report.linkedUri === state.uri || !earlier.has(report.uri);
 
@@ -177,7 +180,7 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
 
   // After Spotify accepted the song: checks that it plays. If not, connects again and tries once more.
   async function confirmStart(isCurrent) {
-    let report = await waitForSound(isCurrent, CHECK_DELAYS_MS);
+    let report = await waitForSound(isCurrent, delaysFor(CHECK_DELAYS_MS));
     if (!isCurrent()) return;
     if (!report?.isPlaying) {
       if (await isTrackGone()) throw new SpotifyError('trackgone');
@@ -186,7 +189,7 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
         web.reset();
         change({ phase: 'starting' });
         if (!await sendPlay(isCurrent)) return;
-        report = await waitForSound(isCurrent, CHECK_DELAYS_MS);
+        report = await waitForSound(isCurrent, delaysFor(CHECK_DELAYS_MS));
         if (!isCurrent()) return;
         if (!report) throw new SpotifyError('notplaying');
       }
@@ -254,9 +257,14 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
     const isCurrent = newCommand();
     stopPolling();
     change({ phase: 'resuming', confirmed: true, clipStopFailed: false });
-    await enqueue(web.resume).catch(problem => console.error('Could not go on with the song.', problem));
+    let refused = false;
+    await enqueue(web.resume).catch(problem => {
+      refused = true;
+      console.error('Could not go on with the song.', problem);
+    });
     if (!isCurrent()) return false;
-    const report = await waitForSound(isCurrent, RESUME_DELAYS_MS);
+    // After a command that failed there is nothing to wait for.
+    const report = refused ? null : await waitForSound(isCurrent, delaysFor(RESUME_DELAYS_MS));
     if (!isCurrent()) return false;
     if (!report?.isPlaying) return start(progress.ms);
     apply(report);

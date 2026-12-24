@@ -341,3 +341,59 @@ test('another device: one that stays away is told, and there is nothing to pause
   assert.equal(spotify.commands.filter(name => name === 'play').length, 5);
   await devices.pause();
 });
+
+// A speaker that does what it is told only after wakeMs, and the player that uses it. asleep: it ignores
+// play commands until playback was moved to it. failures: server errors before a play command works.
+function playerOnSpeaker({ wakeMs = 0, asleep = false, failures = 0 } = {}) {
+  const spotify = { uri: null, playing: false, asleep, failures, plays: 0 };
+  const errors = [];
+  const later = change => setTimeout(() => Object.assign(spotify, change), wakeMs);
+  async function request(path, { method = 'GET', body } = {}) {
+    const name = path.split('?')[0];
+    if (name.startsWith('/tracks/')) return { is_playable: true };
+    if (method === 'GET') {
+      return spotify.uri && { device: { id: 'speaker' }, item: { uri: spotify.uri, duration_ms: 200_000 }, is_playing: spotify.playing, progress_ms: 0 };
+    }
+    if (name === '/me/player') spotify.asleep = false;
+    else if (name.endsWith('/pause')) later({ playing: false });
+    else {
+      spotify.plays += 1;
+      if (spotify.failures > 0) {
+        spotify.failures -= 1;
+        throw new SpotifyError('fail', { status: 502 });
+      }
+      if (!spotify.asleep) later({ playing: true, ...(body?.uris ? { uri: body.uris[0] } : {}) });
+    }
+    return null;
+  }
+  const web = { connect: async () => 'page', pause: async () => {} };
+  const devices = createDevices({ request, web, choice: 'speaker' });
+  const player = createPlayer({ request, web: devices, onChange() {}, onError: error => errors.push(error.code), onRecover() {}, onClipEnd() {}, onTrack() {} });
+  player.load(SONG);
+  return { player, spotify, errors };
+}
+
+test('another device: a slow one gets the time it needs, to start and to go on', async () => {
+  const { player, spotify, errors } = playerOnSpeaker({ wakeMs: 7000 });
+  await done(player.start());
+  await pass(12_000);
+  assert.deepEqual([player.state().phase, player.state().confirmed, spotify.plays, errors], ['playing', true, 1, []]);
+  await done(player.pause());
+  await pass(8000);
+  await done(player.play(), 10_000);
+  assert.deepEqual([player.state().phase, spotify.playing, spotify.plays, errors], ['playing', true, 2, []]);
+});
+
+test('another device: playback is moved to one that ignores the song, before it is sent again', async () => {
+  const { player, spotify, errors } = playerOnSpeaker({ asleep: true });
+  await done(player.start());
+  await pass(20_000);
+  assert.deepEqual([player.state().phase, spotify.playing, spotify.plays, errors], ['playing', true, 2, []]);
+});
+
+test('another device: server errors while it wakes up are retried', async () => {
+  const { player, spotify, errors } = playerOnSpeaker({ failures: 2 });
+  assert.equal(await done(player.start(), 5000), true);
+  await pass(3000);
+  assert.deepEqual([player.state().phase, spotify.playing, errors], ['playing', true, []]);
+});
