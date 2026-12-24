@@ -665,7 +665,7 @@ const STRINGS = {
     'cover.place': 'Karte in deine Zeitleiste legen',
     'cover.check': 'Umdrehen. Richtig? Behalten!',
     'cover.win': 'Wer zuerst 10 Karten hat, gewinnt',
-    'cover.chooseField': 'Legt vorher fest, nach welchem Datenfeld ihr ordnet',
+    'cover.chooseField': 'Legt vorher fest, welches Datenfeld zählt',
     'create.yearLabel': 'Nur das Jahr auf den Karten zeigen',
     'create.monthLabel': 'Monat und Jahr auf den Karten zeigen',
     'create.showOnFronts': 'Auf den Kartenvorderseiten zeigen',

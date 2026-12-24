@@ -1,4 +1,4 @@
-// The turnable previews in Card design: a song card and, when turned on, the cover card.
+// The turnable song card preview in Card design.
 
 import { pixelsForMillimeters } from '../js/card-renderer.js';
 import { role } from '../js/dom.js';
