@@ -107,7 +107,7 @@ AI research:
 ### 2.6 Visual theme
 
 - Dark, flat, monochrome. Full spec in section 7.
-- Pastel colors appear only on song cards and the playing indicator. Card-data icons use the muted slate-blue icon color.
+- Pastel colors appear only on song cards, the playing indicator and the confetti of a game result. Card-data icons use the muted slate-blue icon color.
 
 ### 2.7 Play settings and motion-gated playback
 
@@ -134,6 +134,7 @@ AI research:
 - One row at the top lists all teams with their number of cards. The team whose turn it is is highlighted; no text says whose turn it is.
 - Only the order counts. With equal values (as shown on the cards), both sides are correct.
 - The first team with enough cards wins. When all songs are played, the team with the most cards wins.
+- The result page has no "Game over" title. It shows the winning team large, with one short and calm shower of pastel confetti (none with reduced motion).
 - Turning the phone over before playback and the play length also apply to games.
 - Names, cards to win and the timeline layout can be changed in the play settings during a game. The setting for showing all timelines is always visible, and explains itself when it is not available.
 - On tablets, all timelines can be shown around the screen all the time: two teams opposite each other, up to four teams on four sides. The card is exactly in the middle of the screen and faces the team whose turn it is.
