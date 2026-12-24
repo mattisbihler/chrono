@@ -1,5 +1,5 @@
-// Plays one song at a time with the player in this page (web-player.js) and keeps track of what it really
-// does. No DOM access.
+// Plays one song at a time, in this page or on another Spotify device (devices.js), and keeps track of what
+// really happens. No DOM access.
 //
 // Phases:
 //   idle      the player does not have the song: not started yet, failed, or the connection was lost
@@ -40,11 +40,10 @@ const NO_SONG = {
 };
 
 // Commands throw a SpotifyError and resolve to false when something newer was asked meanwhile.
-// web: from web-player.js. onChange(): the state changed. onError(error): a problem without a command, such
+// web: from devices.js. onChange(): the state changed. onError(error): a problem without a command, such
 // as a lost connection. onRecover(): the song plays after all, although a connection error was reported.
-// onBlocked(): the browser wants a tap before the sound starts. onClipEnd(): the play length is over.
-// onTrack(report): what the player knows about the current song.
-export function createPlayer({ request, web, onChange, onError, onRecover, onBlocked, onClipEnd, onTrack }) {
+// onClipEnd(): the play length is over. onTrack(report): what the player knows about the current song.
+export function createPlayer({ request, web, onChange, onError, onRecover, onClipEnd, onTrack }) {
   let state = { ...NO_SONG };
   // The position at the time `at`. It moves on while the song plays.
   let progress = { ms: 0, durationMs: 0, at: 0 };
@@ -174,7 +173,6 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onBlo
     setPosition(position());
     change({ phase: 'paused', confirmed: true });
     followPlayback();
-    onBlocked();
   }
 
   // After Spotify accepted the song: checks that it plays. If not, connects again and tries once more.
@@ -305,6 +303,22 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onBlo
     if (sounds) void silence();
   }
 
+  // Changes the device that plays, with choose(). Stops the music on the old one first. A song that played goes
+  // on at the new one, everything else waits for Play.
+  async function move(choose) {
+    const sounds = isSounding();
+    const mayPlay = sounds || hasConnectionError();
+    setPosition(position());
+    const isCurrent = newCommand();
+    stopPolling();
+    change({ phase: 'idle', confirmed: false, retryOnReturn: false });
+    await enqueue(async () => {
+      if (mayPlay) await web.pause().catch(problem => console.error('Could not pause the last song.', problem));
+      choose();
+    });
+    if (sounds && isCurrent()) await start(progress.ms);
+  }
+
   // ---------- Following what the player does ----------
 
   function apply(report) {
@@ -379,7 +393,7 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onBlo
   };
 
   return {
-    load, start, play, pause, stop, sync, setClipLength,
+    load, start, play, pause, stop, move, sync, setClipLength,
     state: () => state,
     // Share of the song that was played, 0 to 1.
     progress: () => (progress.durationMs > 0 ? Math.max(0, Math.min(1, position() / progress.durationMs)) : 0)

@@ -5,7 +5,7 @@ import { delay } from '../js/dom.js';
 import { SpotifyError } from '../js/spotify-auth.js';
 
 // The name under which the page shows up in Spotify.
-const PLAYER_NAME = 'Chrono';
+export const PLAYER_NAME = 'Chrono';
 // How long to wait for Spotify to accept the player, and for the SDK to answer a command.
 const READY_TIMEOUT_MS = 8000;
 const COMMAND_TIMEOUT_MS = 3000;
@@ -15,7 +15,7 @@ const PLAY_RETRY_MS = 500;
 // From this attempt on, a new connection is used.
 const RECONNECT_ATTEMPT = 3;
 
-const CONNECTION_ERRORS = ['noplayer', 'notplaying'];
+const CONNECTION_ERRORS = ['noplayer', 'notplaying', 'deviceunavailable'];
 export const isConnectionError = error => CONNECTION_ERRORS.includes(error?.code);
 
 // What the SDK reports, as player.js needs it. Null while this page is not the device that plays.

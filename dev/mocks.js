@@ -33,6 +33,7 @@
     motionpermission: 'Like motion, but asks for permission after every page load and only after a tap, like iPhones',
     motiondenied: 'Like motionpermission, but the permission is always denied',
     cameraresize: 'The camera starts with a portrait picture and switches to landscape shortly after, like iPhones',
+    nodevices: 'No Spotify devices besides this page',
     sdkfail: 'The player cannot connect to Spotify',
     unsupported: 'The browser cannot play protected audio',
     silentplay: 'The first play command is accepted but nothing starts playing',
@@ -223,6 +224,16 @@
 
   const DEVICE_ID = 'mock-chrono';
   const player = { item: null, isPlaying: false, progressMs: 0, startedAt: 0 };
+  // Other Spotify devices of the account. The TV is restricted and takes no commands.
+  const OTHER_DEVICES = [
+    { id: 'mock-speaker', name: 'Mock Speaker', type: 'Speaker', is_restricted: false },
+    { id: 'mock-phone', name: 'Mock Phone', type: 'Smartphone', is_restricted: false },
+    { id: 'mock-tv', name: 'Mock TV', type: 'TV', is_restricted: true }
+  ];
+  const otherDevices = () => (is('nodevices') ? [] : OTHER_DEVICES);
+  const findDevice = id => otherDevices().find(device => device.id === id && !device.is_restricted);
+  // The device that has the song.
+  let activeDevice = DEVICE_ID;
   // The fake SDK player that is connected, and whether Spotify knows it.
   let connected = null;
   let registered = false;
@@ -250,7 +261,7 @@
     return Math.min(value, player.item.duration_ms);
   };
   const playerState = () => {
-    if (!player.item || !registered || forgotten) return null;
+    if (!player.item || !registered || forgotten || activeDevice !== DEVICE_ID) return null;
     const position = progress();
     const reported = !is('lateplayer') || Date.now() - player.startedAt >= 6000;
     return {
@@ -403,9 +414,39 @@
     if (method === 'GET' && path === '/me') {
       return json(200, { id: 'mock-user', display_name: 'Mock User' });
     }
+    if (method === 'GET' && path === '/me/player/devices') {
+      const page = registered ? [{ id: DEVICE_ID, name: 'Chrono', type: 'Computer', is_restricted: false }] : [];
+      return json(200, { devices: [...page, ...otherDevices()] });
+    }
+    if (method === 'GET' && path === '/me/player') {
+      if (!player.item) return new Response(null, { status: 204 });
+      const position = progress();
+      return json(200, {
+        device: { id: activeDevice },
+        item: relinked(publicTrack(player.item)),
+        is_playing: player.isPlaying,
+        progress_ms: position
+      });
+    }
+    if (method === 'PUT' && path === '/me/player') {
+      if (!findDevice(body?.device_ids?.[0])) return spotifyError(404, 'Device not found');
+      return new Response(null, { status: 204 });
+    }
+    if (method === 'PUT' && path === '/me/player/pause') {
+      if (!findDevice(url.searchParams.get('device_id'))) return spotifyError(404, 'Device not found');
+      pausePlayer();
+      return new Response(null, { status: 204 });
+    }
     if (method === 'PUT' && path === '/me/player/play') {
-      if (url.searchParams.get('device_id') !== DEVICE_ID || !registered || forgotten) {
-        return spotifyError(404, 'Device not found');
+      const deviceId = url.searchParams.get('device_id');
+      const isOther = Boolean(findDevice(deviceId));
+      if (!isOther && (deviceId !== DEVICE_ID || !registered || forgotten)) return spotifyError(404, 'Device not found');
+      activeDevice = deviceId;
+      // Without a song, the device goes on with the one it has.
+      if (!body) {
+        player.startedAt = Date.now();
+        player.isPlaying = Boolean(player.item);
+        return new Response(null, { status: 204 });
       }
       if (is('silentplay') && !silentPlayUsed) {
         silentPlayUsed = true;
@@ -419,6 +460,11 @@
         artists: [{ name: 'Mock Artist' }], duration_ms: 180000, album: { release_date: '2000' }
       };
       player.progressMs = Number(body.position_ms) || 0;
+      if (isOther) {
+        player.startedAt = Date.now();
+        player.isPlaying = true;
+        return new Response(null, { status: 204 });
+      }
       resumePlayer();
       stateChanged();
       if (dropTimer === null && (is('connectiondrop') || is('connectionlost'))) dropTimer = setTimeout(dropConnection, 5000);

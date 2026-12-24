@@ -1,5 +1,6 @@
 // Play page: scans a Chrono card, loads it and plays its song with Spotify, in the page itself.
 //   player.js, web-player.js     the music, without DOM access
+//   devices.js                   this page or another Spotify device
 //   card-view.js, messages.js    the card and the message on screen
 //   settings.js, fullscreen.js   play settings
 //   backup.js, backup-import.js  export and import of playlists and settings
@@ -18,6 +19,7 @@ import { localStore } from '../js/storage.js';
 import { supabase } from '../js/supabase.js';
 import { initBackup } from './backup.js';
 import { createCardView } from './card-view.js';
+import { createDevices } from './devices.js';
 import { playErrorSound } from './error-sound.js';
 import { canFixCard, createFixCard } from './fix-card.js';
 import { initFullscreen } from './fullscreen.js';
@@ -26,7 +28,7 @@ import { createMessages } from './messages.js';
 import { createTurnOver, isFaceDown } from './motion.js';
 import { createPlayer, findTrack } from './player.js';
 import { createScanner } from './scanner.js';
-import { createSettings } from './settings.js';
+import { createSettings, savedDevice } from './settings.js';
 import { keepScreenOn, renewScreenLock } from './wake-lock.js';
 import { createWebPlayer, isConnectionError } from './web-player.js';
 
@@ -34,7 +36,7 @@ import { createWebPlayer, isConnectionError } from './web-player.js';
 const CLIENT_ID = 'YOUR_SPOTIFY_CLIENT_ID';
 const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize?';
 // streaming, user-read-email and user-read-private are what the player in the page needs.
-// user-read-playback-state is for the live site, which shares the sign-in with staging.
+// user-read-playback-state is for playing on other devices.
 const SCOPE = 'streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state';
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 // This page without parameters. Also registered as redirect URI at Spotify.
@@ -47,7 +49,7 @@ const SCAN_COOLDOWN_MS = 10_000;
 // Shorter after a connection problem, so that the same card can be tried again.
 const SCAN_RETRY_MS = 3000;
 
-const ERROR_KEYS = ['noplayer', 'unsupported', 'notplaying', 'trackgone', 'premium', 'unregistered', 'playerauth',
+const ERROR_KEYS = ['noplayer', 'unsupported', 'notplaying', 'deviceunavailable', 'trackgone', 'premium', 'unregistered', 'playerauth',
   'rate', 'auth', 'storage', 'network', 'fail'];
 
 // ---------- State ----------
@@ -100,13 +102,13 @@ const scanner = createScanner({
   onError: key => { if (!hasSignInProblem) showOnScanner(key); }
 });
 const web = createWebPlayer({ loadSdk, getToken: () => auth.getToken(), request });
+const devices = createDevices({ request, web, choice: savedDevice() });
 const player = createPlayer({
   request,
-  web,
+  web: devices,
   onChange: renderPlayer,
   onError: showPlaybackError,
   onRecover: () => messages.clear('connection'),
-  onBlocked: () => messages.show('connection', 'play.tapToPlay'),
   onClipEnd: () => messages.show('playback', 'play.clipFinished'),
   onTrack: showTrack
 });
@@ -117,7 +119,9 @@ const turnOver = createTurnOver({
     renderPlayer();
   }
 });
-const settings = createSettings({ player, turnOver });
+const settings = createSettings({
+  player, devices, turnOver, messages, onError: showSettingsError, onPlayError: showPlaybackError
+});
 const game = createGameMode({
   cardView, messages, show: showNext, currentView, setAddress,
   playCard(card) {
@@ -177,11 +181,13 @@ function openSettings() {
   scanner.stop();
   viewAfterSettings = currentView();
   show('settings');
+  void settings.refreshDevices({ silent: true });
 }
 
 function closeSettings() {
   if (currentView() !== 'settings') return;
   settingsInHistory = false;
+  messages.clear('settings');
   show(viewAfterSettings);
   setAddress(pageAddress);
   if (viewAfterSettings === 'scan') void scanner.start();
@@ -234,6 +240,13 @@ function showPlaybackError(error) {
     const owner = isConnectionError(error) ? 'connection' : 'playback';
     messages.show(owner, () => errorText(error), { action: retryAction[error.code] ?? null });
   }
+}
+
+// Problems with the device list do not touch the message about the song.
+function showSettingsError(error) {
+  console.error('Could not read the Spotify devices.', error);
+  if (error.code === 'auth') signInAgain();
+  else messages.show('settings', () => errorText(error), { action: retryAction[error.code] ?? null });
 }
 
 const logPauseError = error => console.error('Could not pause the last song.', error);
@@ -313,7 +326,7 @@ async function finishSignIn(params) {
 // be used is told before the first scan. Other problems show up with the first song.
 async function connectPlayer() {
   try {
-    await web.connect();
+    await devices.connect();
   } catch (error) {
     if (['premium', 'unregistered', 'unsupported', 'playerauth'].includes(error.code)) showPlaybackError(error);
     else console.warn('Could not connect the Spotify player yet.', error);
@@ -544,7 +557,7 @@ async function resumeAfterReturn() {
 
 function bindEvents() {
   // Any tap allows the browser to play sound later, for example after a scan.
-  document.addEventListener('click', () => web.activate(), { capture: true });
+  document.addEventListener('click', () => devices.activate(), { capture: true });
   pauseButton.addEventListener('click', () => togglePlayback());
   $('btn-next').addEventListener('click', nextCard);
   $('btn-flip').addEventListener('click', () => cardView.setFlipped(!cardView.isFlipped()));

@@ -47,7 +47,9 @@ These texts have to stay in exactly these files, not in the shared modules in `j
 - `GET /v1/playlists/{id}?fields=name`.
 - `GET /v1/tracks/{id}`: the test song with that ID, otherwise `404`.
 - `GET /v1/me`: a mock user.
-- `PUT /v1/me/player/play?device_id=`: starts a song on the fake player, `404` while that player is not connected.
+- `GET /v1/me/player/devices`: the page's player, a speaker, a phone and a restricted TV.
+- `GET /v1/me/player`, `PUT /v1/me/player` (transfer) and `/v1/me/player/pause?device_id=`: playback on the other devices.
+- `PUT /v1/me/player/play?device_id=`: starts a song on the fake player, `404` while that player is not connected. With the ID of another device, the song plays there.
 
 **Spotify Web Playback SDK:** a fake player that connects like the real one, tracks the current song and progress, and sends `ready`, `not_ready`, `player_state_changed`, `autoplay_failed` and the error events. It plays no audio.
 
@@ -123,6 +125,7 @@ Add `?mock=<name>` to any page. The choice is kept for the browser tab (`session
 | `motionpermission` | Like `motion`, but the sensor needs permission after every page load, which can only be requested by a tap, like on iPhones |
 | `motiondenied` | Like `motionpermission`, but the permission is always denied |
 | `cameraresize` | The camera starts with a portrait picture and switches to landscape after 0.4 seconds |
+| `nodevices` | No Spotify devices besides this page |
 | `sdkfail` | The player cannot connect to Spotify |
 | `unsupported` | The browser cannot play protected audio |
 | `silentplay` | The first play command answers 204 but nothing starts playing, like Spotify sometimes does |

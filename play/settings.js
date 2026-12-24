@@ -1,13 +1,18 @@
-// The controls of the play settings: turning the phone over, play length and language.
+// The controls of the play settings: device, turning the phone over, play length and language.
 // Saving is not confirmed; a message below the control appears only when something went wrong.
 
-import { role } from '../js/dom.js';
+import { $, role } from '../js/dom.js';
 import { language, refreshLanguage, setLanguage, t } from '../js/i18n.js';
 import { localStore } from '../js/storage.js';
+import { OWN } from './devices.js';
 import * as motion from './motion.js';
 import { isClipLength, MAX_CLIP_SECONDS, SETTING_KEYS } from './saved-settings.js';
 
+const DEVICE_KEY = 'chrono.playDevice';
 const MOTION_CHECK_MS = 1500;
+
+// OWN or a Spotify device ID, see devices.js.
+export const savedDevice = () => localStore.get(DEVICE_KEY);
 
 // 0 for the whole song.
 function savedClipLength() {
@@ -15,14 +20,17 @@ function savedClipLength() {
   return isClipLength(seconds) ? seconds : 0;
 }
 
-// turnOver: see motion.js.
-export function createSettings({ player, turnOver }) {
+// turnOver: see motion.js. onError(error) shows a problem with the device list, onPlayError(error) one of the song.
+export function createSettings({ player, devices, turnOver, messages, onError, onPlayError }) {
+  const deviceSelect = $('device-select');
   const flipToPlay = role('flip-to-play');
   const wholeSong = role('whole-song');
   const clipLength = role('clip-length');
   const languageSelect = role('language');
   const statuses = { motion: role('motion-status'), clip: role('clip-status'), language: role('language-status') };
 
+  // The other devices that Spotify listed last. Null before the first answer.
+  let listed = null;
   // Null until it is known whether there is a motion sensor.
   let hasMotionSensor = null;
   let motionHelp = 'settings.motionChecking';
@@ -33,6 +41,42 @@ export function createSettings({ player, turnOver }) {
   }
 
   const save = (control, key, value) => say(control, localStore.set(key, value) ? '' : t('common.storageError'));
+
+  // ---------- Device ----------
+
+  function renderDevices() {
+    const options = (listed ?? []).map(({ id, name, type }) =>
+      new Option(`${name}${type === 'Smartphone' ? t('settings.phone') : ''}`, id));
+    deviceSelect.replaceChildren(new Option(t('settings.thisDevice'), OWN), ...options);
+    const choice = devices.choice();
+    deviceSelect.value = options.some(option => option.value === choice) ? choice : OWN;
+    role('device-status').textContent = listed?.length === 0 ? t('settings.noDevices') : '';
+  }
+
+  async function useDevice(choice) {
+    messages.clear('connection');
+    localStore.set(DEVICE_KEY, choice);
+    try {
+      await player.move(() => devices.choose(choice));
+    } catch (error) {
+      onPlayError(error);
+    }
+  }
+
+  // silent: only report sign-in problems.
+  async function refreshDevices({ silent = false } = {}) {
+    try {
+      listed = await devices.list();
+    } catch (error) {
+      if (!silent || ['auth', 'unregistered'].includes(error.code)) onError(error);
+      return;
+    }
+    messages.clear('settings');
+    // Only devices that are there can be chosen, so one that is gone gives way to this one.
+    const choice = devices.choice();
+    if (choice !== OWN && !listed.some(({ id }) => id === choice)) await useDevice(OWN);
+    renderDevices();
+  }
 
   // ---------- Turning the phone over ----------
 
@@ -146,6 +190,8 @@ export function createSettings({ player, turnOver }) {
 
   // ---------- Setup ----------
 
+  deviceSelect.addEventListener('change', () => useDevice(deviceSelect.value));
+  $('btn-refresh-devices').addEventListener('click', () => refreshDevices());
   flipToPlay.addEventListener('change', changeFlipToPlay);
   wholeSong.addEventListener('change', saveClipLength);
   clipLength.addEventListener('input', saveClipLength);
@@ -156,6 +202,7 @@ export function createSettings({ player, turnOver }) {
   window.addEventListener('chrono:languagechange', () => {
     languageSelect.value = language();
     say();
+    renderDevices();
     renderMotion();
   });
   document.addEventListener('visibilitychange', () => {
@@ -163,10 +210,12 @@ export function createSettings({ player, turnOver }) {
   });
   languageSelect.value = language();
   initClipLength();
+  renderDevices();
   renderMotion();
   void checkMotionSensor();
 
   return {
+    refreshDevices,
     settingsToExport,
     applyImported,
     // Whether a song has to wait until the phone is turned over.

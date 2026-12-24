@@ -33,7 +33,7 @@ Spotify only lets a few invited accounts use a small app like this one. To play 
 ## Features
 
 - **Card creator:** loads a playlist and makes a printable A4 PDF. Cards can also show facts such as song length, chart position or your own entries, and an optional cover card with the rules.
-- **Scanner:** reads a card with the camera and plays its song right on the website, without showing what it is.
+- **Scanner:** reads a card with the camera and plays its song right on the website, or on another Spotify device such as a speaker, without showing what it is.
 - **Game without cards:** for 1 to 8 players or teams. On a tablet, every team can see its row of cards around the screen.
 - **Backup and sharing:** saves your playlists and settings as a file, to keep or to open on another device. Anyone with that file can change your cards, so only share it with people you trust. It never contains your Spotify sign-in.
 - **English and German.**

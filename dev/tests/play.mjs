@@ -86,7 +86,10 @@ test('Play: without a connection to Spotify it says so, and Play tries again', a
 
 test('Play: a browser that wants a tap starts the music with Play', async page => {
   await page.open(`${CARD}&mock=autoplayblocked`);
-  await page.see('Press play to start the music.', '#message');
+  await waitForPlays(page, 1);
+  await musicShown(page);
+  await page.shown('@Play');
+  assert.equal(await page.get('#message', 'textContent'), ''); // the button says it
   await page.click('@Play');
   await page.shown('@Pause');
   await musicShown(page);
@@ -190,6 +193,47 @@ test('Play: a card whose song is gone can be fixed in the browser that made it',
   assert.deepEqual([card.spotify_id, card.title, card.release_date], ['MockTrack0000000000005', 'Neon Harbor', '09/1991']);
   await page.open('/create/?playlist=MockPlaylist01');
   assert.equal(await page.get('@Song 1 release date', 'value'), '09/1991');
+});
+
+test('Settings: plays on the chosen Spotify device, and on this one again', async page => {
+  await page.open(CARD);
+  await musicShown(page);
+  await page.click('@Play settings');
+  const options = () => [...document.getElementById('device-select').options].map(option => option.text);
+  await page.until(() => document.getElementById('device-select').options.length > 1);
+  assert.deepEqual(await page.eval(options), ['This device', 'Mock Speaker', 'Mock Phone · phone']); // no restricted TV, no Chrono
+  await page.choose('#device-select', 'mock-speaker');
+  await waitForPlays(page, 2); // the music moves there
+  const moved = (await plays(page)).at(-1);
+  assert.match(moved.url, /device_id=mock-speaker/);
+  assert.ok(JSON.parse(moved.body).position_ms > 0, 'the song started over');
+  await page.click('@Back to play', '@Pause', '@Play', '@Pause');
+  await page.shown('@Play');
+  assert.equal((await page.requests('/me/player/pause?device_id=mock-speaker')).length, 2); // and nothing was sent twice
+  assert.equal((await plays(page)).length, 3);
+  await page.open(CARD); // the choice stays
+  await musicShown(page);
+  assert.match((await plays(page)).at(-1).url, /device_id=mock-speaker/);
+  await page.click('@Play settings');
+  await page.until(() => document.getElementById('device-select').value === 'mock-speaker');
+  await page.choose('#device-select', 'own');
+  await waitForPlays(page, 2);
+  assert.match((await plays(page)).at(-1).url, /device_id=mock-chrono/);
+});
+
+test('Settings: a chosen device that is gone says so, and gives way to this one', async page => {
+  expectPlaybackErrors(page);
+  await page.open('/play/#settings');
+  await page.shown('#play-settings');
+  await page.eval(() => localStorage.setItem('chrono.playDevice', 'mock-gone'));
+  await page.open(CARD);
+  await page.see('That Spotify device is unavailable.', '#message');
+  await page.click('@Play settings');
+  await page.until(() => document.getElementById('device-select').value === 'own' &&
+    localStorage.getItem('chrono.playDevice') === 'own');
+  await page.click('@Back to play', '@Play');
+  await page.shown('@Pause');
+  assert.match((await plays(page)).at(-1).url, /device_id=mock-chrono/);
 });
 
 test('Settings: stay open while a card loads and starts', async page => {

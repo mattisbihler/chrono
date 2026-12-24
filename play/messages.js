@@ -5,9 +5,9 @@ import { $, role } from '../js/dom.js';
 import { t } from '../js/i18n.js';
 
 // The most important first. Only the first message is shown; the others wait below it.
-// motion: what to do before the music starts. connection: no connection to Spotify. playback: other problems
-// of a song. page: camera, card and sign-in.
-const OWNERS = ['motion', 'connection', 'playback', 'page'];
+// settings: a problem with the device list. motion: what to do before the music starts. connection: no
+// connection to Spotify or the device. playback: other problems of a song. page: camera, card and sign-in.
+const OWNERS = ['settings', 'motion', 'connection', 'playback', 'page'];
 
 export function createMessages() {
   const block = role('play-message');
