@@ -170,6 +170,22 @@ test('Play: signs in with another account, or explains that it was cancelled', a
   await page.see('Spotify sign-in could not be verified.', '#message');
 });
 
+test('Play: the scanner also looks closer at the middle of the picture', async page => {
+  await page.beforeLoad(() => {
+    delete window.BarcodeDetector;
+    window.scannedSizes = [];
+    const { drawImage } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+      if (source instanceof HTMLVideoElement) window.scannedSizes.push(args[2]);
+      return drawImage.call(this, source, ...args);
+    };
+    window.jsQR = () => null; // nothing is ever found, so scanning goes on
+  });
+  await page.open('/play/');
+  const sizes = await page.until(() => window.scannedSizes.length > 3 && window.scannedSizes);
+  assert.deepEqual([...new Set(sizes)].sort((a, b) => a - b), [312, 480]); // of the 640 x 480 mock camera
+});
+
 test('Play: a card whose song is gone can be fixed in the browser that made it', async page => {
   expectPlaybackErrors(page);
   const link = number => ({ '[data-role="fix-link"]': `https://open.spotify.com/track/MockTrack000000000000${number}` });
