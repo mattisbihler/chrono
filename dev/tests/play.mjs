@@ -61,6 +61,22 @@ test('Play: Next does not wait for Spotify, and the last song cannot disturb the
   assert.equal(await page.eval(() => document.getElementById('play').hidden), false);
 });
 
+test('Play: the scanner also looks closer at the middle of the picture', async page => {
+  await page.beforeLoad(() => {
+    delete window.BarcodeDetector;
+    window.scannedSizes = [];
+    const { drawImage } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+      if (source instanceof HTMLVideoElement) window.scannedSizes.push(args[2]);
+      return drawImage.call(this, source, ...args);
+    };
+    window.jsQR = () => null; // nothing is ever found, so scanning goes on
+  });
+  await page.open('/play/');
+  const sizes = await page.until(() => window.scannedSizes.length > 3 && window.scannedSizes);
+  assert.deepEqual([...new Set(sizes)].sort((a, b) => a - b), [312, 480]); // of the 640 x 480 mock camera
+});
+
 test('Play: a song that does not start is not scanned again and again', async page => {
   expectPlaybackErrors(page);
   await page.beforeLoad(() => { // the code of a plain Spotify song stays in view of the camera

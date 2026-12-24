@@ -4,7 +4,10 @@
 import { delay } from '../js/dom.js';
 
 const SCAN_SIZE = 480;
-const SCAN_INTERVAL_MS = 100;
+const SCAN_INTERVAL_MS = 60;
+// jsQR looks at the whole viewfinder and, every other time, only at its middle. There a code has more
+// pixels, so it is read from further away, where phone cameras can still focus.
+const MIDDLE_CROP = 0.65;
 // iPhones change the picture size shortly after the camera starts. The preview stays
 // covered until the size has been the same for this long, but never longer than the limit.
 const STABLE_PICTURE_MS = 500;
@@ -16,8 +19,8 @@ const CAMERA_ERROR = 'scanner.cameraError';
 const CAMERA_CONSTRAINTS = {
   video: {
     facingMode: { ideal: 'environment' },
-    width: { ideal: 640 },
-    height: { ideal: 480 },
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
     frameRate: { ideal: 30, max: 30 }
   },
   audio: false
@@ -53,6 +56,14 @@ function createNativeDetector() {
 }
 
 const stopTracks = stream => stream.getTracks().forEach(track => track.stop());
+
+// Asks cameras that can do it, mostly on Android, to keep refocusing. Scanning works without.
+function keepFocusing(stream) {
+  const [track] = stream.getVideoTracks();
+  if (track?.getCapabilities?.().focusMode?.includes('continuous')) {
+    track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  }
+}
 
 // Resolves once the video shows frames of a size that no longer changes.
 async function pictureSettled(video) {
@@ -105,6 +116,7 @@ export function createScanner({ video, canvas, onCode, onError }) {
       }
       if (camera.status === 'rejected') throw new Error(CAMERA_ERROR);
       stream = camera.value;
+      keepFocusing(stream);
       if (decoder.status === 'rejected') throw decoder.reason;
 
       const activeStream = stream;
@@ -114,7 +126,7 @@ export function createScanner({ video, canvas, onCode, onError }) {
       void pictureSettled(video).then(() => {
         if (id === runId) viewfinder.classList.add('is-ready');
       });
-      const state = { id, native: Boolean(nativeDetector), decoder: decoder.value, lastScan: 0 };
+      const state = { id, native: Boolean(nativeDetector), decoder: decoder.value, lastScan: 0, middle: false };
       requestAnimationFrame(() => tick(state));
       return true;
     } catch (error) {
@@ -125,14 +137,14 @@ export function createScanner({ video, canvas, onCode, onError }) {
     }
   }
 
-  function decodeWithJsQr(decode) {
+  function decodeWithJsQr(decode, part) {
     if (canvas.width !== SCAN_SIZE || canvas.height !== SCAN_SIZE) {
       canvas.width = SCAN_SIZE;
       canvas.height = SCAN_SIZE;
     }
     const context = canvas.getContext('2d', { willReadFrequently: true });
-    // Decode the centered square of the video, which is what the viewfinder shows.
-    const cropSize = Math.min(video.videoWidth, video.videoHeight);
+    // Decode a centered square of the video: all the viewfinder shows (part 1), or its middle.
+    const cropSize = Math.min(video.videoWidth, video.videoHeight) * part;
     const left = (video.videoWidth - cropSize) / 2;
     const top = (video.videoHeight - cropSize) / 2;
     context.drawImage(video, left, top, cropSize, cropSize, 0, 0, SCAN_SIZE, SCAN_SIZE);
@@ -152,7 +164,8 @@ export function createScanner({ video, canvas, onCode, onError }) {
         if (state.id !== runId) return undefined;
       }
     }
-    return decodeWithJsQr(state.decoder);
+    state.middle = !state.middle;
+    return decodeWithJsQr(state.decoder, state.middle ? MIDDLE_CROP : 1);
   }
 
   async function tick(state) {
