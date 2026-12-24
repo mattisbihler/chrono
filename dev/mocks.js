@@ -26,20 +26,20 @@
     '500': 'Spotify answers 503 to every API call',
     unregistered: 'Sign-in works, but Spotify answers 403 because the account is not on the app\'s allowlist',
     trackgone: 'Spotify no longer has the first song, Neon Harbor',
-    connectiondrop: 'The playing device disappears 5 seconds after playback starts and is back 4 seconds later',
-    connectionlost: 'The playing device disappears 5 seconds after playback starts, until Spotify is opened again',
+    connectiondrop: 'The player loses its connection 5 seconds after playback starts and has it again 4 seconds later',
+    connectionlost: 'The player loses its connection 5 seconds after playback starts, until the next tap',
+    longpause: 'After a pause the player has forgotten the song and Spotify no longer knows it, like after a long break',
     motion: 'A motion sensor: press F (or call chronoMocks.turnOver()) to turn the phone over',
     motionpermission: 'Like motion, but asks for permission after every page load and only after a tap, like iPhones',
     motiondenied: 'Like motionpermission, but the permission is always denied',
     cameraresize: 'The camera starts with a portrait picture and switches to landscape shortly after, like iPhones',
-    nodevices: 'No Spotify playback devices',
-    sleepingdevice: 'No Spotify devices until the app tries to open Spotify; then the phone appears after 1.5 seconds',
-    inactivedevice: 'Play commands to a device that is not active answer 404 until playback is transferred to it',
+    nodevices: 'No Spotify devices besides this page',
+    sdkfail: 'The player cannot connect to Spotify',
+    unsupported: 'The browser cannot play protected audio',
     silentplay: 'The first play command is accepted but nothing starts playing',
-    lateplayer: 'Spotify reports a song as playing only 2.5 seconds after it started',
-    verylateplayer: 'Spotify reports a song as playing only 8 seconds after it started',
-    relinked: 'Spotify plays every song under another track ID, without saying which one was asked for',
-    playnotfound: 'Play commands answer 404, but the song starts anyway',
+    autoplayblocked: 'Sound only starts after a tap, like on iPhones',
+    lateplayer: 'The player reports a song as playing only 6 seconds after it started',
+    relinked: 'Spotify plays every song under another track ID',
     nomatch: 'MusicBrainz finds no recordings',
     mberror: 'MusicBrainz answers 503',
     lyricserror: 'LRCLIB answers 503',
@@ -60,7 +60,7 @@
       [localStorage, sessionStorage].forEach(storage => {
         Object.keys(storage)
           .filter(key => key.startsWith('chrono') || ['access', 'refresh', 'exp', 'verifier', 'state',
-            'pendingCardId', 'pendingTrack', 'pendingView', 'token', 'expires', 'playlistUrl'].includes(key))
+            'pendingCardId', 'pendingTrack', 'pendingView', 'scope', 'token', 'expires', 'playlistUrl'].includes(key))
           .forEach(key => storage.removeItem(key));
       });
     }
@@ -189,6 +189,8 @@
     localStorage.setItem('access', 'mock-access-seeded');
     localStorage.setItem('refresh', 'mock-refresh-seeded');
     localStorage.setItem('exp', String(inAnHour()));
+    // What play/app.js asks for. A sign-in with other permissions is not used.
+    localStorage.setItem('scope', 'streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state');
   }
 
   // ---------- fetch ----------
@@ -218,61 +220,37 @@
     });
   }
 
-  // Playback state for this page.
-  const devices = [
-    { id: 'mock-laptop', name: 'Mock Laptop', type: 'Computer', is_active: false, is_restricted: false, volume_percent: 60 },
-    { id: 'mock-phone', name: 'Mock Phone', type: 'Smartphone', is_active: false, is_restricted: false, volume_percent: 80 },
-    { id: 'mock-tv', name: 'Mock TV', type: 'TV', is_active: false, is_restricted: true, volume_percent: null }
-  ];
-  const player = { item: null, isPlaying: false, progressMs: 0, startedAt: 0 };
-  let spotifyOpened = false;
-  let silentPlayUsed = false;
-  // connectiondrop and connectionlost: the device goes away once, some time after the first playback.
-  let dropStartsAt = Infinity;
-  const isDropped = () => {
-    if (Date.now() < dropStartsAt) return false;
-    if (is('connectiondrop')) return Date.now() < dropStartsAt + 4000;
-    if (!is('connectionlost') || spotifyOpened) return false;
-    devices.forEach(device => { device.is_active = false; });
-    player.progressMs = progress();
-    player.isPlaying = false;
-    return true;
-  };
-  const visibleDevices = () =>
-    (is('nodevices') || (is('sleepingdevice') && !spotifyOpened) || isDropped() ? [] : devices);
+  // ---------- The player in the page ----------
 
-  // "Opening" the Spotify app: the hidden spotify:// frame or the Open Spotify link.
-  // The link is intercepted so it never leaves the page; returning to the page is simulated
-  // with a visibilitychange event.
-  function openSpotify(fromLink) {
-    console.info('[mock] Spotify app opened');
-    setTimeout(() => {
-      spotifyOpened = true;
-      if (fromLink) document.dispatchEvent(new Event('visibilitychange'));
-    }, 1500);
-  }
-  new MutationObserver(records => {
-    for (const record of records) {
-      for (const node of record.addedNodes) {
-        if (node.tagName === 'IFRAME' && /^spotify:/i.test(node.getAttribute('src') || '')) openSpotify(false);
-      }
-    }
-  }).observe(document.documentElement, { childList: true, subtree: true });
-  document.addEventListener('click', event => {
-    const link = event.target.closest?.('a[href^="spotify:"], a[href^="https://open.spotify.com"]');
-    if (!link) return;
-    event.preventDefault();
-    openSpotify(true);
-  }, true);
+  const DEVICE_ID = 'mock-chrono';
+  const player = { item: null, isPlaying: false, progressMs: 0, startedAt: 0 };
+  // Other Spotify devices of the account. The TV is restricted and takes no commands.
+  const OTHER_DEVICES = [
+    { id: 'mock-speaker', name: 'Mock Speaker', type: 'Speaker', is_restricted: false },
+    { id: 'mock-phone', name: 'Mock Phone', type: 'Smartphone', is_restricted: false },
+    { id: 'mock-tv', name: 'Mock TV', type: 'TV', is_restricted: true }
+  ];
+  const otherDevices = () => (is('nodevices') ? [] : OTHER_DEVICES);
+  const findDevice = id => otherDevices().find(device => device.id === id && !device.is_restricted);
+  // The device that has the song.
+  let activeDevice = DEVICE_ID;
+  // The fake SDK player that is connected, and whether Spotify knows it.
+  let connected = null;
+  let registered = false;
+  let silentPlayUsed = false;
+  let soundAllowed = !is('autoplayblocked');
+  // longpause: the song and the device are forgotten until the page connects again.
+  let forgotten = false;
+  // connectiondrop and connectionlost: the connection breaks once, some time after the first playback.
+  let dropTimer = null;
+  let droppedUntil = 0;
+
   // relinked: the version of a song that Spotify plays in the user's country has its own ID.
   const relinked = item => {
     if (!is('relinked')) return item;
     const id = item.id.replace(/^Mock/, 'Link');
-    return { ...item, id, uri: `spotify:track:${id}` };
+    return { ...item, id, uri: `spotify:track:${id}`, linked_from: { id: item.id, uri: item.uri, type: 'track' } };
   };
-  const REPORT_DELAYS = { lateplayer: 2500, verylateplayer: 8000 };
-  const reportDelay = Math.max(0, ...Object.keys(REPORT_DELAYS).filter(is).map(name => REPORT_DELAYS[name]));
-  const activeDevice = () => visibleDevices().find(device => device.is_active) || null;
   const progress = () => {
     if (!player.item) return 0;
     const value = player.isPlaying ? player.progressMs + (Date.now() - player.startedAt) : player.progressMs;
@@ -282,12 +260,108 @@
     }
     return Math.min(value, player.item.duration_ms);
   };
-  const activate = id => {
-    const device = visibleDevices().find(item => item.id === id && !item.is_restricted);
-    if (!device) return null;
-    devices.forEach(item => { item.is_active = item === device; });
-    return device;
+  const playerState = () => {
+    if (!player.item || !registered || forgotten || activeDevice !== DEVICE_ID) return null;
+    const position = progress();
+    const reported = !is('lateplayer') || Date.now() - player.startedAt >= 6000;
+    return {
+      paused: !(player.isPlaying && reported),
+      position,
+      duration: player.item.duration_ms,
+      track_window: { current_track: relinked(publicTrack(player.item)) }
+    };
   };
+  const emit = (name, value) => connected?.listeners[name]?.(value);
+  const stateChanged = () => setTimeout(() => emit('player_state_changed', playerState()), 20);
+  const pausePlayer = () => {
+    player.progressMs = progress();
+    player.isPlaying = false;
+  };
+  const resumePlayer = () => {
+    if (!player.item) return;
+    if (progress() >= player.item.duration_ms) player.progressMs = 0;
+    player.startedAt = Date.now();
+    player.isPlaying = soundAllowed;
+    if (!soundAllowed) emit('autoplay_failed', null);
+  };
+  const register = () => {
+    if (!connected) return;
+    if (Date.now() < droppedUntil) {
+      setTimeout(register, 500);
+      return;
+    }
+    registered = true;
+    emit('ready', { device_id: DEVICE_ID });
+  };
+  const dropConnection = () => {
+    pausePlayer();
+    registered = false;
+    droppedUntil = is('connectiondrop') ? Date.now() + 4000 : Infinity;
+    emit('not_ready', { device_id: DEVICE_ID });
+    if (is('connectiondrop')) register();
+  };
+  // connectionlost ends with the next tap.
+  document.addEventListener('click', () => {
+    if (droppedUntil === Infinity) droppedUntil = 0;
+  }, true);
+
+  // Like Spotify.Player of the Web Playback SDK, as far as the app uses it.
+  class MockPlayer {
+    constructor({ getOAuthToken }) {
+      this.getOAuthToken = getOAuthToken;
+      this.listeners = {};
+    }
+
+    addListener(name, listener) {
+      this.listeners[name] = listener;
+      return true;
+    }
+
+    async connect() {
+      await latency();
+      if (is('sdkfail')) return false;
+      connected = this;
+      this.getOAuthToken(async () => {
+        await latency();
+        const problem = is('unsupported') ? 'initialization_error'
+          : is('authfail') ? 'authentication_error'
+          : is('403') || is('unregistered') ? 'account_error' : null;
+        if (problem) emit(problem, { message: `Mock: ${problem}` });
+        else {
+          forgotten = false;
+          register();
+        }
+      });
+      return true;
+    }
+
+    disconnect() {
+      pausePlayer();
+      connected = null;
+      registered = false;
+    }
+
+    async activateElement() {
+      if (navigator.userActivation?.isActive) soundAllowed = true;
+    }
+
+    async getCurrentState() {
+      return playerState();
+    }
+
+    async pause() {
+      pausePlayer();
+      if (is('longpause') && player.item) forgotten = true;
+      else stateChanged();
+    }
+
+    async resume() {
+      if (forgotten) return;
+      resumePlayer();
+      stateChanged();
+    }
+  }
+
   const throttled = new Set();
 
   function spotifyApi(method, url, headers, body) {
@@ -337,67 +411,63 @@
       const linkedFrom = is('relinked') ? { linked_from: { id: item.id, uri: item.uri, type: 'track' } } : {};
       return json(200, { ...relinked(publicTrack(item)), ...linkedFrom, is_playable: true });
     }
+    if (method === 'GET' && path === '/me') {
+      return json(200, { id: 'mock-user', display_name: 'Mock User' });
+    }
     if (method === 'GET' && path === '/me/player/devices') {
-      return json(200, { devices: visibleDevices() });
+      const page = registered ? [{ id: DEVICE_ID, name: 'Chrono', type: 'Computer', is_restricted: false }] : [];
+      return json(200, { devices: [...page, ...otherDevices()] });
     }
     if (method === 'GET' && path === '/me/player') {
-      const device = activeDevice();
-      if (!player.item || !device) return new Response(null, { status: 204 });
-      const progressMs = progress();
-      const reported = Date.now() - player.startedAt >= reportDelay;
+      if (!player.item) return new Response(null, { status: 204 });
+      const position = progress();
       return json(200, {
-        device,
-        is_playing: player.isPlaying && reported,
-        progress_ms: progressMs,
-        timestamp: Date.now(),
-        currently_playing_type: 'track',
-        item: relinked(publicTrack(player.item))
+        device: { id: activeDevice },
+        item: relinked(publicTrack(player.item)),
+        is_playing: player.isPlaying,
+        progress_ms: position
       });
     }
     if (method === 'PUT' && path === '/me/player') {
-      const device = activate(body?.device_ids?.[0]);
-      if (!device) return spotifyError(404, 'Device not found');
-      if (body.play === true && player.item && !player.isPlaying) {
-        player.isPlaying = true;
-        player.startedAt = Date.now();
-      }
+      if (!findDevice(body?.device_ids?.[0])) return spotifyError(404, 'Device not found');
       return new Response(null, { status: 204 });
     }
-    if (method === 'PUT' && (path === '/me/player/play' || path === '/me/player/pause')) {
+    if (method === 'PUT' && path === '/me/player/pause') {
+      if (!findDevice(url.searchParams.get('device_id'))) return spotifyError(404, 'Device not found');
+      pausePlayer();
+      return new Response(null, { status: 204 });
+    }
+    if (method === 'PUT' && path === '/me/player/play') {
       const deviceId = url.searchParams.get('device_id');
-      if (is('inactivedevice') && deviceId && !visibleDevices().some(item => item.id === deviceId && item.is_active)) {
-        return spotifyError(404, 'Device not found');
+      const isOther = Boolean(findDevice(deviceId));
+      if (!isOther && (deviceId !== DEVICE_ID || !registered || forgotten)) return spotifyError(404, 'Device not found');
+      activeDevice = deviceId;
+      // Without a song, the device goes on with the one it has.
+      if (!body) {
+        player.startedAt = Date.now();
+        player.isPlaying = Boolean(player.item);
+        return new Response(null, { status: 204 });
       }
-      const device = deviceId ? activate(deviceId) : activeDevice();
-      if (!device) return spotifyError(404, 'Player command failed: No active device found');
-      if (path === '/me/player/play' && is('silentplay') && !silentPlayUsed) {
+      if (is('silentplay') && !silentPlayUsed) {
         silentPlayUsed = true;
         return new Response(null, { status: 204 });
       }
-      if (path === '/me/player/pause') {
-        player.progressMs = progress();
-        player.isPlaying = false;
+      const id = body.uris[0].split(':').pop();
+      // Spotify accepts the command, but nothing plays.
+      if (isGone(id)) return new Response(null, { status: 204 });
+      player.item = findTrack(id) || {
+        type: 'track', id, uri: body.uris[0], name: `Unknown mock track ${id}`,
+        artists: [{ name: 'Mock Artist' }], duration_ms: 180000, album: { release_date: '2000' }
+      };
+      player.progressMs = Number(body.position_ms) || 0;
+      if (isOther) {
+        player.startedAt = Date.now();
+        player.isPlaying = true;
         return new Response(null, { status: 204 });
       }
-      const uri = body?.uris?.[0];
-      // Spotify accepts the command, but nothing plays.
-      if (uri && isGone(uri.split(':').pop())) return new Response(null, { status: 204 });
-      if (uri) {
-        const id = uri.split(':').pop();
-        player.item = findTrack(id) || {
-          type: 'track', id, uri, name: `Unknown mock track ${id}`,
-          artists: [{ name: 'Mock Artist' }], duration_ms: 180000, album: { release_date: '2000' }
-        };
-        player.progressMs = Number(body.position_ms) || 0;
-      } else if (!player.item) {
-        return spotifyError(404, 'Player command failed: Nothing to play');
-      } else if (progress() >= player.item.duration_ms) {
-        player.progressMs = 0;
-      }
-      player.isPlaying = true;
-      player.startedAt = Date.now();
-      if (dropStartsAt === Infinity) dropStartsAt = Date.now() + 5000;
-      if (is('playnotfound')) return spotifyError(404, 'Device not found');
+      resumePlayer();
+      stateChanged();
+      if (dropTimer === null && (is('connectiondrop') || is('connectionlost'))) dropTimer = setTimeout(dropConnection, 5000);
       return new Response(null, { status: 204 });
     }
     return spotifyError(404, `Mock: no handler for ${method} ${url.pathname}`);
@@ -744,6 +814,6 @@
   if (document.body) showBadge();
   else document.addEventListener('DOMContentLoaded', showBadge, { once: true });
 
-  window.chronoMocks = { turnOver, scenarios: [...scenarios], available: SCENARIOS, tracks: TRACKS.map(publicTrack) };
+  window.chronoMocks = { Player: MockPlayer, turnOver, scenarios: [...scenarios], available: SCENARIOS, tracks: TRACKS.map(publicTrack) };
   console.info(`Chrono mocks active${scenarios.size ? ` (${[...scenarios].join(', ')})` : ''}.`);
 })();

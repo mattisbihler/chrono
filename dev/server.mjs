@@ -8,7 +8,8 @@
 //   - every HTML page loads dev/mocks.js first, instead of the Supabase CDN script
 //   - js/supabase.js and both app.js files get local placeholder values
 //   - Spotify sign-in redirects go to /dev/authorize instead of accounts.spotify.com
-//   - the Spotify iFrame API is replaced with dev/spotify-iframe-api.js
+//   - the Spotify iFrame API and Web Playback SDK are replaced with dev/spotify-iframe-api.js and
+//     dev/spotify-player.js
 // Plain Node.js, no dependencies. The dev/ folder is not deployed.
 
 import { createServer } from 'node:http';
@@ -65,7 +66,7 @@ function rewrites(origin) {
       spotifySignIn,
       ['https://open.spotify.com/embed/iframe-api/v1', '/dev/spotify-iframe-api.js']
     ],
-    'play/app.js': [clientId, spotifySignIn]
+    'play/app.js': [clientId, spotifySignIn, ['https://sdk.scdn.co/spotify-player.js', '/dev/spotify-player.js']]
   };
 }
 

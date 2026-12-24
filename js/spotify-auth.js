@@ -23,11 +23,12 @@ const base64Url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const randomString = size => base64Url(crypto.getRandomValues(new Uint8Array(size)));
 
-// store: where the page keeps its tokens (storage.js). keys: { access, expires, refresh }, the names in
-// that store; without `refresh`, the user signs in again when the token expires.
+// store: where the page keeps its tokens (storage.js). keys: { access, expires, refresh, scope }, the names in
+// that store; without `refresh`, the user signs in again when the token expires. With `scope`, the user
+// signs in again when the page needs other permissions than those of the last sign-in.
 export function createAuth({ clientId: defaultClientId, authorizeUrl, redirectUri, scope, store, keys }) {
   const clientId = localStore.get(CLIENT_ID_OVERRIDE_KEY)?.trim() || defaultClientId;
-  const secretKeys = [keys.access, keys.expires, keys.refresh, 'verifier', 'state'].filter(Boolean);
+  const secretKeys = [keys.access, keys.expires, keys.refresh, keys.scope, 'verifier', 'state'].filter(Boolean);
   let redirecting = false;
   let refreshRequest = null;
 
@@ -45,6 +46,10 @@ export function createAuth({ clientId: defaultClientId, authorizeUrl, redirectUr
   const usedClientId = store.get(CLIENT_ID_USED_KEY) || defaultClientId;
   if (usedClientId !== clientId) forget();
   store.set(CLIENT_ID_USED_KEY, clientId);
+  // Only the tokens: on the way back from a sign-in, the page still needs what verifies it.
+  if (keys.scope && store.get(keys.refresh) && store.get(keys.scope) !== scope) {
+    [keys.access, keys.expires, keys.refresh, keys.scope].forEach(key => store.remove(key));
+  }
 
   const hasValidToken = () => Boolean(store.get(keys.access)) && Number(store.get(keys.expires)) > Date.now();
   const isSignedIn = () => (keys.refresh ? Boolean(store.get(keys.refresh)) : hasValidToken());
@@ -116,6 +121,7 @@ export function createAuth({ clientId: defaultClientId, authorizeUrl, redirectUr
     await requestTokens({
       grant_type: 'authorization_code', code: params.get('code'), redirect_uri: redirectUri, code_verifier: verifier
     });
+    if (keys.scope) store.set(keys.scope, scope);
     return true;
   }
 

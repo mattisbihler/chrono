@@ -33,7 +33,7 @@ Spotify only lets a few invited accounts use a small app like this one. To play 
 ## Features
 
 - **Card creator:** loads a playlist and makes a printable A4 PDF. Cards can also show facts such as song length, chart position or your own entries, and an optional cover card with the rules.
-- **Scanner:** reads a card with the camera and plays its song without showing what it is.
+- **Scanner:** reads a card with the camera and plays its song right on the website, or on another Spotify device such as a speaker, without showing what it is.
 - **Game without cards:** for 1 to 8 players or teams. On a tablet, every team can see its row of cards around the screen.
 - **Backup and sharing:** saves your playlists and settings as a file, to keep or to open on another device. Anyone with that file can change your cards, so only share it with people you trust. It never contains your Spotify sign-in.
 - **English and German.**
@@ -101,7 +101,7 @@ Because Spotify apps in **Development Mode** are limited to 5 explicitly allowli
    - Create a free Supabase project and run `supabase/schema.sql` in the SQL Editor. The script can be run again after it changes: it upgrades the existing table and keeps all cards. Until then the site still works, but custom datapoints and the selection of shown datapoints are not saved to the database, and cards whose song is gone from Spotify cannot be fixed.
    - Note your project URL and **publishable (anon) key** *(never use a `service_role` or secret key)*.
 2. **Spotify Developer App**
-   - Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) *(requires Spotify Premium)* with the **Web API** enabled.
+   - Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) *(requires Spotify Premium)* with the **Web API** and the **Web Playback SDK** enabled.
    - Add your exact Redirect URIs (including trailing slashes):
      - `https://<YOUR-HOSTNAME>/chrono/play/`
      - `https://<YOUR-HOSTNAME>/chrono/create/`

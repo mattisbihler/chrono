@@ -1,20 +1,18 @@
-// The message block of the play page: a text, the Open Spotify link and one button.
+// The message block of the play page: a text and one button.
 // Every message has an owner, so that one part of the page cannot remove the message of another.
 
 import { $, role } from '../js/dom.js';
 import { t } from '../js/i18n.js';
 
 // The most important first. Only the first message is shown; the others wait below it.
-// settings: a problem with the device list. motion: what to do before the music starts.
-// device: Spotify is not open on the device. playback: other problems of a song. page: camera, card and
-// sign-in.
-const OWNERS = ['settings', 'motion', 'device', 'playback', 'page'];
+// settings: a problem with the device list. motion: what to do before the music starts. connection: no
+// connection to Spotify or the device. playback: other problems of a song. page: camera, card and sign-in.
+const OWNERS = ['settings', 'motion', 'connection', 'playback', 'page'];
 
 export function createMessages() {
   const block = role('play-message');
   const main = block.parentElement;
   const text = $('message');
-  const link = role('open-spotify');
   const button = role('message-action');
   const messages = new Map();
   const shownMessage = () => messages.get(OWNERS.find(owner => messages.has(owner)));
@@ -23,15 +21,14 @@ export function createMessages() {
     const shown = shownMessage();
     const content = !shown ? '' : typeof shown.text === 'function' ? shown.text() : t(shown.text);
     if (text.textContent !== content) text.textContent = content;
-    link.hidden = !shown?.openSpotify;
     button.hidden = !shown?.action;
     button.textContent = shown?.action ? t(shown.action.key) : '';
   }
 
   // text: a translation key, or a function that returns the text in the current language.
-  // openSpotify: also show the Open Spotify link. action: also show a button, as { key, run }.
-  function show(owner, content, { openSpotify = false, action = null } = {}) {
-    messages.set(owner, { text: content, openSpotify, action });
+  // action: also show a button, as { key, run }.
+  function show(owner, content, { action = null } = {}) {
+    messages.set(owner, { text: content, action });
     render();
   }
 

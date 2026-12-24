@@ -378,6 +378,18 @@ test('Spotify answers become results and error codes', async () => {
   }
 });
 
+test('a sign-in with other permissions than the page needs is not used', () => {
+  const create = () => createAuth({
+    clientId: 'id', authorizeUrl: 'https://accounts.spotify.com/authorize?', redirectUri: 'http://localhost/', scope: 'new',
+    store: localStore, keys: { access: 'access', refresh: 'refresh', expires: 'exp', scope: 'scope' }
+  });
+  localStore.set('refresh', 'old');
+  assert.equal(create().isSignedIn(), false);
+  localStore.set('refresh', 'fresh');
+  localStore.set('scope', 'new');
+  assert.equal(create().isSignedIn(), true);
+});
+
 test('one refresh for all callers, and tokens of another tab are used', async () => {
   localStore.set('refresh', 'first');
   const signIn = newAuth();

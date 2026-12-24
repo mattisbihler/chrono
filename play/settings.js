@@ -4,14 +4,15 @@
 import { $, role } from '../js/dom.js';
 import { language, refreshLanguage, setLanguage, t } from '../js/i18n.js';
 import { localStore } from '../js/storage.js';
+import { OWN } from './devices.js';
 import * as motion from './motion.js';
 import { isClipLength, MAX_CLIP_SECONDS, SETTING_KEYS } from './saved-settings.js';
 
 const DEVICE_KEY = 'chrono.playDevice';
 const MOTION_CHECK_MS = 1500;
 
-// 'own', 'auto' or a Spotify device ID.
-export const savedDevice = () => localStore.get(DEVICE_KEY) || 'own';
+// OWN or a Spotify device ID, see devices.js.
+export const savedDevice = () => localStore.get(DEVICE_KEY);
 
 // 0 for the whole song.
 function savedClipLength() {
@@ -19,8 +20,8 @@ function savedClipLength() {
   return isClipLength(seconds) ? seconds : 0;
 }
 
-// turnOver: see motion.js. onError(error) shows a problem with the devices.
-export function createSettings({ player, devices, turnOver, messages, onError }) {
+// turnOver: see motion.js. onError(error) shows a problem with the device list, onPlayError(error) one of the song.
+export function createSettings({ player, devices, turnOver, messages, onError, onPlayError }) {
   const deviceSelect = $('device-select');
   const flipToPlay = role('flip-to-play');
   const wholeSong = role('whole-song');
@@ -28,11 +29,11 @@ export function createSettings({ player, devices, turnOver, messages, onError })
   const languageSelect = role('language');
   const statuses = { motion: role('motion-status'), clip: role('clip-status'), language: role('language-status') };
 
-  let hasDevices = true;
+  // The other devices that Spotify listed last. Null before the first answer.
+  let listed = null;
   // Null until it is known whether there is a motion sensor.
   let hasMotionSensor = null;
   let motionHelp = 'settings.motionChecking';
-  let deviceChanges = 0;
 
   // One message at a time, below the control that was changed.
   function say(control, text = '') {
@@ -44,52 +45,37 @@ export function createSettings({ player, devices, turnOver, messages, onError })
   // ---------- Device ----------
 
   function renderDevices() {
+    const options = (listed ?? []).map(({ id, name, type }) =>
+      new Option(`${name}${type === 'Smartphone' ? t('settings.phone') : ''}`, id));
+    deviceSelect.replaceChildren(new Option(t('settings.thisDevice'), OWN), ...options);
     const choice = devices.choice();
-    const options = [[t('settings.thisDevice'), 'own'], [t('settings.automatic'), 'auto']];
-    devices.listed().forEach(({ id, name, type, is_active: isActive }) => {
-      options.push([`${name}${type === 'Smartphone' ? t('settings.phone') : ''}${isActive ? t('settings.active') : ''}`, id]);
-    });
-    // The chosen device stays chosen while Spotify does not list it.
-    if (!options.some(([, id]) => id === choice)) options.push([t('settings.savedDevice'), choice]);
-    deviceSelect.replaceChildren(...options.map(([label, id]) => new Option(label, id)));
-    deviceSelect.value = choice;
-    role('device-status').textContent = hasDevices ? '' : t('settings.noDevices');
+    deviceSelect.value = options.some(option => option.value === choice) ? choice : OWN;
+    role('device-status').textContent = listed?.length === 0 ? t('settings.noDevices') : '';
   }
 
-  // A device error is only removed when the device is there after all.
-  function clearDeviceError() {
-    if (devices.isAvailable()) messages.clear('device');
+  async function useDevice(choice) {
+    messages.clear('connection');
+    localStore.set(DEVICE_KEY, choice);
+    try {
+      await player.move(() => devices.choose(choice));
+    } catch (error) {
+      onPlayError(error);
+    }
   }
 
   // silent: only report sign-in problems.
   async function refreshDevices({ silent = false } = {}) {
     try {
-      hasDevices = (await devices.refresh()).length > 0;
-      renderDevices();
-      messages.clear('settings');
-      clearDeviceError();
+      listed = await devices.list();
     } catch (error) {
       if (!silent || ['auth', 'unregistered'].includes(error.code)) onError(error);
+      return;
     }
-  }
-
-  async function changeDevice() {
-    const choice = deviceSelect.value;
-    deviceChanges += 1;
-    const change = deviceChanges;
     messages.clear('settings');
-    try {
-      // Music moves to a chosen device now. Everything else applies from the next song on.
-      if (player.state().uri && !['own', 'auto'].includes(choice)) await player.moveTo(choice);
-      else devices.choose(choice);
-    } catch (error) {
-      if (change !== deviceChanges) return;
-      onError(error);
-    }
-    if (change !== deviceChanges) return;
+    // Only devices that are there can be chosen, so one that is gone gives way to this one.
+    const choice = devices.choice();
+    if (choice !== OWN && !listed.some(({ id }) => id === choice)) await useDevice(OWN);
     renderDevices();
-    localStore.set(DEVICE_KEY, devices.choice());
-    clearDeviceError();
   }
 
   // ---------- Turning the phone over ----------
@@ -204,7 +190,7 @@ export function createSettings({ player, devices, turnOver, messages, onError })
 
   // ---------- Setup ----------
 
-  deviceSelect.addEventListener('change', changeDevice);
+  deviceSelect.addEventListener('change', () => useDevice(deviceSelect.value));
   $('btn-refresh-devices').addEventListener('click', () => refreshDevices());
   flipToPlay.addEventListener('change', changeFlipToPlay);
   wholeSong.addEventListener('change', saveClipLength);
