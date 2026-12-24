@@ -109,13 +109,13 @@
   --card-preview-perspective: 900px;
 
   /* Game without printed cards (play page). The card leaves room for the top bar, controls and timeline. */
-  --game-card-size: clamp(150px, calc(var(--viewport-height) - 380px), min(80vw, 360px));
+  --game-card-size: clamp(140px, calc(var(--viewport-height) - 420px), min(70vw, 320px));
   /* Around the screen, the card is exactly in the middle, with the message above and the controls below. */
-  --game-table-card-size: clamp(120px, calc(100vmin - 2 * var(--timeline-table-height) - 150px), 300px);
-  --timeline-height: 128px;
-  --timeline-table-height: 160px; /* with the team name */
-  --timeline-card-size: 64px;   /* cards in the middle grow to 1.75 times this, see play/timeline.js */
-  --timeline-strip-height: 124px; /* with room for the frame of the placed card */
+  --game-table-card-size: clamp(120px, calc(100vmin - 2 * var(--timeline-table-height) - 150px), 260px);
+  --timeline-height: 144px;
+  --timeline-table-height: 176px; /* with the team name */
+  --timeline-card-size: 72px;   /* cards in the middle grow to 1.75 times this, see play/timeline.js */
+  --timeline-strip-height: 140px; /* with room for the frame of the placed card */
   --result-frame-width: 6px;
 
   /* Motion */

@@ -3,12 +3,12 @@
 // where the new card goes. Cards near the middle grow, like in a dock.
 // The strip never scrolls on its own, so it moves at the same calm speed in every browser.
 
-import { role } from '../js/dom.js';
+import { delay, role } from '../js/dom.js';
 import { t } from '../js/i18n.js';
 
 const MAX_SCALE = 1.75;
 // Cards closer to the middle than this grow.
-const GROW_RADIUS = 160;
+const GROW_RADIUS = 180;
 // Extra space on each side of the middle gap.
 const GAP = 12;
 // How far the strip follows a finger (1 = exactly). Below 1, positions are easier to hit.
@@ -16,6 +16,8 @@ const TOUCH_SPEED = 0.7;
 // After a flick, the strip moves on as far as it would in this time.
 const FLICK_MS = 120;
 const GLIDE_MS = 250;
+// Time the cards take to move aside for a new one.
+const SPREAD_MS = 350;
 // The wheel moves one position per this many pixels, and not faster than the interval.
 const WHEEL_STEP = 80;
 const WHEEL_LINE = 40;
@@ -45,6 +47,8 @@ export function createTimeline({ element, draw, describe }) {
   let slotElements = [];
   let slot = 0;
   let open = false;
+  // Frozen between Confirm and Continue, without looking different.
+  let locked = false;
   let angle = 0;
   let frame = null;
   let glideFrame = null;
@@ -140,6 +144,7 @@ export function createTimeline({ element, draw, describe }) {
     const previousLeft = track.scrollLeft;
     cards = nextCards;
     open = isOpen;
+    locked = false;
     element.classList.toggle('is-open', open);
     element.classList.toggle('is-placing', placed !== null);
     element.classList.toggle('is-arriving', arriving);
@@ -175,6 +180,36 @@ export function createTimeline({ element, draw, describe }) {
 
   const isPlacedCard = card => card.classList.contains('is-new');
 
+  function lock() {
+    stopGlide();
+    open = false;
+    locked = true;
+  }
+
+  // Where each card is drawn now: its distance from the left edge of the strip and its size.
+  const drawnCards = () => cardElements.map(card => ({
+    x: middleOf(card) - track.scrollLeft + parseFloat(card.style.getPropertyValue('--timeline-shift') || 0),
+    scale: card.style.getPropertyValue('--timeline-scale') || '1'
+  }));
+
+  // Draws the timeline with the new card at index placed, still hidden. The other cards move aside for it.
+  async function insert(nextCards, options) {
+    const before = drawnCards();
+    render(nextCards, options);
+    if (reducedMotion.matches || !track.clientWidth) return;
+    const moves = before.map(({ x, scale }, index) => {
+      const card = cardElements[index < options.placed ? index : index + 1];
+      const from = x - (middleOf(card) - track.scrollLeft);
+      const to = card.style.getPropertyValue('--timeline-shift') || '0px';
+      return card.animate([
+        { transform: `translateX(${from}px) scale(${scale})` },
+        { transform: `translateX(${to}) scale(${card.style.getPropertyValue('--timeline-scale') || 1})` }
+      ], { duration: SPREAD_MS, easing: 'ease-in-out' }).finished.catch(() => {});
+    });
+    // Browsers pause animations of pages in the background, so do not wait for them forever.
+    await Promise.race([Promise.all(moves), delay(2 * SPREAD_MS)]);
+  }
+
   // The place of the card that was just placed: its middle on the screen and its width, or null.
   function placedPosition() {
     const box = cardElements.find(isPlacedCard)?.getBoundingClientRect();
@@ -196,7 +231,7 @@ export function createTimeline({ element, draw, describe }) {
 
   // The strip can be dragged with a finger or the mouse.
   function startDrag(event) {
-    if (dragging || event.button !== 0 || element.classList.contains('is-placing')) return;
+    if (dragging || locked || event.button !== 0 || element.classList.contains('is-placing')) return;
     const radians = angle * Math.PI / 180;
     const along = pointer => pointer.clientX * Math.cos(radians) + pointer.clientY * Math.sin(radians);
     const speed = event.pointerType === 'mouse' ? 1 : TOUCH_SPEED;
@@ -227,8 +262,8 @@ export function createTimeline({ element, draw, describe }) {
       window.removeEventListener('pointercancel', end);
       dragging = false;
       track.classList.remove('is-dragging');
-      // The timeline was drawn anew meanwhile.
-      if (element.classList.contains('is-placing')) return;
+      // The position was confirmed, or the timeline drawn anew, meanwhile.
+      if (locked || element.classList.contains('is-placing')) return;
       // Holding still before letting go is not a flick.
       const flick = moved && pointer.timeStamp - last.time < FLICK_MS ? velocity * FLICK_MS : 0;
       moveTo(slotAt(left + flick));
@@ -271,6 +306,8 @@ export function createTimeline({ element, draw, describe }) {
   return {
     element,
     render,
+    insert,
+    lock,
     step,
     slot: () => slot,
     placedPosition,
