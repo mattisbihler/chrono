@@ -15,7 +15,7 @@ const SCREENS = {
     await page.loadPlaylist();
     await page.click('@Card design', '@AI research', '@Song statistics', '@Show filters', '[data-card-data][value="earnings"]',
       '#cover-mode', '@Add your own datapoint', '@Copy batch research prompt');
-    await page.shown('#ai-years', '@Front of the cover card: Chrono Mock Mix');
+    await page.shown('#ai-years', '[data-role="card-preview"] canvas');
   },
   play: async page => {
     page.allowErrors(/Spotify playback request failed/);
@@ -63,3 +63,14 @@ for (const [name, openScreen] of Object.entries(SCREENS)) {
     }
   });
 }
+
+test('Screen: the top bar is as wide on every page of a large window', async page => {
+  await page.viewport(1440, 900);
+  const left = async path => {
+    await page.open(path);
+    return page.until(() => [...document.querySelectorAll('.back')].find(testing.isVisible)?.getBoundingClientRect().left);
+  };
+  const landing = await left('/');
+  assert.equal(await left('/play/#settings'), landing);
+  assert.equal(await left('/create/?new=1'), landing);
+});
