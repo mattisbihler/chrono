@@ -15,7 +15,7 @@ const SCREENS = {
     await page.loadPlaylist();
     await page.click('@Card design', '@AI research', '@Song statistics', '@Show filters', '[data-card-data][value="earnings"]',
       '#cover-mode', '@Add your own datapoint', '@Copy batch research prompt');
-    await page.shown('#ai-years', '@Front of the cover card: Chrono Mock Mix');
+    await page.shown('#ai-years', '[data-role="card-preview"] canvas');
   },
   play: async page => {
     page.allowErrors(/Spotify playback request failed/);

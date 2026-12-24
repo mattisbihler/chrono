@@ -239,7 +239,7 @@ test('Create: card options start off, change the previews and are kept', async p
   await page.open(SAVED);
   await page.click('@Card design');
   assert.equal(await options(), 'tttttfMonth');
-  await page.shown('@Show month and year on cards');
+  await page.shown('@Show month and year on cards', '[data-role="card-preview"] canvas');
   assert.deepEqual(await cornerColors(), Array(2).fill('255,255,255'));
 });
 
@@ -368,7 +368,7 @@ test('Create: two-sided, spaced and cover PDFs have mirrored backs and the right
   assert.ok(bottomRightStripeSamples(front).size > 1);
   assert.ok(bottomRightStripeSamples(back).size > 1);
   const instructionPixelsChanged = Array.from({ length: 25 }, (_, y) => Array.from({ length: 25 }, (_, x) =>
-    back(2 + x * 2, 2 + y * 2) !== backOneField(2 + x * 2, 2 + y * 2)
+    back(159.5 + x * 2, 2 + y * 2) !== backOneField(159.5 + x * 2, 2 + y * 2)
   ).filter(Boolean).length).reduce((sum, changed) => sum + changed, 0);
   assert.ok(instructionPixelsChanged > 10);
   // The ninth card is alone in the third row, with its QR code in the last column.
