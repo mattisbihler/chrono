@@ -1,6 +1,6 @@
 // Draws the cards of the playlist on a canvas, for the previews and the PDF.
 
-import { cardColors, fieldValue } from '../js/card-fields.js';
+import { CARD_COLORS, cardColors, fieldValue } from '../js/card-fields.js';
 import {
   drawBackBase, drawCoverBack, drawCoverFront, drawFront, PRINT_SPACING, readPalette
 } from '../js/card-renderer.js';
@@ -22,6 +22,7 @@ const COVER_STEPS = [
   { icon: 'flip', key: 'cover.check' },
   { icon: 'emoji_events', key: 'cover.win' }
 ];
+const COVER_FIELD_STEP = { icon: 'swap_vert', key: 'cover.chooseField', maxLines: 3 };
 
 // The print grid (section 6 of the project rules), in mm. Pure; check it from the console:
 // calcPrintGrid({ margin: 6, gap: 4 })
@@ -40,7 +41,10 @@ export async function loadCardIcons(errorMessage) {
   const fields = selectedFields();
   const icons = [
     ...(fields.length > 1 ? fields.map(field => field.icon) : []),
-    ...(state.settings.coverCard ? COVER_STEPS.map(step => step.icon) : [])
+    ...(state.settings.coverCard ? [
+      ...COVER_STEPS.map(step => step.icon),
+      ...(fields.length > 1 ? [COVER_FIELD_STEP.icon] : [])
+    ] : [])
   ];
   if (!icons.length) return;
   const fonts = await document.fonts.load('300 16px "Material Symbols Sharp"', icons.join(' ')).catch(() => []);
@@ -76,10 +80,12 @@ export function createCardPainter() {
   const fields = selectedFields();
   const playlistName = state.playlist.name;
   const coverColors = cardColors(null, monochrome, palette); // the first card color
+  const coverStripes = CARD_COLORS.map(color => color.value);
+  if (monochrome) coverStripes.splice(0, coverStripes.length, ...Array(CARD_COLORS.length).fill(palette.printForeground));
 
   function front(context, card, x, y, size) {
     if (card === COVER) {
-      drawCoverFront(context, { x, y, size, palette, colors: coverColors, title: playlistName || 'CHRONO' });
+      drawCoverFront(context, { x, y, size, palette, colors: coverColors, stripeColors: coverStripes, title: playlistName || 'CHRONO' });
       return;
     }
     drawFront(context, {
@@ -98,8 +104,12 @@ export function createCardPainter() {
     if (card === COVER) {
       drawCoverBack(context, {
         x, y, size, palette, iconColor, colors: coverColors,
+        stripeColors: coverStripes,
         heading: t('cover.heading'),
-        steps: COVER_STEPS.map(({ icon, key }) => ({ icon, text: t(key) }))
+        steps: [
+          ...COVER_STEPS,
+          ...(fields.length > 1 ? [COVER_FIELD_STEP] : [])
+        ].map(({ icon, key, fontSize, lineHeight, maxLines }) => ({ icon, text: t(key), fontSize, lineHeight, maxLines }))
       });
       return;
     }

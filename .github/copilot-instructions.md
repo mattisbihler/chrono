@@ -74,7 +74,7 @@ Card design:
 - The card-data selector controls which facts appear below the divider on card fronts: at most 8, the number that fits. The selection is saved with the cards in Supabase (`selected_data`), so the turned-over play card hides stored values that are not selected. Cards without a saved selection show every non-null value.
 - The user can add datapoints of their own, with a name and an icon from a fixed list, and delete them; deleting asks first when songs have values for it. They behave like the built-in datapoints (list fields, filters, card fronts, play card) but are never part of the AI prompt or JSON import. They are saved in Supabase (`custom_data`).
 - The site must keep working with a database on which the current `supabase/schema.sql` was not run yet. Custom datapoints then stay in the browser and the user is told so.
-- Cover adds one cover card as the first card of the PDF, with its own preview. Its front shows the playlist name inside the CHRONO logo frame, its back a very short how-to-play with icons, in the page language. Both sides use the first pastel color, or black and white.
+- Cover adds one cover card as the first card of the PDF. It is not shown in the on-screen card preview. Its front has a smaller playlist name and one CHRONO logo at the top, with no divider. Both sides have diagonal stripes in several pastel colors, with extra space between content and the edges. The back has a short how-to-play with icons in the page language; when multiple data fields are selected, it tells players to choose which field they will order by before the game. The text is smaller. Black-and-white mode keeps the stripes in grayscale.
 
 Dates and lookups:
 - Loading a playlist uses the Spotify album release dates. Original release dates (MusicBrainz first-release date of the matched recording) and word counts (LRCLIB) are never looked up automatically: a button beside the datapoint in "Show on card fronts" explains that existing values are replaced, asks for confirmation, and then shows a progress bar. Songs without a match keep their value.
@@ -238,7 +238,7 @@ The PDF is laid out in `create/pdf.js`. `calcPrintGrid({ margin, gap })` in `cre
 ### 7.6 Song cards
 
 - The layout is in section 2.5. `js/card-renderer.js` draws the cards on every page and in the PDF.
-- Background: one pastel color per card. Title and data are in `--bg`, the artist in `--card-artist` (Q2).
+- Background: one pastel color per song card. Title and data are in `--bg`, the artist in `--card-artist` (Q2). Cover cards use the separate striped design in section 2.4.
 - Icons are Material Symbols Sharp, unfilled, with a thin consistent weight, in the slate-blue icon color, without rounded or circular decoration around them: `calendar_today`, `schedule`, `search`, `play_arrow`, `album`, `leaderboard`, `lyrics` and `attach_money`, in that order. Custom datapoints follow in the order they were added, with an icon from `CUSTOM_DATA_ICONS` in `js/card-fields.js`.
 - Every icon must also be in the sorted `icon_names` list of the Google Fonts link of each page that uses it; card icons in those of create and play.
 - The values stay readable for screen readers through the label of the card.
