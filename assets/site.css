@@ -600,6 +600,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .play-card-seek::-webkit-slider-thumb { -webkit-appearance: none; width: var(--seek-thumb); height: var(--control-height-small); }
 .play-card-seek::-moz-range-thumb { width: var(--seek-thumb); height: var(--control-height-small); border: 0; background: transparent; }
 .play-card-seek::-moz-range-track { background: transparent; }
+.play-card:not(.is-flipped) .play-card-seek { visibility: hidden; }
 /* The card is light, so the outline is dark. */
 .play-card-seek:focus-visible { outline: var(--focus-outline-width) solid var(--bg); }
 .play-card-back .equalizer {

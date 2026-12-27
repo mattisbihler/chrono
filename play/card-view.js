@@ -151,7 +151,6 @@ export function createCardView({ onFlip, onSeek }) {
     cardElement.classList.toggle('is-flipped', flipped);
     backFace.setAttribute('aria-hidden', String(flipped));
     frontFace.setAttribute('aria-hidden', String(!flipped));
-    frontFace.inert = !flipped;
     const button = $('btn-flip');
     button.setAttribute('aria-pressed', String(flipped));
     setLabel(button, flipped ? 'play.turnBack' : 'play.turnOver');
