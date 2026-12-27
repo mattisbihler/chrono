@@ -81,6 +81,8 @@
   --aspect-square: 1;
   --overlay-layer: 1;
   --control-height: 52px;
+  --action-size: 64px;             /* the buttons below the card on the play page */
+  --action-icon-size: 32px;
   --control-height-small: 36px;
   --control-size-inline: 32px; /* filter chips and icon buttons inside a list */
   --icon-size: 24px;
@@ -110,13 +112,13 @@
   --card-preview-perspective: 900px;
 
   /* Game without printed cards (play page). The card leaves room for the top bar, controls and timeline. */
-  --game-card-size: clamp(140px, calc(var(--viewport-height) - 420px), min(70vw, 320px));
+  --game-card-size: clamp(140px, calc(var(--viewport-height) - 444px), min(70vw, 320px));
   /* Around the screen, the card is exactly in the middle, with the message above and the controls below. */
-  --game-table-card-size: clamp(120px, calc(100vmin - 2 * var(--timeline-table-height) - 150px), 260px);
-  --timeline-height: 144px;
-  --timeline-table-height: 176px; /* with the team name */
-  --timeline-card-size: 72px;   /* cards in the middle grow to 1.75 times this, see play/timeline.js */
-  --timeline-strip-height: 140px; /* with room for the frame of the placed card */
+  --game-table-card-size: clamp(120px, calc(100vmin - 2 * var(--timeline-table-height) - 162px), 260px);
+  --timeline-height: 156px;
+  --timeline-table-height: 188px; /* with the team name */
+  --timeline-card-size: 80px;   /* cards in the middle grow to 1.75 times this, see play/timeline.js */
+  --timeline-strip-height: 152px; /* with room for the frame of the placed card */
   --result-frame-width: 6px;
 
   /* Motion */
@@ -126,6 +128,7 @@
   --animation-duration: 700ms;
   --animation-result: 500ms;
   --confetti-duration: 2500ms;
+  --hint-duration: 900ms;
   --animation-delay-short: 180ms;
   --animation-delay-long: 360ms;
 }
@@ -138,6 +141,7 @@
     --card-preview-transition: 0s;
     --animation-duration: 0s;
     --animation-result: 0s;
+    --hint-duration: 0s;
   }
 }
 
@@ -152,8 +156,8 @@
     --landing-logo-size: 1.75rem;
     --fan-card-size: calc(var(--viewport-height) * 0.34);
     /* The square and the controls below it are centered together. */
-    --viewfinder-shift: calc((var(--control-height) + var(--space-4)) / 2);
-    --viewfinder-size: calc(var(--viewport-height) - 2 * var(--space-page) - var(--control-height) - var(--space-4));
+    --viewfinder-shift: calc((var(--action-size) + var(--space-4)) / 2);
+    --viewfinder-size: calc(var(--viewport-height) - 2 * var(--space-page) - var(--action-size) - var(--space-4));
     --game-card-size: calc(var(--viewport-height) - 2 * var(--space-page) - var(--timeline-height) - var(--space-5));
   }
 }
@@ -596,9 +600,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   pointer-events: auto;
 }
 .play-action {
-  width: var(--control-height);
-  height: var(--control-height);
-  min-height: var(--control-height);
+  width: var(--action-size);
+  height: var(--action-size);
+  min-height: var(--action-size);
   display: grid;
   place-items: center;
   padding: var(--space-0);
@@ -641,6 +645,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   line-height: var(--line-height-compact);
   text-align: center;
 }
+/* Label and field on one line keep the game setup short. */
+.settings-group.is-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+.settings-group.is-row .status { grid-column: 1 / -1; }
+.settings-group.is-row .status:empty { min-height: 0; margin-top: calc(-1 * var(--space-3)); }
 .clip-picker .settings-toggle span { font-weight: inherit; }
 .device-picker label, .language-picker label { grid-column: 1 / -1; font-weight: var(--font-weight-bold); }
 .clip-length label { color: var(--text-muted); font-size: var(--font-size-small); }
@@ -698,7 +706,7 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   transform: translateX(-50%);
 }
 .scanner-shell[data-view="play"] .play-message {
-  top: calc(50% - var(--viewfinder-shift) + var(--viewfinder-half-size) + var(--space-4) + var(--control-height) + var(--space-4));
+  top: calc(50% - var(--viewfinder-shift) + var(--viewfinder-half-size) + var(--space-4) + var(--action-size) + var(--space-4));
 }
 /* In play settings the message sits below the device picker. */
 .play-message-slot:empty, .play-message-slot:has(.status:empty) { display: none; }
@@ -766,6 +774,10 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .backup-links { display: grid; gap: var(--space-2); margin: var(--space-0); padding: var(--space-0); list-style: none; }
 .backup-links a { color: var(--text); overflow-wrap: anywhere; }
 
+.play-action .material-symbols-sharp { width: var(--action-icon-size); height: var(--action-icon-size); font-size: var(--action-icon-size); }
+/* What starts and stops the music stands out. */
+.play-action.play-control { border-color: var(--text); background: var(--text); color: var(--bg); }
+.play-action.play-control:hover { border-color: var(--border-hover); }
 /* Game without printed cards: the card and its controls, with a timeline below. */
 /* One row with all teams; the team whose turn it is stands out. Many teams scroll sideways. */
 .game-turn {
@@ -919,6 +931,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .timeline.is-arriving .timeline-card.is-new { visibility: hidden; animation: none; }
 @keyframes timeline-land { 35% { scale: 0.92; } }
+/* At the start of a game the cards sway once or twice: they can be dragged. */
+.timeline.is-hinting .timeline-card { animation: timeline-hint var(--hint-duration) ease-in-out var(--animation-delay-long) 2; }
+@keyframes timeline-hint { 25% { translate: calc(-1 * var(--space-6)); } 75% { translate: var(--space-6); } }
 /* The buttons are for the mouse; fingers drag the strip. */
 .timeline-step { display: none; }
 @media (any-hover: hover) and (any-pointer: fine) {
@@ -1177,9 +1192,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   padding: var(--space-0);
   display: grid;
   place-items: center;
-  border-color: var(--border);
-  background: transparent;
-  color: var(--text);
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
 }
 /* Play and Download sit together; the padding keeps the title centered against the Back button. */
 .create-toolbar-primary .toolbar-download + .toolbar-download { margin-left: var(--space-0); }

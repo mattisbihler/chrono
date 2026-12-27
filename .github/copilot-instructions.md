@@ -27,7 +27,8 @@ Each item is a decision the user made. Do not reverse it.
 - The turned-over front is drawn with the renderer shared with the create preview, from the Supabase card data. The back keeps the styling of the QR-card back, with the centered playing indicator instead of the QR code.
 - The normal/back-side view shows only the playback controls and the subtle playing indicator, never song details. The turned-over card shows only title, artist and non-null card stats; never show play or cover art.
 - Play and pause use Material Symbols Sharp (`play_arrow` and `pause`), centered horizontally and vertically in the button. The play icon has square corners and matches the pause icon in shape and visual weight. No icon has rounded corners.
-- The play button has a 1px `--border` outline, like the frame around the QR code.
+- The play button stands out: it is filled like a primary button, `--text` background with a `--bg` icon (issue #93).
+- The controls below the card are large (`--action-size`), so they are easy to tap.
 - The playing indicator uses the same pastel colors as the song cards. Card-data icons use the muted slate-blue color (section 7.6).
 - The back button on the create page uses the same component and styling as on the play page. The play page is the reference.
 - By default the website plays the songs itself with Spotify's Web Playback SDK and shows up in Spotify as the device Chrono. That is "This device", and it needs no Spotify app (issue #86).
@@ -49,7 +50,7 @@ Each item is a decision the user made. Do not reverse it.
 ### 2.3 Create page (playlist editor)
 
 Layout, top to bottom:
-- Top bar: Back (left), the name of the imported playlist, Play without cards and Download (right, in this order). Download is an icon-only square with the size and look of the Back button.
+- Top bar: Back (left), the name of the imported playlist, Play without cards and Download (right, in this order). Play without cards and Download are icon-only squares with the size of the Back button, filled with `--text`.
 - Three menus, collapsed by default: Card design (card options and card-data selection), AI research (prompt and JSON import) and Song statistics (distribution chart).
 - Card options, in this order and in two rows of three: Black & white, 2-sided, 1 artist, Spacing, Month, Cover.
 - The card-data selector is above the song list, with release year selected by default. After it come the prompt-batch selector and the "Copy batch research prompt" button.
@@ -129,6 +130,7 @@ AI research:
 - The setup asks for the number of players or teams (1 to 8), their names, the cards to win (10 by default) and one datapoint per game. Only datapoints selected in Card design that can be sorted are offered; the user's own ones only when all their values are numbers.
 - Every team has its own timeline, which starts with one random card that counts towards the cards to win. Teams take turns; each song is played once.
 - The game looks like the play page with a timeline at the bottom. The middle of the timeline is where the new card goes. Cards grow near the middle, like in the Apple dock. Timeline cards are large enough to read, also around the screen; the card in the middle of the screen leaves them the room. There are no indicators above the timeline.
+- At the start of a game the cards sway briefly, to show that the timeline can be dragged (not with reduced motion).
 - The timeline moves calmly: it follows a finger more slowly than one to one, and a flick moves it only a little further. With a mouse, buttons at both ends, the wheel and the arrow keys move it by one position. Phones that support it vibrate very briefly at each new position.
 - There is no button for turning over the card. A confirm button replaces Next card. Confirming turns the card over: a correct card gets a green frame, a wrong one a red frame; no text says so. The confirm button then becomes a Continue button. The timeline does not change while the card is turned over. Pressing Continue moves the cards aside (animated) for a correct card, then moves it from the middle into its place with a short, playful animation, or discards a wrong one, and starts the next song.
 - A timeline stays where its team left it. It does not go back to its middle when the next round starts.
@@ -137,7 +139,7 @@ AI research:
 - The first team with enough cards wins. When all songs are played, the team with the most cards wins.
 - The result page has no "Game over" title. It shows the winning team large, with one short and calm shower of pastel confetti (none with reduced motion).
 - Turning the phone over before playback and the play length also apply to games.
-- Names, cards to win and the timeline layout can be changed in the play settings during a game. The setting for showing all timelines is always visible, and explains itself when it is not available.
+- Names, cards to win and the timeline layout can be changed in the play settings during a game. The setting for showing all timelines is hidden where the screen is too small for it, such as on phones; elsewhere it explains itself when it is not available (issue #93).
 - On tablets, all timelines can be shown around the screen all the time: two teams opposite each other, up to four teams on four sides. The card is exactly in the middle of the screen and faces the team whose turn it is.
 
 ### 2.10 Export and import of saved data
@@ -227,7 +229,7 @@ The PDF is laid out in `create/pdf.js`. `calcPrintGrid({ margin, gap })` in `cre
 - Checkboxes: custom square. Unchecked: 1px `--border`. Checked: `--text` fill with a `--bg` checkmark.
 - Bar charts: 8px bars filled with `--text`, on a `--surface` track. The bar of an active filter is slate-blue.
 - List rows: compact height, separated by 1px `--border`.
-- Top bar: every button looks like the Back button (icon-only square, transparent background, 1px `--border`). A page title sits centered in the top bar and keeps its own styling. The landing page has no top-bar title.
+- Top bar: every button looks like the Back button (icon-only square, transparent background, 1px `--border`), except Play without cards and Download on the create page, which are filled like primary buttons to be found easily (issue #93). A page title sits centered in the top bar and keeps its own styling. The landing page has no top-bar title.
 
 ### 7.5 States and accessibility
 
