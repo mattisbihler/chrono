@@ -180,6 +180,12 @@ export function createTimeline({ element, draw, describe }) {
 
   const isPlacedCard = card => card.classList.contains('is-new');
 
+  // Sways the cards, to show that the strip can be dragged.
+  function hint() {
+    element.classList.add('is-hinting');
+  }
+  const endHint = () => element.classList.remove('is-hinting');
+
   function lock() {
     stopGlide();
     open = false;
@@ -296,6 +302,8 @@ export function createTimeline({ element, draw, describe }) {
 
   track.addEventListener('scroll', scheduleLayout, { passive: true });
   track.addEventListener('pointerdown', startDrag);
+  track.addEventListener('pointerdown', endHint);
+  track.addEventListener('animationend', endHint);
   track.addEventListener('wheel', handleWheel, { passive: false });
   track.addEventListener('keydown', handleKey);
   previousButton.addEventListener('click', () => step(-1));
@@ -308,6 +316,7 @@ export function createTimeline({ element, draw, describe }) {
     render,
     insert,
     lock,
+    hint,
     step,
     slot: () => slot,
     placedPosition,

@@ -55,6 +55,8 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
   let returnFocus = false;
   // Runs once the play view is shown again, see whenPlayVisible().
   let resumeTurn = null;
+  // A new game shows once that the timeline can be dragged.
+  let needsHint = false;
 
   const setup = createGameSetup({ savedGame, onStart: enterGame, onChange: changeOptions });
 
@@ -104,6 +106,7 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
 
   function enterGame(newGame) {
     game = newGame;
+    needsHint = game.teams.every(team => team.timeline.length === 1);
     save();
     setAddress('#game');
     setBackLinks(game.playlistId);
@@ -286,6 +289,8 @@ export function createGameMode({ cardView, messages, show, currentView, setAddre
     if (game !== turnGame || !isActive() || game.current !== current) return;
     cardElement.classList.remove('is-changing');
     setStep(THINKING);
+    if (needsHint) activeTimeline().hint();
+    needsHint = false;
     playCard(game.cards[current]);
   }
 

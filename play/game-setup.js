@@ -96,10 +96,11 @@ export function createGameSetup({ savedGame, onStart, onChange }) {
   function renderSidesOption() {
     const isPossible = nameInputs().length in SIDES;
     const isAvailable = isPossible && tabletScreen.matches;
+    // A phone has no room for it at all.
+    role('game-sides-group').hidden = !tabletScreen.matches;
     allSides.disabled = !isAvailable;
     allSides.parentElement.classList.toggle('is-disabled', !isAvailable);
-    role('game-sides-help').textContent = t(!isPossible ? 'game.allSidesUnavailable'
-      : isAvailable ? 'game.allSidesHelp' : 'game.allSidesTooSmall');
+    role('game-sides-help').textContent = t(isPossible ? 'game.allSidesHelp' : 'game.allSidesUnavailable');
   }
 
   function renderOptions(values) {

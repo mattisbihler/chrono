@@ -91,7 +91,7 @@
           <p class="settings-help" data-role="game-continue-text"></p>
           <button class="game-secondary" type="button" data-role="game-continue" data-i18n="game.continue">Continue game</button>
         </div>
-        <div class="settings-group game-field">
+        <div class="settings-group game-field is-row">
           <label for="game-team-count" data-i18n="game.teamCount">Players or teams</label>
           <select id="game-team-count" data-role="game-team-count"></select>
         </div>
@@ -104,13 +104,12 @@
                 <div class="game-name"><input type="text" maxlength="24" autocomplete="off"></div>
               </template>
             </div>
-            <div class="settings-group game-field">
+            <div class="settings-group game-field is-row">
               <label for="game-target" data-i18n="game.target">Cards to win</label>
               <input id="game-target" data-role="game-target" type="number" inputmode="numeric" min="2" max="100" step="1" value="10">
-              <p class="settings-help" data-i18n="game.targetHelp">The first card in each timeline counts.</p>
               <p class="status" data-role="game-options-status" role="status" aria-live="polite"></p>
             </div>
-            <div class="settings-group">
+            <div class="settings-group" data-role="game-sides-group">
               <label class="settings-toggle">
                 <input data-role="game-all-sides" type="checkbox">
                 <span data-i18n="game.allSides">Show all timelines around the screen</span>
