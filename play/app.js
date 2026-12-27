@@ -99,7 +99,8 @@ const scanner = createScanner({
   video: $('video'),
   canvas: $('canvas'),
   onCode: handleCode,
-  onError: key => { if (!hasSignInProblem) showOnScanner(key); }
+  onError: showCameraProblem,
+  onReady: () => messages.clear('camera')
 });
 const web = createWebPlayer({ loadSdk, getToken: () => auth.getToken(), request });
 const devices = createDevices({ request, web, choice: savedDevice() });
@@ -179,6 +180,7 @@ function openSettings() {
   // A card that was just scanned does not open over the settings.
   if (scanner.isRunning()) newTask();
   scanner.stop();
+  messages.clear('camera');
   viewAfterSettings = currentView();
   show('settings');
   void settings.refreshDevices({ silent: true });
@@ -215,6 +217,13 @@ function openScanner(problem = null, { isSignInProblem = false } = {}) {
 function showOnScanner(key) {
   messages.clear();
   messages.show('page', key);
+}
+
+// A tap lets the browser ask for the camera again.
+function showCameraProblem(key) {
+  if (hasSignInProblem) return;
+  messages.clear();
+  messages.show('camera', key, { action: { key: 'scanner.retry', run: () => void scanner.start() } });
 }
 
 // ---------- Problems with Spotify ----------
@@ -369,7 +378,7 @@ async function playSong(trackId, card = null) {
     signInAgain();
     return;
   }
-  messages.clear('connection', 'playback', 'page');
+  messages.clear('connection', 'playback', 'camera', 'page');
   if (!card) cardView.clear();
   cardView.setFlipped(false);
   const keepCard = () => { if (card?.id && !game.isActive()) setAddress(`?id=${card.id}`); };

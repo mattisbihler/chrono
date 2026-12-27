@@ -72,6 +72,31 @@ test('Play: explains unknown cards, a missing camera, database and Premium', asy
   }
 });
 
+test('Play: a camera that was refused or taken away can be allowed again', async page => {
+  await page.open('/play/?mock=nocamera');
+  await page.see('Camera access is unavailable.', '#message');
+  await page.click('@Try again'); // still refused
+  await page.see('Camera access is unavailable.', '#message');
+  await page.eval(() => sessionStorage.removeItem('chrono.mock.scenario'));
+  await page.open('/play/?mockcam=nonsense&mock=nocamera');
+  await page.shown('@Try again');
+  await page.beforeLoad(() => {
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = wanted => (wanted.name === 'camera' ? Promise.resolve({ state: 'denied' }) : query(wanted));
+  });
+  await page.open('/play/?mock=nocamera');
+  await page.see('The camera is blocked.', '#message');
+  await page.open('/play/?mock=ok&mockcam=nonsense');
+  await page.until(() => document.getElementById('video').srcObject);
+  await page.eval(() => {
+    const [track] = document.getElementById('video').srcObject.getVideoTracks();
+    window.oldStream = document.getElementById('video').srcObject;
+    track.stop();
+    track.dispatchEvent(new Event('ended'));
+  });
+  await page.until(() => document.getElementById('video').srcObject && document.getElementById('video').srcObject !== window.oldStream);
+});
+
 test('Play: without a connection to Spotify it says so, and Play tries again', async page => {
   expectPlaybackErrors(page);
   await page.open(`${CARD}&mock=sdkfail`);
