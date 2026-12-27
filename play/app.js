@@ -94,7 +94,7 @@ const auth = createAuth({
 const request = createSpotifyApi(auth);
 const cardsApi = createCardsApi(supabase);
 const messages = createMessages();
-const cardView = createCardView({ onFlip: animateProgress });
+const cardView = createCardView({ onFlip: renderTurned, onSeek: seekTo });
 const scanner = createScanner({
   video: $('video'),
   canvas: $('canvas'),
@@ -155,7 +155,7 @@ function show(view) {
   main.dataset.view = view;
   messages.place(view === 'settings' ? role('settings-message-slot') : game.isActive() ? role('game-message-slot') : null);
   game.shown(view);
-  animateProgress();
+  renderTurned();
   // The focused control disappeared: go on at the start of the new view.
   if (!focused?.closest('[hidden]')) return;
   if (!hasTopBar) role(focused === settingsLink ? 'play-settings-back' : 'game-back', views[view])?.focus();
@@ -520,7 +520,35 @@ function renderPlayer() {
   // No message about the connection while the song plays.
   if (isPlaying) messages.clear('connection');
   keepScreenOn(isPlaying);
+  renderTurned();
+}
+
+// What only the turned-over card has: the progress, and the rest of a song that is cut off.
+function renderTurned() {
+  $('btn-whole').hidden = !(cardView.isFlipped() && player.isLimited());
   animateProgress();
+}
+
+async function seekTo(share) {
+  messages.clear('playback');
+  try {
+    await player.seek(share);
+  } catch (error) {
+    showPlaybackError(error);
+  }
+  animateProgress();
+}
+
+// Whoever turned the card over knows the song, so it goes on without waiting for the phone.
+async function playWholeSong() {
+  messages.clear('connection', 'playback', 'page');
+  // The button goes away with the play length.
+  if (document.activeElement === $('btn-whole')) pauseButton.focus();
+  try {
+    await player.playWhole();
+  } catch (error) {
+    showPlaybackError(error);
+  }
 }
 
 // The marker on the turned-over card shows the progress. It only moves while it can be seen.
@@ -560,6 +588,7 @@ function bindEvents() {
   document.addEventListener('click', () => devices.activate(), { capture: true });
   pauseButton.addEventListener('click', () => togglePlayback());
   $('btn-next').addEventListener('click', nextCard);
+  $('btn-whole').addEventListener('click', playWholeSong);
   $('btn-flip').addEventListener('click', () => cardView.setFlipped(!cardView.isFlipped()));
   window.addEventListener('chrono:languagechange', renderPlayer);
   // popstate too: hashchange does not come when the other address belongs to another card.

@@ -151,6 +151,7 @@ export function createWebPlayer({ loadSdk, getToken, request }) {
     play,
     pause: () => command(player => player.pause()),
     resume: () => command(player => player.resume()),
+    seek: positionMs => command(player => player.seek(Math.round(positionMs))),
     state: async () => toReport(await command(player => player.getCurrentState())),
     // Browsers on phones only play sound after a tap. Call this in every one, before anything is awaited.
     activate() {

@@ -55,13 +55,14 @@ export function drawSmallFront(canvas, card, entryId, cssSize) {
   drawFront(canvas.getContext('2d'), { ...frontContent(card, entries), size });
 }
 
-// onFlip(): the card was turned.
-export function createCardView({ onFlip }) {
+// onFlip(): the card was turned. onSeek(share): the marker on the divider was moved there, 0 to 1.
+export function createCardView({ onFlip, onSeek }) {
   const cardElement = role('play-card');
   const backFace = role('play-card-back');
   const frontFace = role('play-card-front');
   const frontCanvas = role('play-card-front-render');
   const backCanvas = role('play-card-back-render');
+  const slider = role('play-card-seek');
 
   let shownCard = null;
   let front = null;
@@ -74,7 +75,13 @@ export function createCardView({ onFlip }) {
     if (!front) return;
     // Without the font, the canvas would show the names of the icons as text.
     const entries = hasIconFont ? front.entries : front.entries.map(entry => ({ ...entry, icon: '' }));
-    drawFront(frontCanvas.getContext('2d'), { ...front, entries, markerPosition: progress });
+    const divider = drawFront(frontCanvas.getContext('2d'), { ...front, entries, markerPosition: progress });
+    slider.hidden = !divider;
+    if (!divider) return;
+    slider.value = String(progress);
+    // The slider lies on the divider.
+    cardElement.style.setProperty('--seek-x', `${divider.x * 100}%`);
+    cardElement.style.setProperty('--seek-y', `${divider.y * 100}%`);
   }
 
   function drawBack() {
@@ -98,6 +105,7 @@ export function createCardView({ onFlip }) {
   function render(card) {
     const entries = cardStats(card);
     shownCard = card;
+    isSeeking = false;
     front = { ...frontContent(card, entries), size: resize(frontCanvas, pixelsForMillimeters(CARD_SIZE_MM)) };
     labelFront();
     drawProgress(0);
@@ -109,6 +117,7 @@ export function createCardView({ onFlip }) {
   function clear() {
     shownCard = null;
     front = null;
+    slider.hidden = true;
     frontCanvas.getContext('2d').clearRect(0, 0, frontCanvas.width, frontCanvas.height);
     frontCanvas.setAttribute('aria-label', t('play.cardFront'));
     drawBack();
@@ -125,6 +134,17 @@ export function createCardView({ onFlip }) {
   }
   window.addEventListener('chrono:languagechange', labelFront);
 
+  // While the marker is held, it follows the finger and not the song.
+  let isSeeking = false;
+  slider.addEventListener('input', () => {
+    isSeeking = true;
+    drawProgress(Number(slider.value));
+  });
+  slider.addEventListener('change', () => {
+    isSeeking = false;
+    onSeek(Number(slider.value));
+  });
+
   const isFlipped = () => cardElement.classList.contains('is-flipped');
 
   function setFlipped(flipped) {
@@ -137,5 +157,7 @@ export function createCardView({ onFlip }) {
     onFlip();
   }
 
-  return { render, clear, drawProgress, setFlipped, isFlipped, hasMarker: () => Boolean(front?.entries.length) };
+  const showProgress = position => { if (!isSeeking) drawProgress(position); };
+
+  return { render, clear, drawProgress: showProgress, setFlipped, isFlipped, hasMarker: () => Boolean(front?.entries.length) };
 }

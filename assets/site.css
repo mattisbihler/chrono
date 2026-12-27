@@ -107,6 +107,7 @@
   --viewfinder-shift: 0px; /* how far the square sits above the middle of the screen */
   --qr-frame-size: 60.2%;
   --card-preview-max-size: 320px;
+  --seek-thumb: 24px;
   --card-preview-perspective: 900px;
 
   /* Game without printed cards (play page). The card leaves room for the top bar, controls and timeline. */
@@ -579,6 +580,29 @@ button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 }
 .play-card-back { padding: var(--space-0); background: var(--qr-background); }
 .play-card-render { display: block; width: var(--full-size); height: var(--full-size); }
+/* An invisible slider on the divider: the marker drawn on the card is its thumb. */
+.play-card-seek {
+  position: absolute;
+  top: var(--seek-y);
+  left: calc(var(--seek-x) - var(--seek-thumb) / 2);
+  width: calc(var(--full-size) - 2 * var(--seek-x) + var(--seek-thumb));
+  height: var(--control-height-small);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  border: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  touch-action: none;
+  transform: translateY(-50%);
+}
+.play-card-seek::-webkit-slider-thumb { -webkit-appearance: none; width: var(--seek-thumb); height: var(--control-height-small); }
+.play-card-seek::-moz-range-thumb { width: var(--seek-thumb); height: var(--control-height-small); border: 0; background: transparent; }
+.play-card-seek::-moz-range-track { background: transparent; }
+.play-card:not(.is-flipped) .play-card-seek { visibility: hidden; }
+/* The card is light, so the outline is dark. */
+.play-card-seek:focus-visible { outline: var(--focus-outline-width) solid var(--bg); }
 .play-card-back .equalizer {
   position: absolute;
   top: 50%;

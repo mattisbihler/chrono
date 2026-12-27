@@ -22,7 +22,7 @@ Each item is a decision the user made. Do not reverse it.
 
 ### 2.1 Scanner and playback (play page)
 
-- After scanning, a distinct card preview replaces the camera square, in the same square. Its back shows the playing indicator instead of a QR code; its turned-over side shows the title, the artist and the card's selected, non-null card stats. Below it are square icon-only controls for turning over the card, play/pause and next card.
+- After scanning, a distinct card preview replaces the camera square, in the same square. Its back shows the playing indicator instead of a QR code; its turned-over side shows the title, the artist and the card's selected, non-null card stats. Below it are square icon-only controls for turning over the card, play/pause and next card. While the card is turned over and a play length cuts the song off, one more control plays the whole song (issue #91). On the turned-over card, the marker on the divider can be moved to another place in the song, which also lifts the play length for that song (issue #92).
 - The camera viewfinder and the card preview are at the same screen position. The inner square of the viewfinder matches the square around the playing indicator.
 - The turned-over front is drawn with the renderer shared with the create preview, from the Supabase card data. The back keeps the styling of the QR-card back, with the centered playing indicator instead of the QR code.
 - The normal/back-side view shows only the playback controls and the subtle playing indicator, never song details. The turned-over card shows only title, artist and non-null card stats; never show play or cover art.
