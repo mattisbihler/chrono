@@ -93,6 +93,8 @@ const STRINGS = {
 
     'scanner.decoderError': 'QR scanner failed to load.',
     'scanner.cameraError': 'Camera access is unavailable.',
+    'scanner.cameraBlocked': 'The camera is blocked. Allow it for this page in your browser settings, then try again.',
+    'scanner.retry': 'Try again',
 
     'fix.title': 'Fix card',
     'fix.open': 'Fix card',
@@ -515,6 +517,8 @@ const STRINGS = {
 
     'scanner.decoderError': 'Der QR-Scanner konnte nicht geladen werden.',
     'scanner.cameraError': 'Kein Zugriff auf die Kamera.',
+    'scanner.cameraBlocked': 'Die Kamera ist blockiert. Erlaube sie für diese Seite in den Browser-Einstellungen und versuche es erneut.',
+    'scanner.retry': 'Erneut versuchen',
 
     'fix.title': 'Karte reparieren',
     'fix.open': 'Karte reparieren',

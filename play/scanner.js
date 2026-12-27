@@ -16,6 +16,7 @@ const JSQR_URL = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
 // Translation keys, for onError.
 const DECODER_ERROR = 'scanner.decoderError';
 const CAMERA_ERROR = 'scanner.cameraError';
+const CAMERA_BLOCKED = 'scanner.cameraBlocked';
 const CAMERA_CONSTRAINTS = {
   video: {
     facingMode: { ideal: 'environment' },
@@ -65,6 +66,11 @@ function keepFocusing(stream) {
   }
 }
 
+// A blocked camera is not asked for again by the browser, only its settings can change that. Not every
+// browser can tell.
+const isBlocked = () => navigator.permissions?.query({ name: 'camera' })
+  .then(({ state }) => state === 'denied', () => false) ?? Promise.resolve(false);
+
 // Resolves once the video shows frames of a size that no longer changes.
 async function pictureSettled(video) {
   const started = performance.now();
@@ -84,14 +90,18 @@ async function pictureSettled(video) {
 
 // onCode(text) is called for every decoded QR code while the scanner runs.
 // onError(key) receives the translation key of the problem when scanning fails. The camera is off then.
-export function createScanner({ video, canvas, onCode, onError }) {
+// onReady(): the camera runs.
+export function createScanner({ video, canvas, onCode, onError, onReady }) {
   const viewfinder = video.parentElement;
   let stream = null;
   // Bumped on every start and stop, so work from an older run can tell it is stale.
   let runId = 0;
+  // The last start did not work.
+  let hasFailed = false;
 
   function stop() {
     runId += 1;
+    hasFailed = false;
     viewfinder.classList.remove('is-ready');
     if (stream) {
       stopTracks(stream);
@@ -114,8 +124,16 @@ export function createScanner({ video, canvas, onCode, onError }) {
         if (camera.status === 'fulfilled') stopTracks(camera.value);
         return false;
       }
-      if (camera.status === 'rejected') throw new Error(CAMERA_ERROR);
+      if (camera.status === 'rejected') {
+        const blocked = await isBlocked();
+        if (id !== runId) return false;
+        throw new Error(blocked ? CAMERA_BLOCKED : CAMERA_ERROR);
+      }
       stream = camera.value;
+      // The browser can take the camera away while it runs, for example when the permission ends.
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (id === runId && !document.hidden) void start();
+      });
       keepFocusing(stream);
       if (decoder.status === 'rejected') throw decoder.reason;
 
@@ -128,11 +146,14 @@ export function createScanner({ video, canvas, onCode, onError }) {
       });
       const state = { id, native: Boolean(nativeDetector), decoder: decoder.value, lastScan: 0, middle: false };
       requestAnimationFrame(() => tick(state));
+      onReady();
       return true;
     } catch (error) {
       if (id !== runId) return false;
       stop();
-      onError(error.message === DECODER_ERROR ? DECODER_ERROR : CAMERA_ERROR);
+      hasFailed = true;
+      const known = [DECODER_ERROR, CAMERA_BLOCKED];
+      onError(known.includes(error.message) ? error.message : CAMERA_ERROR);
       return false;
     }
   }
@@ -181,6 +202,7 @@ export function createScanner({ video, canvas, onCode, onError }) {
         if (state.id !== runId) return;
         if (error.message === DECODER_ERROR) {
           stop();
+          hasFailed = true;
           onError(DECODER_ERROR);
           return;
         }
@@ -194,7 +216,9 @@ export function createScanner({ video, canvas, onCode, onError }) {
   }
 
   // iPhones can end or freeze the camera while the page is in the background.
+  // A camera that failed is tried again too: it may have been allowed meanwhile.
   function revive() {
+    if (hasFailed) void start();
     if (!stream) return;
     const [track] = stream.getVideoTracks();
     if (track?.readyState !== 'live' || video.paused) void start();
