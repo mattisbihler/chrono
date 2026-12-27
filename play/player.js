@@ -34,6 +34,8 @@ const NO_SONG = {
   // The song did not start because there was no connection. It starts again when the user comes back to
   // the page.
   retryOnReturn: false,
+  // The whole song was asked for: the play length does not count for it.
+  isWhole: false,
   // The play length is over, and whether Spotify refused to stop the song then.
   clipEnded: false,
   clipStopFailed: false
@@ -79,7 +81,8 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
 
   const setPosition = (ms, durationMs = progress.durationMs) => { progress = { ms, durationMs, at: performance.now() }; };
   const isSongOver = () => progress.durationMs > 0 && position() >= progress.durationMs - SONG_END_MS;
-  const isClipOver = () => clipMs > 0 && (state.clipEnded || position() >= clipMs);
+  const playLength = () => (state.isWhole ? 0 : clipMs);
+  const isClipOver = () => playLength() > 0 && (state.clipEnded || position() >= playLength());
   const shouldPlay = () => state.phase === 'playing' && !isSongOver() && !isClipOver();
   const isSounding = () => ['starting', 'playing', 'resuming'].includes(state.phase);
   // A connection error is shown. It only ends when the song plays.
@@ -111,8 +114,8 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
 
   function updateClipTimer() {
     clearTimeout(clipTimer);
-    if (!clipMs || state.phase !== 'playing' || !state.confirmed || state.clipStopFailed) return;
-    clipTimer = setTimeout(endClip, Math.max(0, clipMs - position()));
+    if (!playLength() || state.phase !== 'playing' || !state.confirmed || state.clipStopFailed) return;
+    clipTimer = setTimeout(endClip, Math.max(0, playLength() - position()));
   }
 
   async function endClip() {
@@ -219,7 +222,7 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
     stopPolling();
     unwantedUntil = 0;
     setPosition(positionMs);
-    change({ ...NO_SONG, uri: state.uri, phase: 'starting' });
+    change({ ...NO_SONG, uri: state.uri, isWhole: state.isWhole, phase: 'starting' });
     try {
       if (!await sendPlay(isCurrent)) return false;
     } catch (error) {
@@ -269,6 +272,12 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
     if (!state.uri || !['idle', 'paused'].includes(state.phase)) return false;
     if (state.phase === 'paused' && !isClipOver()) return resume();
     return start(isClipOver() || isSongOver() ? 0 : progress.ms);
+  }
+
+  // Lifts the play length for this song, and goes on where it stopped.
+  async function playWhole() {
+    change({ isWhole: true, clipEnded: false });
+    return play();
   }
 
   // ---------- Changing the song ----------
@@ -393,8 +402,10 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
   };
 
   return {
-    load, start, play, pause, stop, move, sync, setClipLength,
+    load, start, play, playWhole, pause, stop, move, sync, setClipLength,
     state: () => state,
+    // The play length still counts for the current song.
+    isLimited: () => Boolean(state.uri) && playLength() > 0,
     // Share of the song that was played, 0 to 1.
     progress: () => (progress.durationMs > 0 ? Math.max(0, Math.min(1, position() / progress.durationMs)) : 0)
   };

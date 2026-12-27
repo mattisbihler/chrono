@@ -87,3 +87,4 @@ One line per decision by the user, oldest first. New entries go at the end; how 
 - 2026-12-24: Use the same wide top bar on every page, and two columns for play settings and game setup in wide windows (issue #78).
 - 2026-12-24: Play songs in the page with Spotify's Web Playback SDK instead of controlling the Spotify app, without a device choice (issue #86).
 - 2026-12-24: Start music without a "press play" message. The play settings can again choose another Spotify device besides This device, which stays the default: only devices that Spotify currently has, no Automatic (pull request #87).
+- 2026-12-27: After turning a card over, offer to play the whole song when a play length cuts it off (issue #91).

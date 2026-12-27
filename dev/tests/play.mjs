@@ -285,6 +285,23 @@ test('Settings: a play length stops the song, and Play starts it again', async p
   assert.doesNotMatch((await plays(page))[1].body, /position_ms/);
 });
 
+test('Settings: the turned-over card offers the whole song after a play length', async page => {
+  await page.open('/play/#settings');
+  await page.click('@Whole song');
+  await page.fill({ '@Seconds to play': '1' });
+  await page.open(CARD);
+  await page.see('Time is up.');
+  await page.hidden('@Play whole song'); // only on the turned-over card
+  await page.click('@Turn over card', '@Play whole song');
+  await page.shown('@Pause');
+  await page.hidden('@Play whole song');
+  assert.equal(await page.get('#message', 'textContent'), '');
+  assert.ok(JSON.parse((await plays(page))[0].body).uris, 'no song was sent');
+  await new Promise(done => setTimeout(done, 1500));
+  await page.shown('@Pause'); // the play length does not stop it again
+  assert.equal((await plays(page)).length, 1); // it went on instead of starting over
+});
+
 test('Settings: full screen comes back with the next tap, and leaving it turns the setting off', async page => {
   await page.open('/play/#settings');
   await page.shown('#play-settings');

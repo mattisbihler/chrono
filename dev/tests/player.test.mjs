@@ -341,3 +341,17 @@ test('another device: one that stays away is told, and there is nothing to pause
   assert.equal(spotify.commands.filter(name => name === 'play').length, 5);
   await devices.pause();
 });
+
+test('the whole song goes on after the play length, only for this song', async () => {
+  const { player, seen, phase } = setup();
+  player.setClipLength(5);
+  player.load(SONG);
+  await done(player.start());
+  await pass(6000);
+  assert.deepEqual([phase(), seen.clipEnds, player.isLimited()], ['paused', 1, true]);
+  await done(player.playWhole());
+  await pass(10_000);
+  assert.deepEqual([phase(), seen.clipEnds, player.isLimited()], ['playing', 1, false]);
+  player.load(NEXT_SONG);
+  assert.equal(player.isLimited(), true);
+});
