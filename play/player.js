@@ -280,6 +280,28 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
     return play();
   }
 
+  // Goes to this share of the song, 0 to 1. Whoever does that wants to hear more than the play length.
+  async function seek(share) {
+    if (!['playing', 'paused'].includes(state.phase) || !progress.durationMs) return false;
+    const isCurrent = newCommand();
+    const back = position();
+    // Not the very end: the song would be over at once.
+    const ms = Math.max(0, Math.min(progress.durationMs - 1000, share * progress.durationMs));
+    setPosition(ms);
+    change({ isWhole: true, clipEnded: false });
+    try {
+      await enqueue(() => web.seek(ms));
+    } catch (error) {
+      if (!isCurrent()) return false;
+      setPosition(back);
+      change({});
+      throw error;
+    } finally {
+      if (isCurrent()) followPlayback();
+    }
+    return isCurrent();
+  }
+
   // ---------- Changing the song ----------
 
   // Whatever the player has now belongs to the song before.
@@ -402,7 +424,7 @@ export function createPlayer({ request, web, onChange, onError, onRecover, onCli
   };
 
   return {
-    load, start, play, playWhole, pause, stop, move, sync, setClipLength,
+    load, start, play, playWhole, seek, pause, stop, move, sync, setClipLength,
     state: () => state,
     // The play length still counts for the current song.
     isLimited: () => Boolean(state.uri) && playLength() > 0,

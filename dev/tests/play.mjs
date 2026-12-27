@@ -302,6 +302,40 @@ test('Settings: the turned-over card offers the whole song after a play length',
   assert.equal((await plays(page)).length, 1); // it went on instead of starting over
 });
 
+test('Play: the marker on the turned-over card moves to another place in the song', async page => {
+  const slide = share => page.eval(value => {
+    const slider = document.querySelector('[data-role="play-card-seek"]');
+    slider.value = value;
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+  }, share);
+  const position = () => page.eval(() => Number(document.querySelector('[data-role="play-card-seek"]').value));
+  await page.open(CARD);
+  await musicShown(page);
+  assert.doesNotMatch(await names(page), /Position in the song/); // not on the back
+  await page.click('@Turn over card');
+  await page.shown('@Position in the song');
+  await slide(0.5);
+  await new Promise(done => setTimeout(done, 3000)); // the player is read again
+  assert.ok(await position() >= 0.5);
+  await page.click('@Pause');
+  await slide(0.1);
+  await new Promise(done => setTimeout(done, 3000));
+  assert.ok(Math.abs(await position() - 0.1) < 0.02);
+  await page.shown('@Play');
+  await page.open('/play/#settings');
+  await page.shown('#play-settings');
+  await page.eval(() => localStorage.setItem('chrono.playDevice', 'mock-speaker'));
+  await page.open(CARD);
+  await musicShown(page);
+  await page.click('@Turn over card');
+  // A speaker says a little later how long the song is.
+  await page.until(() => testing.requests.some(({ url }) => url.endsWith('/me/player?market=from_token')));
+  await new Promise(done => setTimeout(done, 500));
+  await slide(0.5);
+  await page.until(() => testing.requests.some(({ url }) => url.includes('/me/player/seek?position_ms=1')));
+});
+
 test('Settings: full screen comes back with the next tap, and leaving it turns the setting off', async page => {
   await page.open('/play/#settings');
   await page.shown('#play-settings');

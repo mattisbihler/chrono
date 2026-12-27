@@ -94,7 +94,7 @@ const auth = createAuth({
 const request = createSpotifyApi(auth);
 const cardsApi = createCardsApi(supabase);
 const messages = createMessages();
-const cardView = createCardView({ onFlip: renderTurned });
+const cardView = createCardView({ onFlip: renderTurned, onSeek: seekTo });
 const scanner = createScanner({
   video: $('video'),
   canvas: $('canvas'),
@@ -526,6 +526,16 @@ function renderPlayer() {
 // What only the turned-over card has: the progress, and the rest of a song that is cut off.
 function renderTurned() {
   $('btn-whole').hidden = !(cardView.isFlipped() && player.isLimited());
+  animateProgress();
+}
+
+async function seekTo(share) {
+  messages.clear('playback');
+  try {
+    await player.seek(share);
+  } catch (error) {
+    showPlaybackError(error);
+  }
   animateProgress();
 }
 

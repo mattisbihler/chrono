@@ -61,6 +61,12 @@ export function createDevices({ request, web, choice }) {
     return false;
   }
 
+  // Without a song sent there, this would move in whatever the device had last.
+  async function seekElsewhere(positionMs) {
+    if (!sent) return;
+    await request(`/me/player/seek?position_ms=${Math.round(positionMs)}&device_id=${encodeURIComponent(chosen)}`, { method: 'PUT' });
+  }
+
   async function pauseElsewhere() {
     try {
       await send('pause');
@@ -105,6 +111,7 @@ export function createDevices({ request, web, choice }) {
     pause: () => (isOwn() ? web.pause() : pauseElsewhere()),
     // Without a song sent there, going on would play whatever the device had last.
     resume: async () => (isOwn() ? web.resume() : sent && send('play')),
+    seek: positionMs => (isOwn() ? web.seek(positionMs) : seekElsewhere(positionMs)),
     state: () => (isOwn() ? web.state() : stateElsewhere()),
     activate: () => web.activate()
   });

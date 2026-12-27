@@ -355,3 +355,17 @@ test('the whole song goes on after the play length, only for this song', async (
   player.load(NEXT_SONG);
   assert.equal(player.isLimited(), true);
 });
+
+test('seeking moves in the song and lifts the play length', async () => {
+  const { player, web, seen, phase } = setup();
+  const sought = [];
+  web.seek = async ms => { sought.push(ms); };
+  player.setClipLength(5);
+  player.load(SONG);
+  await done(player.start());
+  await done(player.seek(0.5));
+  await pass(10_000);
+  assert.deepEqual([sought, phase(), seen.clipEnds, player.isLimited()], [[100_000], 'playing', 0, false]);
+  player.load(NEXT_SONG);
+  assert.equal(await player.seek(0.5), false);
+});

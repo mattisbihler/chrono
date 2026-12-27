@@ -38,8 +38,9 @@
               <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
           </div>
-          <div class="play-card-face play-card-front" data-role="play-card-front" aria-hidden="true">
+          <div class="play-card-face play-card-front" data-role="play-card-front" aria-hidden="true" inert>
             <canvas class="play-card-render" data-role="play-card-front-render" role="img" aria-label="Chrono song card" data-i18n-aria-label="play.cardFront"></canvas>
+            <input class="play-card-seek" data-role="play-card-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position in the song" data-i18n-aria-label="play.seek" hidden>
           </div>
         </div>
         <span class="play-card-result material-symbols-sharp" aria-hidden="true"></span>

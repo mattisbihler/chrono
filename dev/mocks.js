@@ -277,6 +277,10 @@
     player.progressMs = progress();
     player.isPlaying = false;
   };
+  const seekPlayer = ms => {
+    player.progressMs = ms;
+    player.startedAt = Date.now();
+  };
   const resumePlayer = () => {
     if (!player.item) return;
     if (progress() >= player.item.duration_ms) player.progressMs = 0;
@@ -360,6 +364,11 @@
       resumePlayer();
       stateChanged();
     }
+
+    async seek(ms) {
+      seekPlayer(ms);
+      stateChanged();
+    }
   }
 
   const throttled = new Set();
@@ -435,6 +444,11 @@
     if (method === 'PUT' && path === '/me/player/pause') {
       if (!findDevice(url.searchParams.get('device_id'))) return spotifyError(404, 'Device not found');
       pausePlayer();
+      return new Response(null, { status: 204 });
+    }
+    if (method === 'PUT' && path === '/me/player/seek') {
+      if (!findDevice(url.searchParams.get('device_id'))) return spotifyError(404, 'Device not found');
+      seekPlayer(Number(url.searchParams.get('position_ms')));
       return new Response(null, { status: 204 });
     }
     if (method === 'PUT' && path === '/me/player/play') {

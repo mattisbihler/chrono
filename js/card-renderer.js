@@ -197,8 +197,9 @@ function onReferenceCard(context, x, y, size, draw) {
   context.save();
   context.translate(x, y);
   context.scale(size / REFERENCE_SIZE, size / REFERENCE_SIZE);
-  draw(REFERENCE_SIZE);
+  const result = draw(REFERENCE_SIZE);
   context.restore();
+  return result;
 }
 
 // Title and artist styles with font size and line height for this many values.
@@ -265,8 +266,9 @@ function frontLayout({ size, title, titleLineCount, artistLineCount, entryCount,
   return { titleTop, artistTop: titleTop + titleHeight + gap, footerTop, statCenterY: null };
 }
 
+// Returns where the divider is, as shares of the card: { x, y } of its left end. Null without values.
 export function drawFront(context, { x, y, size, ...content }) {
-  onReferenceCard(context, x, y, size, referenceSize => drawFrontContent(context, referenceSize, content));
+  return onReferenceCard(context, x, y, size, referenceSize => drawFrontContent(context, referenceSize, content));
 }
 
 function drawFrontContent(context, size, {
@@ -316,7 +318,7 @@ function drawFrontContent(context, size, {
   artistLines.forEach((text, index) => context.fillText(text, centerX, artistTop + artistStyle.lineHeight * (index + 0.5)));
   context.globalAlpha = 1;
 
-  if (!entries.length) return;
+  if (!entries.length) return null;
 
   // Divider with the small square marker (playback progress on the play page).
   context.strokeStyle = colors.foreground;
@@ -353,6 +355,8 @@ function drawFrontContent(context, size, {
     drawDataIcon(context, icon, left, rowCenter, iconColor);
     context.fillText(valueText, left + stats.iconSize + stats.iconGap, rowCenter + valueBaselineOffset);
   });
+
+  return { x: insetX / size, y: (footerTop + divider.lineY) / size };
 }
 
 function drawCoverStripes(context, size, palette, colors, stripeColors) {
